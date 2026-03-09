@@ -1,0 +1,30 @@
+{
+    "compilerOptions": {
+        "strict": true,
+        "target": "ES2022",
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "jsx": "preserve",
+        "esModuleInterop": true,
+        "allowJs": true,
+        "resolveJsonModule": true,
+        "isolatedModules": true,
+        "incremental": true,
+        "skipLibCheck": true,
+        "forceConsistentCasingInFileNames": true,
+        "declaration": true,
+        "declarationMap": true,
+        "sourceMap": true,
+        "noUncheckedIndexedAccess": true,
+        "paths": {
+            "@solto/shared": ["./packages/shared/src"],
+            "@solto/shared/*": ["./packages/shared/src/*"],
+            "@solto/ui": ["./packages/ui/src"],
+            "@solto/ui/*": ["./packages/ui/src/*"],
+            "@solto/supabase": ["./packages/supabase/src"],
+            "@solto/supabase/*": ["./packages/supabase/src/*"]
+        }
+    },
+    "exclude": ["node_modules", "dist", ".next", ".turbo"]
+}

@@ -1,0 +1,75 @@
+name: Deploy
+
+on:
+    workflow_dispatch:
+        inputs:
+            version:
+                description: '배포 버전 (예: v1.0.0)'
+                required: true
+                type: string
+            environment:
+                description: '배포 환경'
+                required: true
+                type: choice
+                options:
+                    - production
+                    - preview
+
+jobs:
+    deploy:
+        runs-on: ubuntu-latest
+        environment: ${{ github.event.inputs.environment }}
+
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: 'npm'
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Lint
+              run: npm run lint
+
+            - name: Type check
+              run: npm run typecheck
+
+            - name: Build
+              run: npm run build
+
+            - name: Install Vercel CLI
+              run: npm install -g vercel@latest
+
+            - name: Deploy to Vercel
+              run: |
+                  if [ "${{ github.event.inputs.environment }}" = "production" ]; then
+                    vercel --prod --token=${{ secrets.VERCEL_TOKEN }} --yes
+                  else
+                    vercel --token=${{ secrets.VERCEL_TOKEN }} --yes
+                  fi
+              env:
+                  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+                  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+            - name: Create Git Tag
+              if: github.event.inputs.environment == 'production'
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "github-actions[bot]@users.noreply.github.com"
+                  git tag -a "${{ github.event.inputs.version }}" -m "Release ${{ github.event.inputs.version }}"
+                  git push origin "${{ github.event.inputs.version }}"
+
+            - name: Deployment Summary
+              run: |
+                  echo "## 배포 완료 ✅" >> $GITHUB_STEP_SUMMARY
+                  echo "" >> $GITHUB_STEP_SUMMARY
+                  echo "| 항목 | 값 |" >> $GITHUB_STEP_SUMMARY
+                  echo "|------|-----|" >> $GITHUB_STEP_SUMMARY
+                  echo "| 버전 | ${{ github.event.inputs.version }} |" >> $GITHUB_STEP_SUMMARY
+                  echo "| 환경 | ${{ github.event.inputs.environment }} |" >> $GITHUB_STEP_SUMMARY
+                  echo "| 배포자 | ${{ github.actor }} |" >> $GITHUB_STEP_SUMMARY
+                  echo "| 시간 | $(date -u '+%Y-%m-%d %H:%M:%S UTC') |" >> $GITHUB_STEP_SUMMARY

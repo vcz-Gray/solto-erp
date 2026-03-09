@@ -23,13 +23,17 @@ inclusion: auto
 5. 출고팀 - 출고/선적/인보이스/패킹리스트/B&S 장부
 6. 경리팀 - 매출/매입 정산, 물품대 관리
 
-## 기술 스택 (계획)
+## 기술 스택 (구현 완료)
 
-- 프론트엔드/배포: Vercel (Next.js 기반 웹 ERP)
-- 백엔드/DB: Supabase (PostgreSQL + Auth + Storage + Realtime)
-- AI: 외부 LLM API 활용
-- 다국어: 관리자가 직접 용어를 입력/수정하면 웹에 즉시 반영
-- 권한/감사: RBAC 기반 권한 관리 + 데이터 변경 Audit 로그
+- 모노레포: Turborepo + npm workspaces (Node.js 22.18.0)
+- 프론트엔드: Next.js 14+ (App Router) + Tailwind CSS + shadcn/ui
+- 배포: Vercel + GitHub Actions (workflow_dispatch 수동 배포)
+- 백엔드/DB: Supabase (PostgreSQL + Auth + RLS)
+- 캐싱: Vercel KV (Redis) — graceful degradation 포함
+- 패키지 구조: apps/web, packages/shared, packages/ui, packages/supabase
+- 가상 스크롤: TanStack Table v8 + @tanstack/react-virtual
+- 다국어: i18n_terms 테이블 + Vercel KV 캐시 (ko 기본, en/vi 지원)
+- 권한/감사: RBAC 10개 역할 + RLS + audit_logs 트리거 + Edge Middleware
 
 ## 핵심 비즈니스 프로세스
 

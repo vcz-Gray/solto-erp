@@ -1,0 +1,44 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@solto/shared": [
+        "../../packages/shared/src"
+      ],
+      "@solto/shared/*": [
+        "../../packages/shared/src/*"
+      ],
+      "@solto/ui": [
+        "../../packages/ui/src"
+      ],
+      "@solto/ui/*": [
+        "../../packages/ui/src/*"
+      ],
+      "@solto/supabase": [
+        "../../packages/supabase/src"
+      ],
+      "@solto/supabase/*": [
+        "../../packages/supabase/src/*"
+      ]
+    },
+    "noEmit": true
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

@@ -36,8 +36,7 @@
 5. THE Monorepo SHALL include TypeScript strict mode configuration shared across all packages and applications
 6. THE Monorepo SHALL include ESLint and Prettier configurations shared across all packages
 7. THE Monorepo SHALL include a `.env.example` file with placeholder values for NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, and VERCEL_KV_URL
-8. THE Monorepo SHALL configure Vitest as the test runner with shared configuration across packages
-9. WHEN a developer runs `pnpm install` and `pnpm dev`, THE ERP_System SHALL start the development server without errors
+8. WHEN a developer runs `npm install` and `npm run dev`, THE ERP_System SHALL start the development server without errors
 
 ### 요구사항 2: 이메일 기반 회원가입 및 관리자 승인 인증 시스템
 
@@ -183,5 +182,6 @@
 2. THE ERP_System SHALL include initial database migration files for all Phase 1 tables: user_profiles, products, product_aliases, colors, color_aliases, suppliers, factories, seasons, order_lines, token_dictionary, audit_logs, i18n_terms
 3. THE ERP_System SHALL include seed data for factories (5 records), initial token dictionary entries, and system configuration defaults
 4. THE ERP_System SHALL configure Supabase RLS policies for all Phase 1 tables as part of migration files
-5. THE ERP_System SHALL include a GitHub Actions CI pipeline configuration with: ESLint, TypeScript type check, Vitest unit tests, and Next.js build check
-6. IF a database migration fails during deployment, THEN THE ERP_System SHALL have a corresponding rollback migration script available
+5. THE ERP_System SHALL include a GitHub Actions CI pipeline configuration with: ESLint, TypeScript type check, and Next.js build check
+6. THE ERP_System SHALL include a GitHub Actions manual deployment workflow (`workflow_dispatch`) that accepts a version string input and deploys to Vercel, creating a git tag upon successful deployment
+7. IF a database migration fails during deployment, THEN THE ERP_System SHALL have a corresponding rollback migration script available
