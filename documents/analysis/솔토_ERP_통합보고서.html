@@ -1,0 +1,3186 @@
+<!doctype html>
+<html lang="ko">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>솔토 ERP 자동화 통합 보고서</title>
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            :root {
+                --primary-navy: #001f3f;
+                --dark-navy: #00152a;
+                --light-navy: #003d66;
+                --accent-gold: #d4af37;
+                --text-dark: #1a1a1a;
+                --text-light: #ffffff;
+                --bg-light: #f8f9fa;
+                --border-color: #e0e0e0;
+                --success-color: #28a745;
+                --warning-color: #ffc107;
+                --info-color: #17a2b8;
+                --danger-color: #dc3545;
+            }
+            body {
+                font-family:
+                    "Segoe UI",
+                    -apple-system,
+                    sans-serif;
+                line-height: 1.7;
+                color: var(--text-dark);
+                background: var(--bg-light);
+                overflow-x: hidden;
+            }
+            /* Navigation */
+            nav {
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                background: linear-gradient(
+                    135deg,
+                    var(--primary-navy) 0%,
+                    var(--dark-navy) 100%
+                );
+                color: var(--text-light);
+                padding: 0.8rem 2rem;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+                z-index: 1000;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+            nav h1 {
+                font-size: 1.3rem;
+                font-weight: 600;
+            }
+            nav ul {
+                display: flex;
+                list-style: none;
+                gap: 1.2rem;
+                flex-wrap: wrap;
+            }
+            nav a {
+                color: var(--text-light);
+                text-decoration: none;
+                font-size: 0.8rem;
+                border-bottom: 2px solid transparent;
+                padding-bottom: 0.2rem;
+                transition: all 0.3s;
+            }
+            nav a:hover {
+                color: var(--accent-gold);
+                border-bottom-color: var(--accent-gold);
+            }
+            main {
+                margin-top: 60px;
+                max-width: 1400px;
+                margin-left: auto;
+                margin-right: auto;
+                padding: 2rem;
+            }
+            /* Section */
+            .section {
+                margin-bottom: 3rem;
+                background: var(--text-light);
+                border-radius: 8px;
+                overflow: hidden;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+            }
+            .section-header {
+                background: linear-gradient(
+                    135deg,
+                    var(--primary-navy) 0%,
+                    var(--light-navy) 100%
+                );
+                color: var(--text-light);
+                padding: 1.5rem 2rem;
+                border-left: 5px solid var(--accent-gold);
+            }
+            .section-header h2 {
+                font-size: 1.6rem;
+                font-weight: 600;
+                margin-bottom: 0.25rem;
+            }
+            .section-header p {
+                font-size: 0.9rem;
+                opacity: 0.9;
+            }
+            .section-content {
+                padding: 2rem;
+                overflow-x: hidden;
+                max-width: 100%;
+            }
+            /* Verdict */
+            .verdict {
+                background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%);
+                border-left: 5px solid var(--accent-gold);
+                border-radius: 8px;
+                padding: 1.5rem;
+                margin-bottom: 2rem;
+            }
+            .verdict h3 {
+                font-size: 1.2rem;
+                color: var(--primary-navy);
+                margin-bottom: 0.5rem;
+            }
+            .verdict p {
+                font-size: 0.95rem;
+                color: #333;
+            }
+            /* Quote */
+            .quote {
+                background: #f0f4f8;
+                border-left: 4px solid var(--info-color);
+                padding: 1rem 1.25rem;
+                margin: 1rem 0;
+                border-radius: 0 6px 6px 0;
+                font-size: 0.9rem;
+                color: #444;
+            }
+            .quote .src {
+                display: block;
+                margin-top: 0.5rem;
+                font-size: 0.8rem;
+                color: #888;
+                font-style: italic;
+            }
+            /* Impact Grid */
+            .impact-grid {
+                display: grid;
+                grid-template-columns: repeat(
+                    auto-fit,
+                    minmax(min(200px, 100%), 1fr)
+                );
+                gap: 1rem;
+                margin: 1rem 0;
+            }
+            .impact-card {
+                border: 1px solid var(--border-color);
+                border-radius: 8px;
+                padding: 1rem;
+                text-align: center;
+            }
+            .impact-card .val {
+                font-size: 1.8rem;
+                font-weight: 800;
+                color: var(--danger-color);
+            }
+            .impact-card .lbl {
+                font-size: 0.78rem;
+                color: #666;
+                margin-top: 0.25rem;
+            }
+            /* Steps */
+            .step {
+                display: flex;
+                gap: 1rem;
+                margin-bottom: 1.5rem;
+                align-items: flex-start;
+            }
+            .step-num {
+                background: var(--primary-navy);
+                color: var(--accent-gold);
+                width: 36px;
+                height: 36px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-weight: 800;
+                font-size: 0.9rem;
+                flex-shrink: 0;
+            }
+            .step-content h4 {
+                font-size: 1rem;
+                color: var(--primary-navy);
+                margin-bottom: 0.3rem;
+            }
+            .step-content p {
+                font-size: 0.9rem;
+                color: #555;
+            }
+            /* Tags */
+            .tag-row {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.5rem;
+                margin: 0.75rem 0;
+            }
+            .tag-item {
+                background: #e8f4f8;
+                color: var(--primary-navy);
+                font-size: 0.78rem;
+                padding: 0.3rem 0.75rem;
+                border-radius: 20px;
+                font-weight: 600;
+            }
+            .tag-item.success {
+                background: #e8f5e9;
+                color: var(--success-color);
+            }
+            .tag-item.danger {
+                background: #fce4ec;
+                color: var(--danger-color);
+            }
+            /* Tables */
+            .tbl-wrap {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                max-width: 100%;
+                margin: 1rem 0;
+            }
+            table {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 0.85rem;
+            }
+            th,
+            td {
+                padding: 0.6rem 0.75rem;
+                border: 1px solid var(--border-color);
+                text-align: left;
+                word-break: keep-all;
+            }
+            th {
+                background: var(--primary-navy);
+                color: var(--text-light);
+                font-weight: 600;
+            }
+            tr:nth-child(even) {
+                background: #fafafa;
+            }
+            tr:hover {
+                background: #f5f5f5;
+            }
+            /* Diagram */
+            .diagram-box {
+                background: #f0f4f8;
+                border-left: 4px solid var(--primary-navy);
+                padding: 1.25rem;
+                border-radius: 0 8px 8px 0;
+                font-family: "Courier New", monospace;
+                font-size: 0.8rem;
+                overflow-x: auto;
+                white-space: pre;
+                max-width: 100%;
+                margin: 1rem 0;
+            }
+            /* Collapsible */
+            details {
+                margin-bottom: 1.5rem;
+                border: 1px solid var(--border-color);
+                border-radius: 6px;
+                overflow: hidden;
+            }
+            details:hover {
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            }
+            summary {
+                background-color: #f5f5f5;
+                padding: 1rem 1.5rem;
+                cursor: pointer;
+                font-weight: 600;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                user-select: none;
+            }
+            summary:hover {
+                background-color: #efefef;
+            }
+            details[open] summary {
+                background-color: #e8eef5;
+                border-bottom: 1px solid var(--border-color);
+            }
+            details > div {
+                padding: 1.5rem;
+            }
+            /* Risk */
+            .risk-item {
+                border: 1px solid var(--border-color);
+                border-radius: 8px;
+                padding: 1.25rem;
+                margin-bottom: 1rem;
+                border-left: 4px solid var(--danger-color);
+            }
+            .risk-item.mitigated {
+                border-left-color: var(--success-color);
+            }
+            .risk-item h4 {
+                font-size: 0.95rem;
+                color: var(--primary-navy);
+                margin-bottom: 0.4rem;
+            }
+            .risk-item p {
+                font-size: 0.85rem;
+                color: #555;
+            }
+            /* Phase cards */
+            .phase-card {
+                border: 2px solid var(--border-color);
+                border-radius: 8px;
+                padding: 1.5rem;
+                margin-bottom: 1.5rem;
+            }
+            .phase-card.p1 {
+                border-left: 5px solid var(--success-color);
+            }
+            .phase-card.p2 {
+                border-left: 5px solid var(--info-color);
+            }
+            .phase-card.p3 {
+                border-left: 5px solid var(--warning-color);
+            }
+            .phase-card.p4 {
+                border-left: 5px solid #6f42c1;
+            }
+            .phase-card.p5 {
+                border-left: 5px solid var(--danger-color);
+            }
+            .phase-card h3 {
+                color: var(--primary-navy);
+                margin-bottom: 0.75rem;
+                font-size: 1.1rem;
+            }
+            .phase-card h4 {
+                color: var(--primary-navy);
+                margin: 1rem 0 0.5rem;
+                font-size: 0.95rem;
+            }
+            /* Before/After */
+            .ba-grid {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 1rem;
+                margin: 1rem 0;
+            }
+            .ba-box {
+                padding: 1rem;
+                border-radius: 6px;
+            }
+            .ba-before {
+                background: #fce4ec;
+                border-left: 4px solid var(--danger-color);
+            }
+            .ba-after {
+                background: #e8f5e9;
+                border-left: 4px solid var(--success-color);
+            }
+            .ba-box h4 {
+                font-size: 0.9rem;
+                margin-bottom: 0.5rem;
+            }
+            .ba-box p,
+            .ba-box li {
+                font-size: 0.85rem;
+            }
+            /* Emphasis */
+            .emphasis {
+                background: linear-gradient(
+                    to right,
+                    rgba(212, 175, 55, 0.1),
+                    transparent
+                );
+                padding: 1.5rem;
+                border-left: 4px solid var(--accent-gold);
+                border-radius: 4px;
+                margin: 1.5rem 0;
+            }
+            .emphasis strong {
+                color: var(--primary-navy);
+            }
+            /* Dashboard */
+            .dashboard {
+                display: grid;
+                grid-template-columns: repeat(
+                    auto-fit,
+                    minmax(min(180px, 100%), 1fr)
+                );
+                gap: 1rem;
+                margin-bottom: 2rem;
+            }
+            .dashboard-card {
+                background: linear-gradient(
+                    135deg,
+                    var(--primary-navy) 0%,
+                    var(--light-navy) 100%
+                );
+                color: var(--text-light);
+                padding: 1.2rem;
+                border-radius: 8px;
+                text-align: center;
+            }
+            .dashboard-card .metric {
+                font-size: 2rem;
+                font-weight: bold;
+                color: var(--accent-gold);
+            }
+            .dashboard-card .label {
+                font-size: 0.78rem;
+                opacity: 0.9;
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+            }
+            /* Entity card */
+            .entity-card {
+                border: 2px solid var(--border-color);
+                border-radius: 6px;
+                padding: 1.5rem;
+                margin: 1rem 0;
+                background: var(--bg-light);
+            }
+            .entity-card h4 {
+                color: var(--primary-navy);
+                border-bottom: 2px solid var(--accent-gold);
+                padding-bottom: 0.5rem;
+                margin-bottom: 1rem;
+            }
+            /* Matrix */
+            .matrix-container {
+                display: grid;
+                grid-template-columns: repeat(
+                    auto-fit,
+                    minmax(min(280px, 100%), 1fr)
+                );
+                gap: 1.5rem;
+                margin: 1.5rem 0;
+            }
+            .matrix-item {
+                border: 1px solid var(--border-color);
+                border-radius: 6px;
+                padding: 1.5rem;
+            }
+            .matrix-item.phase1 {
+                border-left: 4px solid var(--success-color);
+            }
+            .matrix-item.phase2 {
+                border-left: 4px solid var(--info-color);
+            }
+            .matrix-item.phase3 {
+                border-left: 4px solid var(--warning-color);
+            }
+            .matrix-item.phase4 {
+                border-left: 4px solid var(--danger-color);
+            }
+            .matrix-item h4 {
+                margin-bottom: 0.5rem;
+                color: var(--primary-navy);
+            }
+            /* Badge */
+            .badge {
+                display: inline-block;
+                padding: 0.3rem 0.7rem;
+                border-radius: 20px;
+                font-size: 0.75rem;
+                font-weight: 600;
+                text-transform: uppercase;
+                letter-spacing: 0.3px;
+                margin-right: 0.5rem;
+                margin-bottom: 0.5rem;
+            }
+            .badge-p1 {
+                background: var(--success-color);
+                color: white;
+            }
+            .badge-p2 {
+                background: var(--info-color);
+                color: white;
+            }
+            .badge-p3 {
+                background: var(--warning-color);
+                color: var(--text-dark);
+            }
+            .badge-p4 {
+                background: #6f42c1;
+                color: white;
+            }
+            .badge-p5 {
+                background: var(--danger-color);
+                color: white;
+            }
+            /* File count */
+            .file-count {
+                background: linear-gradient(135deg, #f0f4f8 0%, #e8eef5 100%);
+                padding: 1rem;
+                border-radius: 6px;
+                border-left: 4px solid var(--info-color);
+                margin: 1rem 0;
+                font-size: 0.9rem;
+            }
+            .filename {
+                font-family: "Courier New", monospace;
+                background: #f5f5f5;
+                padding: 0.2rem 0.4rem;
+                border-radius: 3px;
+                font-size: 0.85rem;
+            }
+            .key-finding {
+                background: #fff3cd;
+                border-left: 4px solid var(--warning-color);
+                padding: 1rem;
+                border-radius: 4px;
+                margin: 1rem 0;
+            }
+            /* Footer */
+            footer {
+                background: var(--primary-navy);
+                color: var(--text-light);
+                text-align: center;
+                padding: 2rem;
+                margin-top: 3rem;
+            }
+            /* Print */
+            @media print {
+                nav {
+                    position: static;
+                }
+                main {
+                    margin-top: 0;
+                }
+                .dashboard {
+                    display: none;
+                }
+            }
+            /* Responsive */
+            @media (max-width: 768px) {
+                nav {
+                    flex-direction: column;
+                    padding: 0.5rem 1rem;
+                    gap: 0.3rem;
+                }
+                nav h1 {
+                    font-size: 1rem;
+                }
+                nav ul {
+                    gap: 0.5rem;
+                    font-size: 0.7rem;
+                }
+                main {
+                    margin-top: 90px;
+                    padding: 0.75rem;
+                }
+                .section-header {
+                    padding: 1rem 1.25rem;
+                }
+                .section-header h2 {
+                    font-size: 1.2rem;
+                }
+                .section-content {
+                    padding: 1rem;
+                }
+                .ba-grid {
+                    grid-template-columns: 1fr;
+                }
+                .diagram-box {
+                    font-size: 0.6rem;
+                }
+                table {
+                    font-size: 0.75rem;
+                    min-width: 500px;
+                }
+                .dashboard {
+                    grid-template-columns: repeat(2, 1fr);
+                }
+                .dashboard-card .metric {
+                    font-size: 1.5rem;
+                }
+            }
+            @media (max-width: 480px) {
+                nav ul {
+                    display: none;
+                }
+                main {
+                    margin-top: 50px;
+                    padding: 0.5rem;
+                }
+                .section-content {
+                    padding: 0.5rem;
+                }
+                .dashboard-card {
+                    padding: 0.75rem;
+                }
+            }
+        </style>
+    </head>
+    <body></body>
+</html>
+
+<nav>
+    <h1>솔토 ERP 자동화 통합 보고서</h1>
+    <ul>
+        <li><a href="#diagnosis">문제 진단</a></li>
+        <li><a href="#solution">해결 방안</a></li>
+        <li><a href="#plan">구현 계획</a></li>
+        <li><a href="#teams">팀별 프로세스</a></li>
+        <li><a href="#flow">전체 흐름</a></li>
+        <li><a href="#datamodel">데이터 모델</a></li>
+        <li><a href="#priority">자동화 우선순위</a></li>
+        <li><a href="#interviews">인터뷰</a></li>
+        <li><a href="#files">파일 인덱스</a></li>
+    </ul>
+</nav>
+
+<main>
+    <!-- ============================================================ -->
+    <!-- 섹션 1: 문제 진단 -->
+    <!-- ============================================================ -->
+    <section class="section" id="diagnosis">
+        <div class="section-header">
+            <h2>1. 문제 진단 — 왜 자동화가 막혀 있는가</h2>
+            <p>
+                전체 AX 자동화의 전제 조건이자, 가장 먼저 해결해야 할 기반 문제
+            </p>
+        </div>
+        <div class="section-content">
+            <div class="verdict">
+                <h3>핵심 진단: Description 정규화 문제</h3>
+                <p>
+                    솔토의 모든 업무는 <strong>위클리 파일</strong>이라는 단일
+                    엑셀에서 파생됩니다. 그런데 이 위클리에 데이터를 넣는
+                    <strong>첫 번째 단계</strong>가 바로 "20~30개 업체에서 각기
+                    다른 이름으로 들어오는 PO의 제품명을 하나로 통합하는
+                    작업"입니다. 이 작업이 수작업으로 이루어지고 있어 오류가
+                    발생하고 있으며, 이것이 해결되지 않으면 그 어떤 하위
+                    자동화도 작동할 수 없습니다.
+                </p>
+            </div>
+
+            <p style="margin-bottom: 1rem">
+                솔토는 인조가죽 무역 중개업체로,
+                <strong>바이어(Coach, MK)로부터 프로젝션</strong>을 받고,
+                <strong>봉제 업체 20~30곳으로부터 실제 PO</strong>를 수신합니다.
+                문제는 이 PO에 담긴 제품 Description이 업체마다, 심지어 같은
+                업체에서도 시점에 따라 전혀 다르게 기재된다는 것입니다.
+            </p>
+
+            <div class="quote">
+                "업체마다 한 가지 아이템 이름이 막 10개씩 막 다르게 와요. 조금
+                이름을 추가해 놓는다든지... 오타도 많고 쓴 이름도 좀 업체마다
+                다를 수도 있고"
+                <span class="src">— MK 오더팀, 인터뷰1 (29:00)</span>
+            </div>
+            <div class="quote">
+                "같은 프로덕트에 대해서 다 이름을 이렇게 다른 식으로 넣어가지고
+                이거 저희가 정리하는 거거든요."
+                <span class="src">— MK 오더팀, 인터뷰1 (30:00)</span>
+            </div>
+
+            <h3 style="margin: 1.5rem 0 0.75rem; color: var(--primary-navy)">
+                핵심 문제 수치
+            </h3>
+            <div class="impact-grid">
+                <div class="impact-card">
+                    <div class="val">20~30</div>
+                    <div class="lbl">PO 발신 업체 수</div>
+                </div>
+                <div class="impact-card">
+                    <div class="val">~10개</div>
+                    <div class="lbl">동일 제품의 서로 다른 이름</div>
+                </div>
+                <div class="impact-card">
+                    <div class="val">없음</div>
+                    <div class="lbl">내부 마스터코드 체계</div>
+                </div>
+                <div class="impact-card">
+                    <div class="val">100%</div>
+                    <div class="lbl">수작업 매핑 비율</div>
+                </div>
+            </div>
+
+            <h3 style="margin: 1.5rem 0 0.75rem; color: var(--primary-navy)">
+                Description 불일치 유형
+            </h3>
+            <div class="tbl-wrap">
+                <table>
+                    <tr>
+                        <th style="width: 25%">유형</th>
+                        <th style="width: 40%">예시</th>
+                        <th style="width: 35%">발생 원인</th>
+                    </tr>
+                    <tr>
+                        <td>약어/풀네임 혼용</td>
+                        <td>SIG SM ↔ SIGNATURE SMALL</td>
+                        <td>업체별 관행</td>
+                    </tr>
+                    <tr>
+                        <td>속성 추가/생략</td>
+                        <td>MKC SIG SM ↔ MKC SIG SM SEMI LUX</td>
+                        <td>가공처리 별도 표기</td>
+                    </tr>
+                    <tr>
+                        <td>이름 변경 이력</td>
+                        <td>구명칭 사용 업체 존재</td>
+                        <td>시점별 명칭 변경</td>
+                    </tr>
+                    <tr>
+                        <td>코드 체계 불일치</td>
+                        <td>업체A: ABC-123 / 업체B: 코드 없음</td>
+                        <td>각 업체 자체 코드</td>
+                    </tr>
+                    <tr>
+                        <td>소재 정보 혼입</td>
+                        <td>"PU Leather 1.2mm" 등 포함</td>
+                        <td>일부 업체 관행</td>
+                    </tr>
+                    <tr>
+                        <td>단순 오타</td>
+                        <td>한두 글자 차이</td>
+                        <td>수기 입력</td>
+                    </tr>
+                </table>
+            </div>
+
+            <h3 style="margin: 1.5rem 0 0.75rem; color: var(--primary-navy)">
+                파급 분석 — 왜 이것이 전체의 블로커인가
+            </h3>
+            <p style="margin-bottom: 1rem">
+                Description이 정규화되지 않으면, 위클리 마스터 → 하위 모든
+                문서가 연쇄적으로 자동화 불가능합니다.
+            </p>
+
+            <svg viewBox="0 0 700 520" style="width:100%;max-width:700px;display:block;margin:1rem auto;" font-family="'Segoe UI',sans-serif" font-size="13">
+              <defs>
+                <marker id="ah1" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#001f3f"/></marker>
+                <marker id="ah1r" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#dc3545"/></marker>
+              </defs>
+              <!-- PO 수신 -->
+              <rect x="200" y="10" width="300" height="36" rx="6" fill="#e8f4f8" stroke="#001f3f" stroke-width="1.5"/>
+              <text x="350" y="33" text-anchor="middle" fill="#001f3f" font-weight="600">PO 수신 (20~30개 업체, 다양한 양식)</text>
+              <line x1="350" y1="46" x2="350" y2="68" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah1)"/>
+              <!-- Description 정규화 (블로커) -->
+              <rect x="175" y="72" width="350" height="40" rx="6" fill="#fce4ec" stroke="#dc3545" stroke-width="2"/>
+              <text x="350" y="90" text-anchor="middle" fill="#dc3545" font-weight="700" font-size="13">★ Description 정규화 ★</text>
+              <text x="350" y="105" text-anchor="middle" fill="#dc3545" font-size="11">← 현재 100% 수작업 (여기가 막힘)</text>
+              <line x1="350" y1="112" x2="350" y2="134" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah1)"/>
+              <!-- 위클리 마스터 -->
+              <rect x="200" y="138" width="300" height="36" rx="6" fill="#001f3f" stroke="#001f3f"/>
+              <text x="350" y="161" text-anchor="middle" fill="#d4af37" font-weight="700">위클리 마스터 (모든 데이터의 허브)</text>
+              <line x1="350" y1="174" x2="350" y2="200" stroke="#001f3f" stroke-width="1.5"/>
+              <!-- 하위 자동화 분기 -->
+              <line x1="350" y1="200" x2="350" y2="510" stroke="#001f3f" stroke-width="1.5"/>
+              <!-- 각 항목 -->
+              <g>
+                <line x1="350" y1="220" x2="390" y2="220" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah1)"/>
+                <rect x="400" y="206" width="250" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+                <text x="525" y="225" text-anchor="middle" fill="#333">PI 자동 생성</text>
+              </g>
+              <g>
+                <line x1="350" y1="256" x2="390" y2="256" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah1)"/>
+                <rect x="400" y="242" width="250" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+                <text x="525" y="261" text-anchor="middle" fill="#333">공장별 오더리스트</text>
+              </g>
+              <g>
+                <line x1="350" y1="292" x2="390" y2="292" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah1)"/>
+                <rect x="400" y="278" width="250" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+                <text x="525" y="297" text-anchor="middle" fill="#333">Projection 비교표</text>
+              </g>
+              <g>
+                <line x1="350" y1="328" x2="390" y2="328" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah1)"/>
+                <rect x="400" y="314" width="250" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+                <text x="525" y="333" text-anchor="middle" fill="#333">Commercial Invoice / Packing List</text>
+              </g>
+              <g>
+                <line x1="350" y1="364" x2="390" y2="364" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah1)"/>
+                <rect x="400" y="350" width="250" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+                <text x="525" y="369" text-anchor="middle" fill="#333">B&amp;S (Buying &amp; Selling) 장부</text>
+              </g>
+              <g>
+                <line x1="350" y1="400" x2="390" y2="400" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah1)"/>
+                <rect x="400" y="386" width="250" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+                <text x="525" y="405" text-anchor="middle" fill="#333">라벨 자동생성</text>
+              </g>
+              <g>
+                <line x1="350" y1="436" x2="390" y2="436" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah1)"/>
+                <rect x="400" y="422" width="250" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+                <text x="525" y="441" text-anchor="middle" fill="#333">거래명세표</text>
+              </g>
+              <g>
+                <line x1="350" y1="472" x2="390" y2="472" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah1)"/>
+                <rect x="400" y="458" width="250" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+                <text x="525" y="477" text-anchor="middle" fill="#333">데일리 / CEO 리포트</text>
+              </g>
+              <!-- 왼쪽 원형 마커 -->
+              <g>
+                <circle cx="350" cy="220" r="4" fill="#001f3f"/>
+                <circle cx="350" cy="256" r="4" fill="#001f3f"/>
+                <circle cx="350" cy="292" r="4" fill="#001f3f"/>
+                <circle cx="350" cy="328" r="4" fill="#001f3f"/>
+                <circle cx="350" cy="364" r="4" fill="#001f3f"/>
+                <circle cx="350" cy="400" r="4" fill="#001f3f"/>
+                <circle cx="350" cy="436" r="4" fill="#001f3f"/>
+                <circle cx="350" cy="472" r="4" fill="#001f3f"/>
+              </g>
+            </svg>
+
+            <div class="quote">
+                "디스크립션을 정규화시키는 게 제일 중요할 것 같아요. 그거를
+                용어집 뭐... 간단하게 해야 될 것 같아요."
+                <span class="src">— AX 컨설턴트, 인터뷰1 (44:42)</span>
+            </div>
+            <div class="quote">
+                "마스터만 딱 제대로 딱 잡아놓으면은 그다음에 어떤 식으로
+                분류해서 내보내냐만 이제 딱 정해주면 될 것 같아요."
+                <span class="src">— 출고팀, 인터뷰1 (01:31:59)</span>
+            </div>
+
+            <h3 style="margin: 1.5rem 0 0.75rem; color: var(--primary-navy)">
+                차단되는 하위 자동화 목록
+            </h3>
+            <div class="tbl-wrap">
+                <table>
+                    <tr>
+                        <th>하위 자동화</th>
+                        <th>차단 이유</th>
+                        <th>영향 팀</th>
+                    </tr>
+                    <tr>
+                        <td>PO → 위클리 자동 입력</td>
+                        <td>제품명 매칭 불가</td>
+                        <td>MK·코치 오더</td>
+                    </tr>
+                    <tr>
+                        <td>PI 자동 생성/발송</td>
+                        <td>표준 제품명 없어 PI 내 명칭 불일치</td>
+                        <td>오더팀</td>
+                    </tr>
+                    <tr>
+                        <td>공장 오더리스트 자동화</td>
+                        <td>공장별 제품 분류 불가</td>
+                        <td>오더팀·출고</td>
+                    </tr>
+                    <tr>
+                        <td>Projection 비교 자동화</td>
+                        <td>가오더 명칭과 실오더 명칭 미매칭</td>
+                        <td>오더팀</td>
+                    </tr>
+                    <tr>
+                        <td>Invoice/Packing List</td>
+                        <td>표준 제품명 기반 문서 생성 불가</td>
+                        <td>출고팀</td>
+                    </tr>
+                    <tr>
+                        <td>B&S 장부 자동화</td>
+                        <td>제품별 매출·매입 집계 불가</td>
+                        <td>경리팀</td>
+                    </tr>
+                    <tr>
+                        <td>라벨 자동생성</td>
+                        <td>제품 식별 코드 없음</td>
+                        <td>개발팀</td>
+                    </tr>
+                    <tr>
+                        <td>CEO 리포트</td>
+                        <td>제품 단위 집계 신뢰성 없음</td>
+                        <td>전사</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+    </section>
+
+<!-- ============================================================ -->
+<!-- 섹션 2: 해결 방안 -->
+<!-- ============================================================ -->
+<section class="section" id="solution">
+    <div class="section-header">
+        <h2>2. 해결 방안 — 토큰 매칭 시스템 & 마스터코드 체계</h2>
+        <p>용어 사전 기반 토큰 매칭으로 Description 정규화 문제를 해결합니다</p>
+    </div>
+    <div class="section-content">
+        <div class="quote">
+            "단어를 일종의 토큰으로 보면은 토큰을 다 쪼개 가지고 토큰을 조합해서
+            제품명 코드를 만들면은 될 것 같아요."
+            <span class="src">— AX 컨설턴트, 인터뷰1 (34:41)</span>
+        </div>
+
+        <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content">
+                <h4>기존 Description 전수 수집</h4>
+                <p>
+                    위클리 파일의 기존 데이터에서 모든 고유 Description 변형을
+                    추출합니다. MK 위클리와 코치 위클리 양쪽 모두에서 수집하여,
+                    현재 사용 중인 모든 제품 명칭의 전체 목록을 확보합니다.
+                </p>
+            </div>
+        </div>
+
+        <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content">
+                <h4>토큰 사전(Token Dictionary) 구축</h4>
+                <p>
+                    수집된 Description을 토큰 단위로 분해하여 각 토큰의 의미를
+                    분류합니다. 개발팀이 보유한 "개발 차트"(승인된 제품명
+                    기준)를 참조표로 활용합니다.
+                </p>
+                <div class="tbl-wrap">
+                    <table>
+                        <tr>
+                            <th>토큰 카테고리</th>
+                            <th>예시 토큰</th>
+                            <th>의미</th>
+                        </tr>
+                        <tr>
+                            <td>브랜드</td>
+                            <td>MKC, COACH, T-</td>
+                            <td>최상위 분류</td>
+                        </tr>
+                        <tr>
+                            <td>제품 라인</td>
+                            <td>SIG, SIGNATURE</td>
+                            <td>제품 계열명</td>
+                        </tr>
+                        <tr>
+                            <td>사이즈/스펙</td>
+                            <td>SM, LG, 1.2mm</td>
+                            <td>규격 정보</td>
+                        </tr>
+                        <tr>
+                            <td>가공 처리</td>
+                            <td>SEMI LUX, GLOSSY</td>
+                            <td>후가공 구분</td>
+                        </tr>
+                        <tr>
+                            <td>소재 구성</td>
+                            <td>PU, PVC</td>
+                            <td>재질 정보</td>
+                        </tr>
+                        <tr>
+                            <td>노이즈</td>
+                            <td>오타, 구명칭, 업체코드</td>
+                            <td>무시 대상</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-content">
+                <h4>마스터코드 체계 설계</h4>
+                <p>
+                    토큰 조합 규칙을 정의하여 각 고유 제품에 내부 마스터코드를
+                    부여합니다.
+                </p>
+                <div class="diagram-box" style="font-size:0.9rem;line-height:1.8;">
+<strong style="color:#001f3f;">[브랜드]-[제품라인]-[사이즈]-[가공]</strong>
+
+예시:
+  MK-SIG-SM       → MK Signature Small
+  MK-SIG-SM-SLX   → MK Signature Small Semi Lux
+  CO-T3842-STD     → Coach T3842 Standard</div>
+                <p style="margin-top: 0.75rem; font-size: 0.9rem; color: #555">
+                    코치의 경우 이미 T코드(T3842 등)가 체계적으로 부여되어
+                    있으므로, 이를 그대로 활용하고 MK만 신규 부여합니다.
+                </p>
+            </div>
+        </div>
+
+        <div class="step">
+            <div class="step-num">4</div>
+            <div class="step-content">
+                <h4>업체-내부 명칭 매핑 테이블 구축</h4>
+                <p>
+                    각 업체가 보내는 Description 변형 → 마스터코드 매핑을
+                    테이블로 저장합니다.
+                </p>
+                <div class="tbl-wrap">
+                    <table>
+                        <tr>
+                            <th>업체</th>
+                            <th>업체가 보내는 Description</th>
+                            <th>내부 마스터코드</th>
+                        </tr>
+                        <tr>
+                            <td>업체 A</td>
+                            <td>MKC SIGSM PU LEATHER</td>
+                            <td>MK-SIG-SM</td>
+                        </tr>
+                        <tr>
+                            <td>업체 B</td>
+                            <td>SIGNATURE SMALL MK</td>
+                            <td>MK-SIG-SM</td>
+                        </tr>
+                        <tr>
+                            <td>업체 C</td>
+                            <td>ABC-123 SIG S</td>
+                            <td>MK-SIG-SM</td>
+                        </tr>
+                        <tr>
+                            <td>업체 D</td>
+                            <td>MKC SIG SM SEMI LUX</td>
+                            <td>MK-SIG-SM-SLX</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="step">
+            <div class="step-num">5</div>
+            <div class="step-content">
+                <h4>AI 기반 자동 매칭 엔진 개발</h4>
+                <p>
+                    신규 PO 수신 시, Description을 토큰 분해 → 사전 검색 →
+                    유사도 매칭 순서로 자동 매핑합니다.
+                </p>
+                <svg viewBox="0 0 700 310" style="width:100%;max-width:700px;display:block;margin:1rem auto;" font-family="'Segoe UI',sans-serif" font-size="12">
+                  <defs>
+                    <marker id="ah2" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#001f3f"/></marker>
+                  </defs>
+                  <!-- 신규 PO -->
+                  <rect x="200" y="10" width="300" height="32" rx="6" fill="#e8f4f8" stroke="#001f3f" stroke-width="1.5"/>
+                  <text x="350" y="31" text-anchor="middle" fill="#001f3f" font-weight="600">신규 PO Description 수신</text>
+                  <line x1="350" y1="42" x2="350" y2="70" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah2)"/>
+                  <!-- 사전 매칭 검색 -->
+                  <rect x="150" y="74" width="400" height="32" rx="6" fill="#fff3cd" stroke="#ffc107" stroke-width="1.5"/>
+                  <text x="350" y="95" text-anchor="middle" fill="#333" font-weight="600">사전 매칭 검색</text>
+                  <!-- 3갈래 화살표 -->
+                  <line x1="120" y1="106" x2="120" y2="140" stroke="#28a745" stroke-width="1.5" marker-end="url(#ah2)"/>
+                  <line x1="150" y1="106" x2="120" y2="106" stroke="#28a745" stroke-width="1.5"/>
+                  <line x1="350" y1="106" x2="350" y2="140" stroke="#ffc107" stroke-width="1.5" marker-end="url(#ah2)"/>
+                  <line x1="550" y1="106" x2="580" y2="106" stroke="#dc3545" stroke-width="1.5"/>
+                  <line x1="580" y1="106" x2="580" y2="140" stroke="#dc3545" stroke-width="1.5" marker-end="url(#ah2)"/>
+                  <!-- 정확 매칭 (좌측) -->
+                  <rect x="10" y="144" width="220" height="48" rx="6" fill="#e8f5e9" stroke="#28a745" stroke-width="1.5"/>
+                  <text x="120" y="164" text-anchor="middle" fill="#28a745" font-weight="700" font-size="11">정확히 있음 (90%+)</text>
+                  <text x="120" y="182" text-anchor="middle" fill="#333" font-size="11">→ 자동 매핑</text>
+                  <!-- 유사 매칭 (중앙) -->
+                  <rect x="240" y="144" width="220" height="48" rx="6" fill="#fff3cd" stroke="#ffc107" stroke-width="1.5"/>
+                  <text x="350" y="164" text-anchor="middle" fill="#856404" font-weight="700" font-size="11">유사도 80~90%</text>
+                  <text x="350" y="182" text-anchor="middle" fill="#333" font-size="11">→ 추천 + 담당자 확인</text>
+                  <!-- 미매칭 (우측) -->
+                  <rect x="470" y="144" width="220" height="48" rx="6" fill="#fce4ec" stroke="#dc3545" stroke-width="1.5"/>
+                  <text x="580" y="164" text-anchor="middle" fill="#dc3545" font-weight="700" font-size="11">유사도 80% 미만</text>
+                  <text x="580" y="182" text-anchor="middle" fill="#333" font-size="11">→ 신규 제품 후보 알림</text>
+                  <!-- 하단 합류 -->
+                  <line x1="350" y1="192" x2="350" y2="220" stroke="#001f3f" stroke-width="1.5"/>
+                  <line x1="580" y1="192" x2="580" y2="210" stroke="#001f3f" stroke-width="1"/>
+                  <line x1="580" y1="210" x2="350" y2="210" stroke="#001f3f" stroke-width="1"/>
+                  <line x1="120" y1="192" x2="120" y2="210" stroke="#001f3f" stroke-width="1"/>
+                  <line x1="120" y1="210" x2="350" y2="210" stroke="#001f3f" stroke-width="1"/>
+                  <line x1="350" y1="210" x2="350" y2="240" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah2)"/>
+                  <!-- 담당자 확인 -->
+                  <rect x="225" y="244" width="250" height="32" rx="6" fill="#e8eef5" stroke="#001f3f" stroke-width="1.5"/>
+                  <text x="350" y="265" text-anchor="middle" fill="#001f3f" font-weight="600">담당자 확인 후 사전에 추가</text>
+                </svg>
+            </div>
+        </div>
+
+        <div class="step">
+            <div class="step-num">6</div>
+            <div class="step-content">
+                <h4>공장명·도착지명 통일 (부가 작업)</h4>
+                <p>
+                    제품명 외에도 공장명, 도착지명이 각 팀/문서마다 다르게
+                    기재되고 있습니다. 이것도 같은 사전 방식으로 통일합니다.
+                </p>
+                <div class="quote">
+                    "통일을 해줘야지. 그게 제일... 좋은 문제죠."
+                    <span class="src">— 출고팀, 인터뷰1 (01:34:55)</span>
+                </div>
+            </div>
+        </div>
+
+        <h3 style="margin: 2rem 0 1rem; color: var(--primary-navy)">
+            리스크 & 대응 방안
+        </h3>
+
+        <div class="risk-item">
+            <h4>리스크 1: 업체 양식이 수시로 바뀜</h4>
+            <p>
+                "MK 같은 경우에는... 양식도 조금씩 바뀔 때도 있고, description도
+                계속 조금씩 바꿔서 오는 경우도 있거든요." (인터뷰1, 46:12)
+            </p>
+            <p
+                style="
+                    margin-top: 0.5rem;
+                    color: var(--success-color);
+                    font-weight: 600;
+                "
+            >
+                → 대응: 사전을 "학습형"으로 운영. 신규 변형이 들어오면 자동으로
+                후보 추천 + 확인 후 사전에 누적.
+            </p>
+        </div>
+        <div class="risk-item">
+            <h4>리스크 2: 유사 제품 오판</h4>
+            <p>
+                "한두 글자 같은 아이템이 조금씩 이름 사이에 추가되는 경우도
+                있고..." (인터뷰1, 32:46)
+            </p>
+            <p
+                style="
+                    margin-top: 0.5rem;
+                    color: var(--success-color);
+                    font-weight: 600;
+                "
+            >
+                → 대응: 유사도 임계값 보수적 설정. "세미 럭스" 같은 핵심 토큰은
+                필수 구분 토큰으로 지정.
+            </p>
+        </div>
+        <div class="risk-item mitigated">
+            <h4>리스크 3: 현업 직원 저항 (ERP 실패 경험)</h4>
+            <p>
+                "ERP 하면서 힘들었던 것 중의 하나가 저희 데이터 자체를
+                표준화하는 게 되게 힘들었거든요." (인터뷰1, 16:00)
+            </p>
+            <p
+                style="
+                    margin-top: 0.5rem;
+                    color: var(--success-color);
+                    font-weight: 600;
+                "
+            >
+                → 대응: 직원에게 추가 입력 작업을 요구하지 않음. 기존 업무 방식
+                그대로 유지하면서 뒷단에서 AI가 자동 매핑. 직원은 "이거 맞아?"
+                확인만.
+            </p>
+        </div>
+        <div class="risk-item mitigated">
+            <h4>리스크 4: 코치 vs MK 체계 차이</h4>
+            <p>
+                코치는 시스템 기반(T코드 부여, 양식 표준화), MK는 업체별
+                자유양식. 난이도 차이가 큼.
+            </p>
+            <p
+                style="
+                    margin-top: 0.5rem;
+                    color: var(--success-color);
+                    font-weight: 600;
+                "
+            >
+                → 대응: 코치부터 선 구축(난이도 낮음, 빠른 성과 확인) → MK 확장
+                순서로 진행.
+            </p>
+        </div>
+
+        <h3 style="margin: 2rem 0 1rem; color: var(--primary-navy)">
+            성공 지표
+        </h3>
+        <div class="tbl-wrap">
+            <table>
+                <tr>
+                    <th>지표</th>
+                    <th>현재</th>
+                    <th>목표</th>
+                </tr>
+                <tr>
+                    <td>PO Description → 내부 제품명 매핑 방식</td>
+                    <td>100% 수작업</td>
+                    <td>자동 매핑 85%+ / 확인만 10% / 신규 5%</td>
+                </tr>
+                <tr>
+                    <td>위클리 신규 PO 입력 소요 시간</td>
+                    <td>건당 3~5분</td>
+                    <td>건당 30초 미만 (확인 클릭만)</td>
+                </tr>
+                <tr>
+                    <td>오입력 발생률</td>
+                    <td>비정기 발생</td>
+                    <td>자동 교차검증으로 사전 차단</td>
+                </tr>
+                <tr>
+                    <td>마스터코드 기반 하위 문서 자동 생성</td>
+                    <td>불가능</td>
+                    <td>PI, 오더리스트, Invoice 등 순차 연결</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- 섹션 3: 구현 계획 -->
+<!-- ============================================================ -->
+<section class="section" id="plan">
+    <div class="section-header">
+        <h2>3. 세부 구현 계획 — 5단계 배포 로드맵</h2>
+        <p>총 288 M/D(36주), 각 단계 배포 즉시 실제 업무에 투입 가능</p>
+    </div>
+    <div class="section-content">
+        <svg viewBox="0 0 750 360" style="width:100%;max-width:750px;display:block;margin:1rem auto;" font-family="'Segoe UI',sans-serif" font-size="12">
+          <defs>
+            <marker id="ah3" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#001f3f"/></marker>
+          </defs>
+          <!-- 1단계 -->
+          <rect x="10" y="10" width="180" height="50" rx="6" fill="#e8f5e9" stroke="#28a745" stroke-width="2"/>
+          <text x="100" y="30" text-anchor="middle" fill="#28a745" font-weight="700" font-size="11">[1단계] 기반 구축</text>
+          <text x="100" y="48" text-anchor="middle" fill="#333" font-size="10">약 6주 (48 M/D)</text>
+          <line x1="190" y1="35" x2="220" y2="35" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah3)"/>
+          <text x="310" y="30" text-anchor="middle" fill="#555" font-size="10">마스터 데이터 + 위클리 관리</text>
+          <text x="310" y="44" text-anchor="middle" fill="#28a745" font-size="10" font-weight="600">→ 시스템 기초 완성</text>
+          <!-- 화살표 -->
+          <line x1="100" y1="60" x2="100" y2="80" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah3)"/>
+          <!-- 2단계 -->
+          <rect x="10" y="84" width="180" height="50" rx="6" fill="#e8f4f8" stroke="#17a2b8" stroke-width="2"/>
+          <text x="100" y="104" text-anchor="middle" fill="#17a2b8" font-weight="700" font-size="11">[2단계] 문서 자동 생성</text>
+          <text x="100" y="122" text-anchor="middle" fill="#333" font-size="10">약 6주 (48 M/D)</text>
+          <line x1="190" y1="109" x2="220" y2="109" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah3)"/>
+          <text x="340" y="104" text-anchor="middle" fill="#555" font-size="10">PI / 인보이스 / 라벨 / 리포트 자동화</text>
+          <text x="340" y="118" text-anchor="middle" fill="#17a2b8" font-size="10" font-weight="600">→ 반복 문서 작업 제거</text>
+          <line x1="100" y1="134" x2="100" y2="154" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah3)"/>
+          <!-- 3단계 -->
+          <rect x="10" y="158" width="180" height="50" rx="6" fill="#fff3cd" stroke="#ffc107" stroke-width="2"/>
+          <text x="100" y="178" text-anchor="middle" fill="#856404" font-weight="700" font-size="11">[3단계] 데이터 입력 자동화</text>
+          <text x="100" y="196" text-anchor="middle" fill="#333" font-size="10">약 7주 (56 M/D)</text>
+          <line x1="190" y1="183" x2="220" y2="183" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah3)"/>
+          <text x="340" y="178" text-anchor="middle" fill="#555" font-size="10">PO 자동 파싱 + B&amp;S 자동 생성 (AI)</text>
+          <text x="340" y="192" text-anchor="middle" fill="#856404" font-size="10" font-weight="600">→ 수기 입력 80% 제거</text>
+          <line x1="100" y1="208" x2="100" y2="228" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah3)"/>
+          <!-- 4단계 -->
+          <rect x="10" y="232" width="180" height="50" rx="6" fill="#f0e6ff" stroke="#6f42c1" stroke-width="2"/>
+          <text x="100" y="252" text-anchor="middle" fill="#6f42c1" font-weight="700" font-size="11">[4단계] 통합 관리</text>
+          <text x="100" y="270" text-anchor="middle" fill="#333" font-size="10">약 8주 (64 M/D)</text>
+          <line x1="190" y1="257" x2="220" y2="257" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah3)"/>
+          <text x="340" y="252" text-anchor="middle" fill="#555" font-size="10">대시보드 + 알림 + Projection 비교</text>
+          <text x="340" y="266" text-anchor="middle" fill="#6f42c1" font-size="10" font-weight="600">→ 실시간 현황 파악</text>
+          <line x1="100" y1="282" x2="100" y2="302" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah3)"/>
+          <!-- 5단계 -->
+          <rect x="10" y="306" width="180" height="50" rx="6" fill="#fce4ec" stroke="#dc3545" stroke-width="2"/>
+          <text x="100" y="326" text-anchor="middle" fill="#dc3545" font-weight="700" font-size="11">[5단계] 고급 AI + 완전 자동화</text>
+          <text x="100" y="344" text-anchor="middle" fill="#333" font-size="10">약 9주 (72 M/D)</text>
+          <line x1="190" y1="331" x2="220" y2="331" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah3)"/>
+          <text x="340" y="326" text-anchor="middle" fill="#555" font-size="10">이메일 자동 처리 + 도안 검색 + OCR</text>
+          <text x="340" y="340" text-anchor="middle" fill="#dc3545" font-size="10" font-weight="600">→ 완전 자동화</text>
+          <!-- 총 공수 -->
+          <rect x="530" y="150" width="200" height="60" rx="8" fill="#001f3f"/>
+          <text x="630" y="174" text-anchor="middle" fill="#d4af37" font-weight="700" font-size="14">총 288 M/D</text>
+          <text x="630" y="196" text-anchor="middle" fill="#fff" font-size="11">약 36주 (9개월)</text>
+        </svg>
+
+        <div class="tbl-wrap">
+            <table>
+                <tr>
+                    <th>단계</th>
+                    <th>예상 공수</th>
+                    <th>누적 공수</th>
+                    <th>핵심 키워드</th>
+                </tr>
+                <tr>
+                    <td>1단계</td>
+                    <td>48 M/D</td>
+                    <td>48 M/D</td>
+                    <td>기반 구축, 마스터 데이터, 위클리 관리</td>
+                </tr>
+                <tr>
+                    <td>2단계</td>
+                    <td>48 M/D</td>
+                    <td>96 M/D</td>
+                    <td>PI, 인보이스, 라벨, 리포트 자동 생성</td>
+                </tr>
+                <tr>
+                    <td>3단계</td>
+                    <td>56 M/D</td>
+                    <td>152 M/D</td>
+                    <td>AI 문서 파싱, B&S 자동화, 이메일 분류</td>
+                </tr>
+                <tr>
+                    <td>4단계</td>
+                    <td>64 M/D</td>
+                    <td>216 M/D</td>
+                    <td>통합 대시보드, 실시간 알림, 현황 조회</td>
+                </tr>
+                <tr>
+                    <td>5단계</td>
+                    <td>72 M/D</td>
+                    <td>288 M/D</td>
+                    <td>이메일 완전 자동화, 도안 AI 검색, OCR</td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- 1단계 -->
+        <div class="phase-card p1">
+            <h3>
+                <span class="badge badge-p1">1단계</span> 기반 구축 + 마스터
+                데이터 (48 M/D, 약 6주)
+            </h3>
+            <p>
+                모든 자동화의 전제 조건인 마스터 데이터를 구축하고, 기본 웹
+                시스템을 세팅합니다.
+            </p>
+
+            <h4>3.1 제품(아이템) 마스터 구축</h4>
+            <ul>
+                <li>기존 위클리 파일에서 전체 제품명(Description) 자동 추출</li>
+                <li>AI가 업체별로 다르게 표기되는 동일 제품명을 자동 그룹핑</li>
+                <li>
+                    담당자가 AI 매칭 결과를 화면에서 확인/수정하는 워크플로우
+                </li>
+                <li>
+                    내부 제품코드 자동 부여 (예: MK-SIG-001), Coach T코드 연동
+                </li>
+            </ul>
+
+            <h4>3.2 업체(봉제업체) 마스터 구축</h4>
+            <ul>
+                <li>
+                    20~30개 봉제업체 정보 통합 관리 (업체명, 약칭, 국가, 담당자,
+                    PO 양식 유형)
+                </li>
+                <li>
+                    업체별 약칭 변형 매핑 (예: SIMONE INN, SIMONE V.LA → 모두
+                    시몬느 그룹)
+                </li>
+            </ul>
+
+            <h4>3.3 칼라 마스터 + 공장/시즌 마스터</h4>
+            <ul>
+                <li>칼라명 + Coach P코드 통합 관리, 칼라명 변형 매핑</li>
+                <li>
+                    공장 정보 (유성, C1, CNS, 베트남, 청주 전사지), 시즌 정보
+                </li>
+            </ul>
+
+            <h4>3.5 기본 웹 시스템 구축</h4>
+            <ul>
+                <li>로그인/권한 관리 (팀별 접근 권한)</li>
+                <li>마스터 데이터 조회/수정 화면</li>
+                <li>위클리 데이터 업로드 및 조회 기본 기능</li>
+            </ul>
+
+            <div class="ba-grid">
+                <div class="ba-box ba-before">
+                    <h4>🔴 현재 (Before)</h4>
+                    <ul>
+                        <li>제품명 매칭 100% 수작업 (담당자 경험 의존)</li>
+                        <li>신규 직원은 선임에게 물어봐야 제품 파악 가능</li>
+                        <li>업체/칼라 정보가 엑셀 곳곳에 산재</li>
+                    </ul>
+                </div>
+                <div class="ba-box ba-after">
+                    <h4>🟢 자동화 후 (After)</h4>
+                    <ul>
+                        <li>AI 기반 제품명 자동 매칭 (정확도 90%+)</li>
+                        <li>웹에서 제품/업체/칼라 즉시 조회 가능</li>
+                        <li>이후 모든 자동화의 기반 데이터 확보</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2단계 -->
+        <div class="phase-card p2">
+            <h3>
+                <span class="badge badge-p2">2단계</span> 문서 자동 생성
+                (48 M/D, 약 6주)
+            </h3>
+            <p>
+                매일 반복되는 문서 작성 업무를 자동화합니다. 담당자가 버튼
+                하나로 PI, 인보이스, 라벨, 리포트를 생성할 수 있습니다.
+            </p>
+
+            <h4>4.1 PI(Proforma Invoice) 자동 생성 + 이메일 발송</h4>
+            <p>
+                위클리 데이터 기반으로 업체별 PI 자동 생성 → 이메일 자동 발송.
+                발송 전 담당자 확인 단계 포함.
+            </p>
+
+            <h4>4.2 인보이스 + 패킹리스트 자동 생성</h4>
+            <p>
+                출고 확정 시 인보이스 + 패킹리스트 동시 자동 생성. 해외: CI +
+                PL, 국내: 거래명세표.
+            </p>
+
+            <h4>4.3 라벨 자동 생성</h4>
+            <p>
+                발송 대상 선택 → 라벨 일괄 자동 생성 → 출력. 업체 마스터
+                연동으로 주소/담당자 자동 채움.
+            </p>
+
+            <h4>4.4 데일리 리포트 자동 생성 + 발송</h4>
+            <p>
+                매일 마감 시 당일 수주/출고 변동 자동 집계 → 리포트 생성 → CEO +
+                베트남 팀 자동 이메일 발송.
+            </p>
+
+            <h4>4.5 공장별 오더리스트 자동 생성</h4>
+            <p>
+                제품 타입/공장 규칙에 따라 자동 분류 → 공장별 오더리스트 생성.
+            </p>
+
+            <div class="ba-grid">
+                <div class="ba-box ba-before">
+                    <h4>🔴 현재 (Before)</h4>
+                    <ul>
+                        <li>
+                            PI 생성/발송: 매일 30분+ (VBA 반자동 + 수동 이메일)
+                        </li>
+                        <li>인보이스: 건당 20~30분 수동 작성</li>
+                        <li>라벨: 건당 5~10분 수기 입력</li>
+                        <li>데일리 리포트: 매일 30분 수동 추출</li>
+                    </ul>
+                </div>
+                <div class="ba-box ba-after">
+                    <h4>🟢 자동화 후 (After)</h4>
+                    <ul>
+                        <li>PI: 클릭 1번으로 생성 + 자동 발송</li>
+                        <li>인보이스/패킹리스트: 출고 확정 시 자동 생성</li>
+                        <li>라벨: 일괄 자동 생성 + 출력</li>
+                        <li>데일리 리포트: 완전 자동 발송</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3단계 -->
+        <div class="phase-card p3">
+            <h3>
+                <span class="badge badge-p3">3단계</span> 데이터 입력 자동화 —
+                AI 활용 (56 M/D, 약 7주)
+            </h3>
+            <p>
+                가장 시간이 많이 소요되는 데이터 입력 업무를 AI로 자동화합니다.
+            </p>
+
+            <h4>5.1 PO 파일 업로드 → AI 자동 파싱</h4>
+            <p>
+                PO 파일(PDF/Excel)을 웹에 업로드 → AI가 업체명, PO번호,
+                아이템명, 칼라, 수량, 단가, 납기 등 자동 추출 → 마스터 데이터와
+                자동 매칭 → 담당자 확인/수정 후 저장.
+            </p>
+
+            <h4>5.2 B&S(매출/매입 장부) 자동 생성</h4>
+            <p>
+                출고 확정 시 B&S 장부에 자동 기록. 한국/베트남/샘플 B&S,
+                Official/Internal 이중 관리 자동 처리. 경리팀 검증 워크플로우
+                포함.
+            </p>
+
+            <h4>5.3 물품대(미수금/미지급금) 자동 반영</h4>
+            <p>
+                B&S 확정 시 업체별 미수금/미지급금 자동 반영. 업체별 잔액 실시간
+                조회.
+            </p>
+
+            <h4>5.4 MK 칼라 코멘트 자동 정리</h4>
+            <p>
+                코멘트 이메일 내용을 시스템에 붙여넣기 → AI가 승인/반려/수정요청
+                자동 분류 → 개발 이력에 자동 반영.
+            </p>
+
+            <div class="ba-grid">
+                <div class="ba-box ba-before">
+                    <h4>🔴 현재 (Before)</h4>
+                    <ul>
+                        <li>PO 입력: 건당 5~15분 수기 입력</li>
+                        <li>
+                            B&S: 매일 1시간+ 수동 기록 (출고팀+경리팀 이중 입력)
+                        </li>
+                        <li>물품대: 수동 장부 관리</li>
+                        <li>칼라 코멘트: 누락 위험, 수동 업데이트</li>
+                    </ul>
+                </div>
+                <div class="ba-box ba-after">
+                    <h4>🟢 자동화 후 (After)</h4>
+                    <ul>
+                        <li>PO: AI 추출 후 확인만 (약 80% 시간 절감)</li>
+                        <li>B&S: 자동 생성 (이중 입력 완전 제거)</li>
+                        <li>물품대: 실시간 잔액 조회</li>
+                        <li>칼라 코멘트: 누락 방지, 실시간 상태 추적</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4단계 -->
+        <div class="phase-card p4">
+            <h3>
+                <span class="badge badge-p4">4단계</span> 통합 관리 + 실시간
+                현황 (64 M/D, 약 8주)
+            </h3>
+            <p>
+                흩어져 있던 데이터를 하나의 화면에서 통합 조회하고, 이상 상황
+                발생 시 자동 알림을 받습니다.
+            </p>
+
+            <h4>6.1 통합 대시보드</h4>
+            <p>
+                CEO 대시보드(브랜드별 수주/출고/매출), 오더팀(미출고 잔량, 납기
+                임박), 출고팀(출고 예정, B&S 미처리), 경리팀(미수금/미지급금).
+            </p>
+
+            <h4>6.2 개발 이력 통합 조회</h4>
+            <p>
+                제품명 또는 코드 검색 → 개발 상태, 칼라 코멘트 이력, 테스트
+                결과, 제품 스펙 한 화면에서 조회.
+            </p>
+
+            <h4>6.3 Projection vs 실오더 자동 비교</h4>
+            <p>
+                Projection 데이터 입력 → 실제 PO 수신 시 자동 비교 → 차이 발생
+                시 알림.
+            </p>
+
+            <h4>6.4 이상 데이터 자동 감지 + 알림</h4>
+            <p>
+                수량/단가 이상치, 납기 임박/지연, 미출고 잔량, 미수금 연체 자동
+                알림.
+            </p>
+
+            <h4>6.5 전사지 재고 추적 + 공장 오더 자동 배분 제안</h4>
+            <p>롤 번호 기반 실시간 재고 추적, 규칙 기반 공장 자동 배분 제안.</p>
+
+            <div class="ba-grid">
+                <div class="ba-box ba-before">
+                    <h4>🔴 현재 (Before)</h4>
+                    <ul>
+                        <li>현황 파악: 여러 엑셀 파일을 열어서 확인</li>
+                        <li>이상 상황: 사후 발견 (이미 문제 발생 후)</li>
+                        <li>개발 이력: 여러 파일 수동 검색</li>
+                    </ul>
+                </div>
+                <div class="ba-box ba-after">
+                    <h4>🟢 자동화 후 (After)</h4>
+                    <ul>
+                        <li>대시보드 한 화면으로 전체 현황 파악</li>
+                        <li>이상 상황 사전 자동 알림으로 선제 대응</li>
+                        <li>제품명 하나로 전체 이력 즉시 조회</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5단계 -->
+        <div class="phase-card p5">
+            <h3>
+                <span class="badge badge-p5">5단계</span> 고급 AI + 완전 자동화
+                (72 M/D, 약 9주)
+            </h3>
+            <p>사람의 개입을 최소화하는 완전 자동화를 구현합니다.</p>
+
+            <h4>7.1 이메일 자동 수신 + 분류 + 처리</h4>
+            <p>
+                PO 이메일: 첨부 파일 자동 다운로드 → AI 파싱 → 담당자에게 확인
+                알림만 발송. 칼라 코멘트/납기 요청/콜아웃 이메일도 자동 분류
+                처리.
+            </p>
+
+            <h4>7.2 도안 이미지 AI 유사도 검색</h4>
+            <p>
+                과거 전 시즌 도안 이미지 DB 구축 → 신규 도안 업로드 시 AI가
+                유사한 기존 도안을 자동 검색하여 유사도 순으로 표시.
+            </p>
+
+            <h4>7.3 테스트 결과 PDF 자동 추출 (OCR)</h4>
+            <p>
+                테스트 결과 PDF 업로드 → AI가 표 구조를 인식하여 물리/화학
+                테스트 결과 자동 추출 → Pass/Fail 자동 판정.
+            </p>
+
+            <h4>7.4 PSD 분판 정보 자동 추출 + 캘린더/알림 연동</h4>
+            <p>
+                PSD 파일 업로드 → 분판 수, 칼라 정보 자동 추출. 납기 마감일
+                Google Calendar 자동 등록, 카카오톡 알림.
+            </p>
+
+            <div class="ba-grid">
+                <div class="ba-box ba-before">
+                    <h4>🔴 현재 (Before)</h4>
+                    <ul>
+                        <li>이메일: 수동 확인/분류/입력</li>
+                        <li>도안 검색: 수동 검색 수십 분</li>
+                        <li>테스트 관리: 수기 기록</li>
+                    </ul>
+                </div>
+                <div class="ba-box ba-after">
+                    <h4>🟢 자동화 후 (After)</h4>
+                    <ul>
+                        <li>이메일: 자동 처리 후 확인만</li>
+                        <li>도안 검색: AI 검색 수 초</li>
+                        <li>전체 업무의 80% 이상 자동화 달성</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- 기능별 발전 단계 -->
+        <h3 style="margin: 2rem 0 1rem; color: var(--primary-navy)">
+            기능별 발전 단계 요약
+        </h3>
+        <div class="tbl-wrap">
+            <table>
+                <tr>
+                    <th>업무</th>
+                    <th>1단계</th>
+                    <th>2~3단계</th>
+                    <th>4~5단계</th>
+                </tr>
+                <tr>
+                    <td>PO 입력</td>
+                    <td>웹 수동 입력 (마스터 연결)</td>
+                    <td>파일 업로드 → AI 추출</td>
+                    <td>이메일 자동 수신 → AI 처리</td>
+                </tr>
+                <tr>
+                    <td>리포트</td>
+                    <td>-</td>
+                    <td>버튼 클릭 → 자동 생성/발송</td>
+                    <td>대시보드 실시간 조회</td>
+                </tr>
+                <tr>
+                    <td>칼라 코멘트</td>
+                    <td>-</td>
+                    <td>복사/붙여넣기 → AI 분류</td>
+                    <td>이메일 자동 파싱</td>
+                </tr>
+                <tr>
+                    <td>B&S 관리</td>
+                    <td>-</td>
+                    <td>출고 확정 → 자동 생성</td>
+                    <td>이상 감지 + 알림</td>
+                </tr>
+                <tr>
+                    <td>도안 관리</td>
+                    <td>-</td>
+                    <td>-</td>
+                    <td>AI 유사도 검색</td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- 전체 기대 효과 -->
+        <h3 style="margin: 2rem 0 1rem; color: var(--primary-navy)">
+            전체 기대 효과
+        </h3>
+        <div class="tbl-wrap">
+            <table>
+                <tr>
+                    <th>항목</th>
+                    <th>현재</th>
+                    <th>자동화 후</th>
+                    <th>절감 효과</th>
+                </tr>
+                <tr>
+                    <td>PO 입력 (건당)</td>
+                    <td>5~15분 수기 입력</td>
+                    <td>AI 추출 후 확인 1~2분</td>
+                    <td>약 80%</td>
+                </tr>
+                <tr>
+                    <td>PI 생성/발송 (일)</td>
+                    <td>30분+</td>
+                    <td>클릭 1번</td>
+                    <td>약 90%</td>
+                </tr>
+                <tr>
+                    <td>인보이스 작성 (건당)</td>
+                    <td>20~30분</td>
+                    <td>자동 생성</td>
+                    <td>약 90%</td>
+                </tr>
+                <tr>
+                    <td>데일리 리포트 (일)</td>
+                    <td>30분</td>
+                    <td>자동 발송</td>
+                    <td>100%</td>
+                </tr>
+                <tr>
+                    <td>B&S 기록 (일)</td>
+                    <td>1시간+</td>
+                    <td>자동 생성</td>
+                    <td>약 90%</td>
+                </tr>
+                <tr>
+                    <td>라벨 생성 (건당)</td>
+                    <td>5~10분 수기</td>
+                    <td>일괄 자동</td>
+                    <td>약 95%</td>
+                </tr>
+                <tr>
+                    <td>도안 검색</td>
+                    <td>수십 분 수동</td>
+                    <td>AI 검색 수 초</td>
+                    <td>약 95%</td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- 리스크 -->
+        <h3 style="margin: 2rem 0 1rem; color: var(--primary-navy)">
+            리스크 및 대응 방안
+        </h3>
+        <div class="tbl-wrap">
+            <table>
+                <tr>
+                    <th>리스크</th>
+                    <th>영향</th>
+                    <th>대응 방안</th>
+                </tr>
+                <tr>
+                    <td>제품명 정규화 지연</td>
+                    <td>전체 일정 지연</td>
+                    <td>AI 자동 매칭 + 수동 병행으로 점진적 완성</td>
+                </tr>
+                <tr>
+                    <td>PO 양식 다양성</td>
+                    <td>AI 파싱 정확도 저하</td>
+                    <td>주요 업체(상위 10곳)부터 단계적 적용</td>
+                </tr>
+                <tr>
+                    <td>직원 수용도</td>
+                    <td>시스템 도입 실패</td>
+                    <td>기존 업무 방식 최대한 유지, 확인만 하는 구조</td>
+                </tr>
+                <tr>
+                    <td>베트남 팀 협력</td>
+                    <td>데이터 불일치</td>
+                    <td>비동기 문서화 + 정기 회의</td>
+                </tr>
+                <tr>
+                    <td>데이터 정확성</td>
+                    <td>자동화 오류 반복</td>
+                    <td>이상 감지 시스템 조기 구축, 담당자 확인 필수</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- 섹션 4: 팀별 업무 프로세스 분석 -->
+<!-- ============================================================ -->
+<section class="section" id="teams">
+    <div class="section-header">
+        <h2>4. 팀별 업무 프로세스 분석</h2>
+        <p>6개 팀의 현재 업무 프로세스와 자동화 기회를 상세 분석합니다</p>
+    </div>
+    <div class="section-content">
+        <!-- MK 오더팀 -->
+        <details open>
+            <summary>
+                <span>MK 오더팀 — MK 브랜드 벌크 오더 수주/관리</span
+                ><span>▼</span>
+            </summary>
+            <div>
+                <p>
+                    <strong>담당 브랜드:</strong> Michael Kors (MK) |
+                    <strong>주요 거래 업체:</strong> 20~30개 봉제업체 (JS,
+                    SIMONE, PUNGKOOK, CNDEGRE, ELITE, FMF 등) |
+                    <strong>공장:</strong> 유성(원주), C1(씨원), CNS, 베트남,
+                    중국
+                </p>
+
+                <h4
+                    style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem"
+                >
+                    핵심 파일 구조
+                </h4>
+                <div class="tbl-wrap">
+                    <table>
+                        <tr>
+                            <th>파일</th>
+                            <th>구조</th>
+                            <th>역할</th>
+                        </tr>
+                        <tr>
+                            <td>위클리 마스터</td>
+                            <td>
+                                시즌별 시트 (T26W 1315행×32열, VIETNAM
+                                530행×31열 등)
+                            </td>
+                            <td>전체 업무의 중심 허브, 매일 업데이트</td>
+                        </tr>
+                        <tr>
+                            <td>업체별 파일</td>
+                            <td>
+                                Outlet/Mainline/Cutup/VN 시트 (1000행+×60열+)
+                            </td>
+                            <td>업체별 수량 재구성, Projection 비교</td>
+                        </tr>
+                        <tr>
+                            <td>유성 오더리스트</td>
+                            <td>시즌별 시트 (12열)</td>
+                            <td>유성공장 전용 오더 관리</td>
+                        </tr>
+                        <tr>
+                            <td>씨원 오더리스트</td>
+                            <td>시즌별 + VBA 매크로</td>
+                            <td>C1공장 전용, 라벨 자동생성 포함</td>
+                        </tr>
+                        <tr>
+                            <td>PI</td>
+                            <td>57행×10열 정형 양식</td>
+                            <td>VBA 반자동 생성</td>
+                        </tr>
+                        <tr>
+                            <td>Projection 비교표</td>
+                            <td>1356행×7열</td>
+                            <td>바이어 가오더 vs 실오더 비교</td>
+                        </tr>
+                        <tr>
+                            <td>사장님 현황보고</td>
+                            <td>2992행×13열</td>
+                            <td>매일 CEO 보고</td>
+                        </tr>
+                    </table>
+                </div>
+
+                <h4
+                    style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem"
+                >
+                    위클리 마스터 핵심 컬럼 (32열)
+                </h4>
+                <div class="tbl-wrap">
+                    <table>
+                        <tr>
+                            <th>#</th>
+                            <th>컬럼명</th>
+                            <th>설명</th>
+                            <th>자동화 관련성</th>
+                        </tr>
+                        <tr>
+                            <td>1</td>
+                            <td>TYPE</td>
+                            <td>HB(핸드백)/FW(풋웨어)</td>
+                            <td>분류 기준</td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td>FACTORY NAME</td>
+                            <td>봉제업체명</td>
+                            <td>업체 마스터 매핑</td>
+                        </tr>
+                        <tr>
+                            <td>3</td>
+                            <td>PO#</td>
+                            <td>업체별 PO 번호</td>
+                            <td>PO 파싱 키</td>
+                        </tr>
+                        <tr>
+                            <td>4</td>
+                            <td>MK ARTICLE NAME</td>
+                            <td>제품명 (Description)</td>
+                            <td><strong>정규화 1순위</strong></td>
+                        </tr>
+                        <tr>
+                            <td>5</td>
+                            <td>MATERIAL COLOR</td>
+                            <td>칼라명</td>
+                            <td>칼라 마스터 매핑</td>
+                        </tr>
+                        <tr>
+                            <td>6~8</td>
+                            <td>Q'ty / Actual ship / Open</td>
+                            <td>주문/출고/미출고 수량</td>
+                            <td>수량 추적</td>
+                        </tr>
+                        <tr>
+                            <td>11~13</td>
+                            <td>업체납기 / 공장납기 / 실제출고일</td>
+                            <td>납기 관리</td>
+                            <td>납기 비교/알림</td>
+                        </tr>
+                        <tr>
+                            <td>17~20</td>
+                            <td>Selling/Buying 단가/총액</td>
+                            <td>매출/매입</td>
+                            <td>B&S 연동</td>
+                        </tr>
+                    </table>
+                </div>
+
+                <h4
+                    style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem"
+                >
+                    업무 프로세스 상세
+                </h4>
+                <div class="diagram-box">이메일 수신 (Gmail)
+    ↓
+PO 확인 (PDF / Excel / 이메일본문 / 이미지)
+    ↓
+Description 정규화 (수동 — 담당자 경험 의존)
+    ├── 업체A: "MK SIG SEMI LUX SM"
+    ├── 업체B: "DBLSD MK SIG SEMI LUX SM / NAPPA PU BACKING"
+    ├── 업체C: "1.6mm DBLSD MK SIG MD / NEW NAPPA PU BACKING"
+    └── → 모두 같은 제품, 사람이 판단
+    ↓
+위클리 마스터에 수기 입력
+    → PI 생성 (VBA)
+    → 공장 오더 배분
+    → 데일리 리포트</div>
+
+                <p>
+                    <strong>병목 포인트:</strong> PO 양식 다양성 (30+ 업체),
+                    Description 정규화 (동일 제품 10개+ 변형명), 수기 입력 오류
+                    위험, PO 1건당 5~15분 소요
+                </p>
+
+                <h4
+                    style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem"
+                >
+                    자동화 기회 분석
+                </h4>
+                <div class="tbl-wrap">
+                    <table>
+                        <tr>
+                            <th>업무</th>
+                            <th>현재 방식</th>
+                            <th>자동화 후</th>
+                            <th>효과</th>
+                        </tr>
+                        <tr>
+                            <td>PO → 위클리 입력</td>
+                            <td>수기 입력</td>
+                            <td>PO 파싱 + 자동 입력</td>
+                            <td>시간 80% 절감</td>
+                        </tr>
+                        <tr>
+                            <td>Description 정규화</td>
+                            <td>담당자 경험</td>
+                            <td>토큰 매칭 + AI 유사도</td>
+                            <td>오류 90% 감소</td>
+                        </tr>
+                        <tr>
+                            <td>PI 생성/발송</td>
+                            <td>VBA 반자동</td>
+                            <td>완전 자동화</td>
+                            <td>클릭 1번</td>
+                        </tr>
+                        <tr>
+                            <td>공장 오더 배분</td>
+                            <td>수동 판단</td>
+                            <td>규칙 기반 자동 배분</td>
+                            <td>일관성 향상</td>
+                        </tr>
+                        <tr>
+                            <td>데일리 리포트</td>
+                            <td>수동 추출</td>
+                            <td>자동 생성 + 발송</td>
+                            <td>매일 30분 절감</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </details>
+
+        <!-- 코치 오더팀 -->
+        <details open>
+            <summary>
+                <span>코치 오더팀 — Coach/KS 브랜드 오더 수주/관리</span
+                ><span>▼</span>
+            </summary>
+            <div>
+                <p>
+                    <strong>담당 브랜드:</strong> Coach, Kate Spade |
+                    <strong>MK 대비 차이:</strong> Coach 시스템(RMS)에서 데이터
+                    다운로드 가능, T코드 체계 보유 |
+                    <strong>주요 업체:</strong> CY VINA, PUNGKOOK, THAIBINH, BL
+                    LEATHER, MERAKI, DLUXE 등
+                </p>
+
+                <h4
+                    style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem"
+                >
+                    MK vs Coach 프로세스 비교
+                </h4>
+                <div class="tbl-wrap">
+                    <table>
+                        <tr>
+                            <th>항목</th>
+                            <th>MK 오더팀</th>
+                            <th>코치 오더팀</th>
+                        </tr>
+                        <tr>
+                            <td>PO 수신</td>
+                            <td>이메일 (PDF/Excel/이미지)</td>
+                            <td><strong>Coach RMS 시스템 다운로드</strong></td>
+                        </tr>
+                        <tr>
+                            <td>제품 식별</td>
+                            <td>Description 텍스트만</td>
+                            <td><strong>T코드 (CM#) 체계</strong></td>
+                        </tr>
+                        <tr>
+                            <td>Description 정규화</td>
+                            <td>매우 어려움 (10+ 변형)</td>
+                            <td>상대적 용이 (시스템 표준화)</td>
+                        </tr>
+                        <tr>
+                            <td>칼라 코드</td>
+                            <td>없음</td>
+                            <td><strong>P코드 체계</strong></td>
+                        </tr>
+                        <tr>
+                            <td>오더 플랜</td>
+                            <td>Projection (보장 없음)</td>
+                            <td><strong>Blanket 보장 + VMI/MTO</strong></td>
+                        </tr>
+                        <tr>
+                            <td>플랜 단계</td>
+                            <td>없음</td>
+                            <td>Prelim → LLT → Firm</td>
+                        </tr>
+                        <tr>
+                            <td>PI 자동화</td>
+                            <td>VBA 반자동</td>
+                            <td>VBA 자동 (이메일만 수동)</td>
+                        </tr>
+                        <tr>
+                            <td>가격 구조</td>
+                            <td>Buying/Selling 단순</td>
+                            <td>Base + Tooling + Surcharge = Final</td>
+                        </tr>
+                        <tr>
+                            <td>위클리 규모</td>
+                            <td>~1,300행/시즌</td>
+                            <td>~29,000행 (2020년~ 누적)</td>
+                        </tr>
+                    </table>
+                </div>
+
+                <h4
+                    style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem"
+                >
+                    오더 수신 프로세스
+                </h4>
+                <div class="diagram-box">Coach RMS 시스템
+    ↓
+RMPO-Confirm PO 다운로드 (53열 상세 데이터)
+    ↓
+위클리 마스터에 반영 (T코드 기준 매칭)
+    ↓
+업체별 파일 업데이트 (플랜 단계별: Prelim → LLT → Firm)
+    ↓
+데일리 리포트 (CEO + 베트남)</div>
+
+                <h4
+                    style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem"
+                >
+                    Coach 특유 데이터 구조
+                </h4>
+                <ul>
+                    <li>
+                        <strong>T코드:</strong> T-XXXXX-XX 형식 (예: T-10166-55)
+                        — 제품 고유 식별
+                    </li>
+                    <li>
+                        <strong>P코드:</strong> PXXXXX 형식 (예: P13772) — 칼라
+                        고유 식별
+                    </li>
+                    <li>
+                        <strong>플랜 체계:</strong> FY 기준 시즌 관리, Wave 단위
+                        오더, MIF 날짜 기준 납기
+                    </li>
+                </ul>
+
+                <h4
+                    style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem"
+                >
+                    자동화 기회 분석
+                </h4>
+                <div class="tbl-wrap">
+                    <table>
+                        <tr>
+                            <th>업무</th>
+                            <th>현재 방식</th>
+                            <th>자동화 후</th>
+                            <th>비고</th>
+                        </tr>
+                        <tr>
+                            <td>위클리 반영</td>
+                            <td>수동 입력</td>
+                            <td>T코드 기반 자동 매칭</td>
+                            <td>MK보다 쉬움</td>
+                        </tr>
+                        <tr>
+                            <td>업체별 파일</td>
+                            <td>수동 재구성</td>
+                            <td>자동 피벗</td>
+                            <td>위클리 기반</td>
+                        </tr>
+                        <tr>
+                            <td>플랜 단계 추적</td>
+                            <td>수동 시트 관리</td>
+                            <td>상태 자동 전환</td>
+                            <td>Prelim→LLT→Firm</td>
+                        </tr>
+                        <tr>
+                            <td>PI 생성</td>
+                            <td>VBA 자동</td>
+                            <td>완전 자동화</td>
+                            <td>이메일만 자동화</td>
+                        </tr>
+                        <tr>
+                            <td>데일리 리포트</td>
+                            <td>수동 추출</td>
+                            <td>자동 생성</td>
+                            <td>MK와 통합 가능</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </details>
+    </div>
+</section>
+
+<!-- MK 개발팀 -->
+<details open>
+    <summary>
+        <span>MK 개발팀 — 신규 제품 개발, 샘플 관리, 칼라 컨펌</span
+        ><span>▼</span>
+    </summary>
+    <div>
+        <p>
+            <strong>자동화 요청:</strong> 5개 카테고리 (PO 분석, Comment 정리,
+            라벨 생성, 통합 조회, 도안 검색)
+        </p>
+
+        <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem">
+            자동화 요청 5개 카테고리
+        </h4>
+
+        <p>
+            <strong>1. PO 분석 자동화:</strong> PO 수신(PDF/Excel) → 수동 확인 →
+            스탠다드 차트 대조 → 신규/기존 제품 분류. 자동화 포인트: PO 파싱,
+            스탠다드 차트 자동 매칭.
+        </p>
+
+        <p>
+            <strong>2. MK Comment 자동 정리:</strong> MK NY에서 칼라 코멘트
+            이메일 수신 → Approve/Reject/Revise 확인 → 개발차트 수동 업데이트.
+            자동화 포인트: 이메일 코멘트 자동 파싱, 개발차트 자동 업데이트.
+        </p>
+
+        <p>
+            <strong>3. 라벨 자동 생성:</strong> 개발차트에서 발송 대상 확인 →
+            라벨 템플릿에 수기 입력 → 출력. 라벨 포함 정보: TO(수신 업체),
+            ATTN(담당자), PO#, 아이템명, 칼라, 수량.
+        </p>
+
+        <p>
+            <strong>4. 개발 및 컨펌 이력 통합 조회:</strong> 현재 여러
+            파일(개발차트, FDS, 스탠다드 차트, 이메일)을 수동으로 열어서 확인.
+            원하는 것: 제품명 검색 → 전체 이력(개발 상태, 칼라 코멘트, 테스트
+            결과, 제품 스펙) 한 화면 조회.
+        </p>
+
+        <p>
+            <strong>5. 도안 검색/비교:</strong> MK NY에서 신규 도안 수신 → 과거
+            시즌 개발차트 수동 검색 → 유사 패턴 찾기 → 리핏 가능 여부 판단.
+            자동화: 이미지 벡터 임베딩 + 코사인 유사도 검색.
+        </p>
+
+        <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem">
+            데이터 흐름도
+        </h4>
+        <svg viewBox="0 0 700 340" style="width:100%;max-width:700px;display:block;margin:1rem auto;" font-family="'Segoe UI',sans-serif" font-size="11">
+          <defs>
+            <marker id="ah4" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#001f3f"/></marker>
+          </defs>
+          <!-- MK NY 본사 -->
+          <rect x="250" y="5" width="200" height="32" rx="6" fill="#001f3f"/>
+          <text x="350" y="26" text-anchor="middle" fill="#d4af37" font-weight="700">MK NY 본사</text>
+          <!-- 3갈래 -->
+          <line x1="250" y1="37" x2="100" y2="70" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah4)"/>
+          <line x1="350" y1="37" x2="350" y2="70" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah4)"/>
+          <line x1="450" y1="37" x2="600" y2="70" stroke="#001f3f" stroke-width="1.5" marker-end="url(#ah4)"/>
+          <!-- 도안 -->
+          <rect x="20" y="74" width="160" height="28" rx="4" fill="#e8f4f8" stroke="#17a2b8"/>
+          <text x="100" y="93" text-anchor="middle" fill="#333" font-size="11">도안 (PDF/AI)</text>
+          <line x1="100" y1="102" x2="100" y2="126" stroke="#001f3f" stroke-width="1" marker-end="url(#ah4)"/>
+          <rect x="20" y="130" width="160" height="24" rx="4" fill="#fff3cd" stroke="#ffc107"/>
+          <text x="100" y="147" text-anchor="middle" fill="#333" font-size="10">도안 비교 → 리핏 작업</text>
+          <!-- 칼라 코멘트 -->
+          <rect x="270" y="74" width="160" height="28" rx="4" fill="#e8f4f8" stroke="#17a2b8"/>
+          <text x="350" y="93" text-anchor="middle" fill="#333" font-size="11">칼라 코멘트</text>
+          <line x1="350" y1="102" x2="350" y2="126" stroke="#001f3f" stroke-width="1" marker-end="url(#ah4)"/>
+          <rect x="260" y="130" width="180" height="24" rx="4" fill="#fff3cd" stroke="#ffc107"/>
+          <text x="350" y="147" text-anchor="middle" fill="#333" font-size="10">Comment 정리 → 개발차트 업데이트</text>
+          <!-- 프로젝션 -->
+          <rect x="520" y="74" width="160" height="28" rx="4" fill="#e8f4f8" stroke="#17a2b8"/>
+          <text x="600" y="93" text-anchor="middle" fill="#333" font-size="11">프로젝션</text>
+          <line x1="600" y1="102" x2="600" y2="126" stroke="#001f3f" stroke-width="1" marker-end="url(#ah4)"/>
+          <rect x="510" y="130" width="180" height="24" rx="4" fill="#fff3cd" stroke="#ffc107"/>
+          <text x="600" y="147" text-anchor="middle" fill="#333" font-size="10">PO 분석 → 스탠다드 차트 대조</text>
+          <!-- 개발차트 마스터 (중앙 허브) -->
+          <line x1="100" y1="154" x2="350" y2="195" stroke="#001f3f" stroke-width="1"/>
+          <line x1="350" y1="154" x2="350" y2="195" stroke="#001f3f" stroke-width="1.5"/>
+          <line x1="600" y1="154" x2="350" y2="195" stroke="#001f3f" stroke-width="1"/>
+          <rect x="225" y="195" width="250" height="36" rx="6" fill="#001f3f"/>
+          <text x="350" y="218" text-anchor="middle" fill="#d4af37" font-weight="700" font-size="12">개발차트 마스터</text>
+          <!-- 하위 4갈래 -->
+          <line x1="225" y1="231" x2="100" y2="265" stroke="#001f3f" stroke-width="1" marker-end="url(#ah4)"/>
+          <line x1="300" y1="231" x2="270" y2="265" stroke="#001f3f" stroke-width="1" marker-end="url(#ah4)"/>
+          <line x1="400" y1="231" x2="430" y2="265" stroke="#001f3f" stroke-width="1" marker-end="url(#ah4)"/>
+          <line x1="475" y1="231" x2="600" y2="265" stroke="#001f3f" stroke-width="1" marker-end="url(#ah4)"/>
+          <rect x="30" y="269" width="140" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+          <text x="100" y="288" text-anchor="middle" fill="#333" font-size="10">라벨 생성</text>
+          <rect x="200" y="269" width="140" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+          <text x="270" y="288" text-anchor="middle" fill="#333" font-size="10">FDS 관리</text>
+          <rect x="360" y="269" width="140" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+          <text x="430" y="288" text-anchor="middle" fill="#333" font-size="10">샘플</text>
+          <rect x="530" y="269" width="140" height="28" rx="4" fill="#e8f5e9" stroke="#28a745"/>
+          <text x="600" y="288" text-anchor="middle" fill="#333" font-size="10">통합 조회</text>
+        </svg>
+
+        <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem">
+            자동화 우선순위
+        </h4>
+        <div class="tbl-wrap">
+            <table>
+                <tr>
+                    <th>순위</th>
+                    <th>업무</th>
+                    <th>난이도</th>
+                    <th>효과</th>
+                </tr>
+                <tr>
+                    <td>1</td>
+                    <td>라벨 자동 생성</td>
+                    <td>낮음</td>
+                    <td>높음</td>
+                </tr>
+                <tr>
+                    <td>2</td>
+                    <td>Comment 자동 정리</td>
+                    <td>중간</td>
+                    <td>높음</td>
+                </tr>
+                <tr>
+                    <td>3</td>
+                    <td>PO 분석 자동화</td>
+                    <td>높음</td>
+                    <td>중간</td>
+                </tr>
+                <tr>
+                    <td>4</td>
+                    <td>통합 조회 시스템</td>
+                    <td>중간</td>
+                    <td>높음</td>
+                </tr>
+                <tr>
+                    <td>5</td>
+                    <td>도안 검색/비교</td>
+                    <td>매우 높음</td>
+                    <td>중간</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+</details>
+
+<!-- 코치 개발팀 -->
+<details open>
+    <summary>
+        <span>코치 개발팀 — Coach 신규 제품 개발, 전사지 관리</span
+        ><span>▼</span>
+    </summary>
+    <div>
+        <p>
+            <strong>MK 개발팀과의 차이:</strong> T코드/P코드 체계 활용, 전사지
+            관리 비중 높음 | <strong>자동화 요청:</strong> 5개 카테고리 (라벨
+            생성, 자료 정리, 포토샵 정보, 인보이스, 테스트)
+        </p>
+
+        <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem">
+            자동화 요청 5개 카테고리
+        </h4>
+
+        <p>
+            <strong>1. 라벨 자동 생성:</strong> T코드 + P코드 기반 라벨 정보.
+            Coach가 MK보다 자동화 더 용이 (코드 체계 존재).
+        </p>
+
+        <p>
+            <strong>2. 자료 정리 자동화:</strong> 여러 소스(Coach 시스템, 업체별
+            PO, 시즌별 재고)에서 데이터 수집 → 수동 통합 정리. 자동화: T코드
+            기반 자동 분류, 시즌/업체/제품별 자동 피벗.
+        </p>
+
+        <p>
+            <strong>3. 포토샵 정보 자동화:</strong> 전사지 도안 PSD 파일 →
+            포토샵에서 수동으로 분판 수(도수), 칼라 정보, 레이어 구조 추출 →
+            전사지 발주 시트에 수기 기록. 자동화: PSD 메타데이터 자동 파싱.
+        </p>
+
+        <p>
+            <strong>4. 인보이스 자동화:</strong> VN 샘플 발송, 필름 발송
+            인보이스. 위클리/개발차트 → 인보이스 자동 생성, Invoice + Packing
+            List 동시 생성.
+        </p>
+
+        <p>
+            <strong>5. 테스트 관련:</strong> SGS 등 테스트 기관에서 결과 PDF
+            수신 → 수동으로 Physical/Chemical 테스트 결과 추출 → Pass/Fail 판정
+            → 개발차트 수기 기록. 자동화: OCR 기반 테이블 인식.
+        </p>
+
+        <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem">
+            전사지 관리 프로세스 (핵심)
+        </h4>
+        <div class="diagram-box">Coach NY에서 도안 수신 → 리핏 작업 (외주)
+    ↓
+전사지 분판 정보 확인 (포토샵)
+    ├── 도수 (분판 수)
+    ├── 칼라 조합
+    └── 롤 번호 (ST-XXXX)
+    ↓
+전사지 발주 (청주 공장) → 제작 → 공장 발송
+    ├── 베트남 공장 (해외 배송)
+    └── 한국 공장 (국내 배송)
+    ↓
+원단 + 전사지 조합 → 완제품 출고</div>
+
+        <div class="key-finding">
+            <strong>전사지 관리 난점:</strong> 같은 전사지를 여러 아이템이
+            공유하지만 칼라명이 미묘하게 다름. 아이템 퀄리티(두께, 소프트 등)에
+            따라 이름 변형. P코드 기준 분류 가능하나 신규 칼라 시 새 P코드 생성
+            필요.
+        </div>
+
+        <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem">
+            MK 개발팀 vs 코치 개발팀 비교
+        </h4>
+        <div class="tbl-wrap">
+            <table>
+                <tr>
+                    <th>항목</th>
+                    <th>MK 개발팀</th>
+                    <th>코치 개발팀</th>
+                </tr>
+                <tr>
+                    <td>제품 식별</td>
+                    <td>Description 텍스트</td>
+                    <td>T코드 체계</td>
+                </tr>
+                <tr>
+                    <td>칼라 식별</td>
+                    <td>칼라명 텍스트</td>
+                    <td>P코드 체계</td>
+                </tr>
+                <tr>
+                    <td>전사지 관리</td>
+                    <td>비중 낮음</td>
+                    <td><strong>핵심 업무</strong></td>
+                </tr>
+                <tr>
+                    <td>인보이스</td>
+                    <td>오더팀 담당</td>
+                    <td><strong>개발팀에서도 생성</strong></td>
+                </tr>
+                <tr>
+                    <td>PSD 작업</td>
+                    <td>비중 낮음</td>
+                    <td><strong>분판 정보 추출 핵심</strong></td>
+                </tr>
+            </table>
+        </div>
+    </div>
+</details>
+
+        <!-- 출고팀 -->
+        <details open>
+            <summary><span>출고팀 — 출고/선적 관리, B&S 장부, CEO 보고 (가장 많은 자동화 요청: 14건)</span><span>▼</span></summary>
+            <div>
+                <p><strong>특징:</strong> 가장 많은 자동화 요청 (14건), 가장 복잡한 워크플로우 | <strong>관리 범위:</strong> MK + Coach + KS 전 브랜드 통합 출고 | <strong>8개 서브 카테고리 관리</strong></p>
+
+                <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem;">핵심 파일 구조</h4>
+                <div class="tbl-wrap"><table>
+                    <tr><th>파일</th><th>구조</th><th>역할</th></tr>
+                    <tr><td>샘플 B&S</td><td>16,315행×14열 (2022.02~현재)</td><td>한국 샘플 매출/매입 관리</td></tr>
+                    <tr><td>베트남 B&S</td><td>Official(975,852행) + Internal(972,973행)</td><td>해외 거래, Official/Internal 이중 관리</td></tr>
+                    <tr><td>전사지 오더현황</td><td>Core color + 일자별 현황 (266행×39열)</td><td>롤 번호 기반 재고 추적</td></tr>
+                    <tr><td>시몬느 거래명세표</td><td>Sheet1~40+ (각 41행×21열)</td><td>PO별 4 Point Inspection Report</td></tr>
+                </table></div>
+
+                <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem;">업무 프로세스</h4>
+                <div class="diagram-box">[오더팀 위클리]              [공장 출고 통보]
+      │                          │
+      └──────────┬───────────────┘
+                 ↓
+          [출고 확인]
+    ┌────────────┼────────────┐
+    ↓            ↓            ↓
+[해외 출고]   [국내 출고]   [전사지 출고]
+CI + PL      거래명세표     인보이스 + PL
+    └────────────┼────────────┘
+                 ↓
+          [B&S 장부 기록]
+          ├── 샘플 B&S (한국)
+          ├── 베트남 B&S (Official/Internal)
+          └── 한국 B&S
+                 ↓
+          [CEO 데일리 리포트] → [경리팀 연동]</div>
+
+                <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem;">출고팀 특수 고려사항</h4>
+                <ul>
+                    <li><strong>Official vs Internal B&S:</strong> 베트남 B&S에 Official(외부 보고용 공식 가격)/Internal(내부 원가 관리용) 이중 관리. ERP에서 권한별 접근 제어 필요.</li>
+                    <li><strong>검사 보고서 (4 Point Inspection):</strong> 시몬느 전용 양식, PO별 시트 생성 (최대 40+ 시트), ROLL별 검사 데이터.</li>
+                    <li><strong>전사지 재고:</strong> FG STOCK(완제품) vs FILM STOCK(필름) 이중 재고, 롤 번호(ST-XXXX) 기반 추적.</li>
+                </ul>
+
+                <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem;">자동화 우선순위</h4>
+                <div class="tbl-wrap"><table>
+                    <tr><th>순위</th><th>업무</th><th>난이도</th><th>효과</th></tr>
+                    <tr><td>1</td><td>B&S 자동 생성</td><td>중간</td><td>매우 높음</td></tr>
+                    <tr><td>2</td><td>인보이스 자동 생성</td><td>낮음</td><td>높음</td></tr>
+                    <tr><td>3</td><td>패킹리스트 자동 생성</td><td>낮음</td><td>높음</td></tr>
+                    <tr><td>4</td><td>거래명세표 자동 생성</td><td>낮음</td><td>중간</td></tr>
+                    <tr><td>5</td><td>CEO 데일리 리포트 자동화</td><td>중간</td><td>높음</td></tr>
+                    <tr><td>6</td><td>전사지 재고 추적</td><td>중간</td><td>높음</td></tr>
+                </table></div>
+            </div>
+        </details>
+
+        <!-- 경리팀 -->
+        <details open>
+            <summary><span>경리팀 — 매출/매입 정산, 물품대(미수금/미지급금) 관리</span><span>▼</span></summary>
+            <div>
+                <p><strong>핵심 역할:</strong> 출고팀 B&S 데이터를 기반으로 정산 업무 수행 | <strong>관리 범위:</strong> 한국 거래 + 베트남 거래 통합</p>
+
+                <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem;">핵심 파일</h4>
+                <div class="tbl-wrap"><table>
+                    <tr><th>파일</th><th>역할</th></tr>
+                    <tr><td>한국 B&S</td><td>국내 공장(유성, C1, CNS) → 솔토 매입, 솔토 → 국내 업체 매출</td></tr>
+                    <tr><td>베트남 B&S</td><td>베트남 공장 매입, 해외 업체 매출, USD 기준 정산</td></tr>
+                    <tr><td>물품대</td><td>업체별 미수금/미지급금 관리, 잔액 추적</td></tr>
+                </table></div>
+
+                <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem;">B&S 정산 프로세스</h4>
+                <div class="diagram-box">출고팀에서 B&S 데이터 수신 (한국/베트남)
+    ↓
+경리팀 검증 (인보이스 번호, 수량, 단가, 총액)
+    ↓
+물품대 장부 반영
+    ├── 매출 발생 → 미수금 증가
+    ├── 입금 확인 → 미수금 감소
+    ├── 매입 발생 → 미지급금 증가
+    └── 출금 처리 → 미지급금 감소
+    ↓
+월말 마감 → 업체별 잔액 확인 → CEO 보고</div>
+
+                <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem;">특수 고려사항</h4>
+                <ul>
+                    <li><strong>이중 입력 문제:</strong> 출고팀 B&S와 경리팀 B&S가 별도 파일로 관리 → 동일 데이터 이중 입력 → 불일치 위험. ERP에서 단일 소스(Single Source of Truth) 필요.</li>
+                    <li><strong>Official vs Internal 가격:</strong> 경리팀은 Official 기준 정산, Internal은 내부 원가 분석용. 권한별 접근 제어 필수.</li>
+                    <li><strong>환율 관리:</strong> USD ↔ KRW 환율 변동, 매입/매출 시점 환율 차이, 환차손익 관리 필요.</li>
+                </ul>
+
+                <h4 style="color: var(--primary-navy); margin: 1.5rem 0 0.75rem;">자동화 우선순위</h4>
+                <div class="tbl-wrap"><table>
+                    <tr><th>순위</th><th>업무</th><th>난이도</th><th>효과</th></tr>
+                    <tr><td>1</td><td>B&S → 물품대 자동 반영</td><td>중간</td><td>높음</td></tr>
+                    <tr><td>2</td><td>인보이스 자동 검증</td><td>낮음</td><td>높음</td></tr>
+                    <tr><td>3</td><td>미수금/미지급금 자동 알림</td><td>낮음</td><td>중간</td></tr>
+                    <tr><td>4</td><td>환율 자동 적용</td><td>낮음</td><td>중간</td></tr>
+                    <tr><td>5</td><td>월말 마감 자동화</td><td>중간</td><td>높음</td></tr>
+                </table></div>
+            </div>
+        </details>
+
+    </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- 섹션 5: 전체 업무 흐름 -->
+<!-- ============================================================ -->
+<section class="section" id="flow">
+    <div class="section-header">
+        <h2>5. 전체 업무 흐름</h2>
+        <p>위클리 마스터를 중심으로 한 전사 데이터 프로세스</p>
+    </div>
+    <div class="section-content">
+
+        <h3 style="color: var(--primary-navy); margin-bottom: 1rem;">비즈니스 모델 개요</h3>
+        <div class="diagram-box">[브랜드 본사]          [봉제업체 20~30곳]         [솔토]              [공장]
+ MK NY / Coach NY  →  프로젝션(가오더)  →  솔토 오더팀 수신
+                       실제 PO 발송     →  위클리 입력
+                                            ↓
+                                         PI 발행               → 업체 확인
+                                         공장 오더              → 생산
+                                            ↓
+                                         출고                  → Invoice/PL
+                                         B&S 장부              → 정산</div>
+
+        <h3 style="color: var(--primary-navy); margin: 1.5rem 0 1rem;">위클리 파일 = 중앙 허브</h3>
+        <div class="key-finding">
+            <strong>핵심 발견:</strong> 이름은 "위클리"이지만 실제로는 <strong>매일 업데이트</strong>되는 마스터 데이터 파일. 6개 팀이 모두 이 위클리를 기반으로 작업합니다.
+        </div>
+        <div class="diagram-box">                    ┌─────────────────────┐
+                    │   위클리 마스터 파일    │
+                    │  (매일 업데이트)       │
+                    └──────────┬──────────┘
+                               │
+        ┌──────────┬───────────┼───────────┬──────────┐
+        ↓          ↓           ↓           ↓          ↓
+    PI 생성    공장별 오더   Projection   데일리     업체별
+    (업체용)   리스트       비교표       리포트     수량파일
+        ↓          ↓                                  ↓
+    이메일     이메일                              B&S 장부
+    발송       발송                                    ↓
+                                                  CEO 리포트</div>
+
+        <h3 style="color: var(--primary-navy); margin: 1.5rem 0 1rem;">오더 수주 프로세스 (MK/Coach 공통)</h3>
+        <div class="tbl-wrap"><table>
+            <tr><th>단계</th><th>입력</th><th>처리</th><th>출력</th><th>담당</th></tr>
+            <tr><td>1. PO 수신</td><td>이메일(PDF/Excel/표)</td><td>수동 확인</td><td>-</td><td>오더팀</td></tr>
+            <tr><td>2. 위클리 입력</td><td>PO 내용</td><td>Description 정규화 + 수기 입력</td><td>위클리 마스터</td><td>오더팀</td></tr>
+            <tr><td>3. PI 생성</td><td>위클리 데이터</td><td>VBA 반자동(MK) / 자동(Coach)</td><td>PI 엑셀</td><td>오더팀</td></tr>
+            <tr><td>4. 공장 오더</td><td>위클리 데이터</td><td>공장별 분류 + 이메일 발송</td><td>공장별 오더리스트</td><td>오더팀</td></tr>
+            <tr><td>5. 출고</td><td>공장 출고 통보</td><td>인보이스/패킹리스트 작성</td><td>출고 문서</td><td>출고팀</td></tr>
+            <tr><td>6. 정산</td><td>인보이스 데이터</td><td>B&S 기록 → 물품대 반영</td><td>B&S 장부</td><td>출고팀/경리팀</td></tr>
+        </table></div>
+
+        <h3 style="color: var(--primary-navy); margin: 1.5rem 0 1rem;">MK vs Coach 차이점</h3>
+        <div class="tbl-wrap"><table>
+            <tr><th>항목</th><th>MK</th><th>Coach</th></tr>
+            <tr><td>PO 수신 방식</td><td>이메일(PDF/Excel, 업체별 양식 상이)</td><td>Coach 시스템에서 다운로드</td></tr>
+            <tr><td>제품코드</td><td>없음 (Description 텍스트만)</td><td>T코드 체계 있음</td></tr>
+            <tr><td>Description 정규화</td><td>매우 어려움 (업체별 10개+ 변형)</td><td>상대적으로 쉬움 (시스템 표준화)</td></tr>
+            <tr><td>프로젝션</td><td>보장 없음 (타이트하게 운영)</td><td>블랭킷 보장 있음</td></tr>
+        </table></div>
+
+        <h3 style="color: var(--primary-navy); margin: 1.5rem 0 1rem;">공장 구조</h3>
+        <div class="tbl-wrap"><table>
+            <tr><th>공장</th><th>위치</th><th>역할</th><th>비고</th></tr>
+            <tr><td>베트남 공장</td><td>베트남</td><td>메인 생산 (벌크)</td><td>솔토 법인</td></tr>
+            <tr><td>유성</td><td>원주, 한국</td><td>한국 생산</td><td>시그니처 제품</td></tr>
+            <tr><td>C1</td><td>한국</td><td>한국 생산</td><td>-</td></tr>
+            <tr><td>CNS</td><td>한국</td><td>한국 생산</td><td>3자 가공 포함</td></tr>
+            <tr><td>청주 전사지 공장</td><td>청주, 한국</td><td>전사지 전문 제작</td><td>별도 발주 필요</td></tr>
+        </table></div>
+
+        <h3 style="color: var(--primary-navy); margin: 1.5rem 0 1rem;">커뮤니케이션 채널</h3>
+        <div class="tbl-wrap"><table>
+            <tr><th>대상</th><th>채널</th><th>용도</th></tr>
+            <tr><td>브랜드 본사 (MK NY/Coach)</td><td>이메일</td><td>도안, 칼라 코멘트, 프로젝션</td></tr>
+            <tr><td>봉제업체 (20~30곳)</td><td>이메일</td><td>PO 수신, PI 발송, 납기 협의</td></tr>
+            <tr><td>한국 공장</td><td>이메일 + 카카오톡</td><td>오더리스트, 출고 통보</td></tr>
+            <tr><td>베트남 공장</td><td>이메일</td><td>위클리 발송, 출고 통보</td></tr>
+            <tr><td>내부 (팀간)</td><td>이메일 + 카카오톡</td><td>데일리 리포트, 업무 공유</td></tr>
+        </table></div>
+
+    </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- 섹션 6: 데이터 모델 -->
+<!-- ============================================================ -->
+<section class="section" id="datamodel">
+    <div class="section-header">
+        <h2>6. 데이터 모델 분석</h2>
+        <p>엑셀 파일 분석과 인터뷰를 기반으로 도출한 핵심 엔티티와 관계</p>
+    </div>
+    <div class="section-content">
+
+        <h3 style="color: var(--primary-navy); margin-bottom: 1rem;">핵심 엔티티 정의</h3>
+
+        <div class="entity-card">
+            <h4>Product (제품/아이템)</h4>
+            <p>내부코드(신규 구축 필요, 예: MK-SIG-001), 정규화된 제품명, 브랜드(MK/COACH/KS), 제품타입(시그니처/프린트/솔리드), 두께(mm), 폭(cm), 백킹타입, 양면여부, Coach T코드, MOQ, 단위</p>
+        </div>
+
+        <div class="entity-card">
+            <h4>ProductAlias (제품명 변형) — Description 정규화의 핵심</h4>
+            <p>동일 제품에 대한 업체별 다양한 표기를 매핑합니다. 업체ID, 변형표기명, 매칭신뢰도(0~1), 사람확인여부.</p>
+            <div class="diagram-box">Product: MK SIG SEMI LUX SM (internal_code: MK-SIG-002)
+Aliases:
+  - "MK SIG SEMI LUX SM" (범용, verified: true)
+  - "DBLSD MK SIG SEMI LUX SM / NAPPA PU BACKING" (JS, verified: true)
+  - "1.6mm DBLSD MK SIG MD / NEW NAPPA PU BACKING" (SIMONE, verified: true)
+  - "DOUBLE SIDED MK SIG SEMI LUX SM / NAPPA PU BACKING" (PUNGKOOK, verified: true)</div>
+        </div>
+
+        <div class="entity-card">
+            <h4>Color (칼라) + ColorAlias (칼라명 변형)</h4>
+            <p>정규화된 칼라명, Coach P코드(PXXXXX), 색상코드, 브랜드. 동일 칼라의 다양한 표기를 매핑.</p>
+        </div>
+
+        <div class="entity-card">
+            <h4>Supplier (공급업체/봉제업체)</h4>
+            <p>정식업체명, 약칭, 국가, 담당브랜드(복수 가능), PO양식타입(PDF/XLS/XLSX/EMAIL/IMG), 결제조건, 담당자, SAP벤더번호(Coach 연동).</p>
+            <p style="margin-top: 0.5rem;"><strong>주요 업체:</strong> JS CORPORATION, SIMONE (INN/CAM/LA/TG1/TG2/V.LA), PUNGKOOK (BENTRE/INDO), CNDEGRE, ELITE, FMF, K H EXPORTS, CY VINA, THAIBINH, MERAKI, DLUXE 등 20+곳</p>
+        </div>
+
+        <h3 style="color: var(--primary-navy); margin: 1.5rem 0 1rem;">엔티티 관계도</h3>
+        <div class="diagram-box">Season ──1:N──→ PurchaseOrder ──1:N──→ OrderLine
+                     │                      │
+                     │                      ├── Product ──1:N──→ ProductAlias
+                     │                      ├── Color ──1:N──→ ColorAlias
+                     │                      └── Factory
+                     │
+                Supplier ──1:N──→ AccountsPayable
+
+OrderLine ──N:1──→ ShipmentLine ──N:1──→ Shipment
+                                              │
+                                         BuyingSelling
+
+Product ──1:N──→ DevelopmentRecord
+Product ──1:N──→ TransferPaper</div>
+
+        <h3 style="color: var(--primary-navy); margin: 1.5rem 0 1rem;">주요 트랜잭션 엔티티</h3>
+        <div class="tbl-wrap"><table>
+            <tr><th>엔티티</th><th>핵심 필드</th><th>역할</th></tr>
+            <tr><td>PurchaseOrder</td><td>PO번호, 업체, 시즌, 브랜드, 채널, 원본파일</td><td>주문서 관리</td></tr>
+            <tr><td>OrderLine</td><td>제품, 칼라, 공장, 수량, 단가, 납기, 출고상태</td><td>오더 라인 상세</td></tr>
+            <tr><td>Shipment</td><td>인보이스번호, 출고일, 공장, 도착지, 총액</td><td>출고/선적 관리</td></tr>
+            <tr><td>BuyingSelling</td><td>Official/Internal, 한국/베트남, 매입/매출액, 환율</td><td>B&S 장부</td></tr>
+            <tr><td>AccountsPayable</td><td>업체, 미수금/미지급금, 금액, 만기일</td><td>물품대 관리</td></tr>
+            <tr><td>DevelopmentRecord</td><td>제품, 칼라, 시즌, 개발상태, 칼라코멘트, 테스트결과</td><td>개발 이력</td></tr>
+            <tr><td>TransferPaper</td><td>롤번호(ST-XXXX), 도수, FG재고, FILM재고</td><td>전사지 관리</td></tr>
+        </table></div>
+
+        <h3 style="color: var(--primary-navy); margin: 1.5rem 0 1rem;">데이터 마이그레이션 계획</h3>
+        <div class="tbl-wrap"><table>
+            <tr><th>Phase</th><th>대상</th><th>소스</th></tr>
+            <tr><td>Phase 1: 마스터</td><td>Product + Alias, Color + Alias, Supplier, Factory, Season</td><td>위클리에서 추출</td></tr>
+            <tr><td>Phase 2: 트랜잭션</td><td>PurchaseOrder + OrderLine, Shipment + ShipmentLine</td><td>위클리 히스토리</td></tr>
+            <tr><td>Phase 3: 파생</td><td>BuyingSelling, AccountsPayable, DevelopmentRecord, TransferPaper</td><td>B&S/개발차트</td></tr>
+        </table></div>
+
+    </div>
+</section>
+
+
+<!-- 섹션 7: 자동화 우선순위 -->
+<section class="section" id="priority">
+    <div class="section-header">
+        <h2>7. 자동화 우선순위 매트릭스</h2>
+        <p>비즈니스 영향도와 구현 난이도를 고려한 단계별 자동화 로드맵</p>
+    </div>
+    <div class="section-content">
+
+        <h3 style="color: var(--primary-navy); margin-bottom: 1rem;">평가 기준</h3>
+        <div class="tbl-wrap"><table>
+            <tr><th>기준</th><th>설명</th><th>가중치</th></tr>
+            <tr><td>비즈니스 영향도</td><td>매일 반복, 오류 위험, 경영진 보고 관련</td><td>40%</td></tr>
+            <tr><td>구현 난이도</td><td>기술 복잡도, 외부 의존성, 데이터 품질</td><td>30%</td></tr>
+            <tr><td>선행 의존성</td><td>다른 자동화의 기반이 되는지</td><td>20%</td></tr>
+            <tr><td>사용자 수용도</td><td>기존 업무 방식 변경 최소화</td><td>10%</td></tr>
+        </table></div>
+
+        <!-- Phase 0 -->
+        <details open>
+            <summary>Phase 0: 기반 구축 (선행 필수, 2~3주)</summary>
+            <div>
+                <p style="margin-bottom: 1rem; font-weight: 600; color: var(--primary-navy);">모든 자동화의 전제 조건 — 이 단계 없이는 후속 자동화가 불가능합니다.</p>
+
+                <div class="before-after-grid">
+                    <div class="before-card">
+                        <h4>0.1 Description 정규화 마스터 DB</h4>
+                        <div class="tbl-wrap"><table>
+                            <tr><th style="width:15%;">항목</th><th>내용</th></tr>
+                            <tr><td>현재</td><td>100% 수작업 (담당자 경험 의존) — 20~30개 업체의 다양한 제품명을 사람이 판단</td></tr>
+                            <tr><td>목표</td><td>토큰 기반 자동 매칭 + AI 유사도 + 사람 확인</td></tr>
+                            <tr><td>영향</td><td>모든 하위 자동화의 근본 기반</td></tr>
+                            <tr><td>난이도</td><td>높음 (데이터 정제 + AI 매칭 로직)</td></tr>
+                            <tr><td>접근법</td><td>① 위클리에서 전체 Description 추출 → ② 토큰 분해 → ③ 클러스터링 → ④ 사람 확인 UI</td></tr>
+                            <tr><td>산출물</td><td>Product 테이블 + ProductAlias 테이블</td></tr>
+                        </table></div>
+                    </div>
+                    <div class="after-card">
+                        <h4>0.2 업체 마스터 DB</h4>
+                        <div class="tbl-wrap"><table>
+                            <tr><th style="width:15%;">항목</th><th>내용</th></tr>
+                            <tr><td>현재</td><td>엑셀 곳곳에 산재</td></tr>
+                            <tr><td>목표</td><td>단일 업체 마스터 (이름, 약칭, 국가, PO 양식, 담당자)</td></tr>
+                            <tr><td>난이도</td><td>낮음 (데이터 수집 + 정리)</td></tr>
+                            <tr><td>산출물</td><td>Supplier 테이블 + Factory 테이블</td></tr>
+                        </table></div>
+
+                        <h4 style="margin-top: 1.5rem;">0.3 칼라 마스터 DB</h4>
+                        <div class="tbl-wrap"><table>
+                            <tr><th style="width:15%;">항목</th><th>내용</th></tr>
+                            <tr><td>현재</td><td>Coach는 P코드, MK는 텍스트만</td></tr>
+                            <tr><td>목표</td><td>통합 칼라 마스터 + 변형명 매핑</td></tr>
+                            <tr><td>난이도</td><td>중간</td></tr>
+                            <tr><td>산출물</td><td>Color 테이블 + ColorAlias 테이블</td></tr>
+                        </table></div>
+                    </div>
+                </div>
+            </div>
+        </details>
+
+        <!-- Phase 1 -->
+        <details open>
+            <summary>Phase 1: 즉시 가능 (3~5주) — 빠른 성과</summary>
+            <div>
+                <p style="margin-bottom: 1rem; color: var(--primary-navy);">기존 업무 방식 최소 변경, 뒷단 자동화로 빠른 체감 효과</p>
+                <div class="tbl-wrap"><table>
+                    <tr><th>항목</th><th>대상 팀</th><th>현재</th><th>목표</th><th>난이도</th><th>효과</th></tr>
+                    <tr>
+                        <td>1.1 PI 자동 생성 + 이메일 발송</td>
+                        <td>MK 오더팀, 코치 오더팀</td>
+                        <td>VBA 반자동 (MK), VBA 자동 (Coach, 이메일만 수동)</td>
+                        <td>위클리 데이터 → PI 자동 생성 → 이메일 자동 발송</td>
+                        <td>낮음</td>
+                        <td>매일 30분+ 절감</td>
+                    </tr>
+                    <tr>
+                        <td>1.2 B&S 자동 생성</td>
+                        <td>출고팀, 경리팀</td>
+                        <td>인보이스 발행 후 수동으로 B&S 장부 기록</td>
+                        <td>출고 데이터 → B&S 자동 기록 (한국/베트남/샘플)</td>
+                        <td>중간</td>
+                        <td>매일 1시간+ 절감</td>
+                    </tr>
+                    <tr>
+                        <td>1.3 라벨 자동 생성</td>
+                        <td>MK 개발팀, 코치 개발팀, 오더팀</td>
+                        <td>수기 입력 → 라벨 출력</td>
+                        <td>위클리/개발차트 → 라벨 자동 생성 → 출력</td>
+                        <td>낮음</td>
+                        <td>오류 감소, 시간 절감</td>
+                    </tr>
+                    <tr>
+                        <td>1.4 데일리 리포트 자동화</td>
+                        <td>MK 오더팀, 코치 오더팀</td>
+                        <td>위클리에서 수동 추출 → 이메일</td>
+                        <td>당일 변동 자동 집계 → 리포트 생성 → 이메일 발송</td>
+                        <td>낮음</td>
+                        <td>매일 30분 절감</td>
+                    </tr>
+                    <tr>
+                        <td>1.5 인보이스/패킹리스트 자동 생성</td>
+                        <td>출고팀</td>
+                        <td>위클리 참조하여 수동 작성</td>
+                        <td>출고 확정 → CI + PL 자동 생성</td>
+                        <td>낮음</td>
+                        <td>시간 절감, 양식 통일</td>
+                    </tr>
+                    <tr>
+                        <td>1.6 MK Comment 자동 정리</td>
+                        <td>MK 개발팀</td>
+                        <td>이메일 코멘트 수동 확인 → 개발차트 수동 업데이트</td>
+                        <td>이메일 파싱 → Approve/Reject/Revise 자동 분류</td>
+                        <td>중간</td>
+                        <td>누락 방지, 실시간 추적</td>
+                    </tr>
+                </table></div>
+            </div>
+        </details>
+
+        <!-- Phase 2 -->
+        <details open>
+            <summary>Phase 2: 데이터 기반 (5~10주) — Phase 0 마스터 DB 완성 후 진행</summary>
+            <div>
+                <div class="tbl-wrap"><table>
+                    <tr><th>항목</th><th>대상 팀</th><th>현재</th><th>목표</th><th>난이도</th><th>효과</th></tr>
+                    <tr>
+                        <td>2.1 PO 자동 파싱</td>
+                        <td>MK 오더팀 (우선), 코치 오더팀</td>
+                        <td>30+ 업체의 다양한 PO를 수동 확인</td>
+                        <td>PO 수신 → 자동 파싱 → 위클리 자동 입력</td>
+                        <td>높음</td>
+                        <td>PO 입력 90% 자동화</td>
+                    </tr>
+                    <tr>
+                        <td>2.2 이메일 자동 분류 + 알림</td>
+                        <td>전 팀</td>
+                        <td>Gmail 수동 확인</td>
+                        <td>PO/코멘트/납기요청/콜아웃 자동 분류 → 담당자 알림</td>
+                        <td>중간</td>
+                        <td>누락 방지, 응답 속도 향상</td>
+                    </tr>
+                    <tr>
+                        <td>2.3 공장 오더 자동 배분</td>
+                        <td>MK 오더팀</td>
+                        <td>제품 타입별 수동 배분</td>
+                        <td>규칙 기반 자동 배분 (제품타입 + 납기 + 용량)</td>
+                        <td>중간</td>
+                        <td>일관성 향상, 최적 배분</td>
+                    </tr>
+                    <tr>
+                        <td>2.4 Projection 자동 비교</td>
+                        <td>MK 오더팀, 코치 오더팀</td>
+                        <td>가오더 vs 실오더 수동 비교</td>
+                        <td>자동 비교 + 차이 알림</td>
+                        <td>중간</td>
+                        <td>실시간 수주 추적</td>
+                    </tr>
+                    <tr>
+                        <td>2.5 이상 데이터 감지</td>
+                        <td>전 팀</td>
+                        <td>수동 검증</td>
+                        <td>수량/단가/납기 이상치 자동 감지 → 알림</td>
+                        <td>중간</td>
+                        <td>오류 사전 방지</td>
+                    </tr>
+                    <tr>
+                        <td>2.6 전사지 재고 추적</td>
+                        <td>출고팀, 코치 개발팀</td>
+                        <td>수동 재고 관리 (FG/FILM 이중)</td>
+                        <td>실시간 재고 추적 + 부족 알림</td>
+                        <td>중간</td>
+                        <td>재고 부족 사전 방지</td>
+                    </tr>
+                </table></div>
+            </div>
+        </details>
+
+        <!-- Phase 3 -->
+        <details open>
+            <summary>Phase 3: 통합 시스템 (3~5개월)</summary>
+            <div>
+                <div class="tbl-wrap"><table>
+                    <tr><th>항목</th><th>대상</th><th>목표</th><th>난이도</th></tr>
+                    <tr>
+                        <td>3.1 통합 조회 대시보드</td>
+                        <td>전 팀</td>
+                        <td>PO → 생산 → 출고 → 정산 실시간 조회 (검색, 필터, KPI)</td>
+                        <td>높음</td>
+                    </tr>
+                    <tr>
+                        <td>3.2 테스트 결과 OCR</td>
+                        <td>MK 개발팀, 코치 개발팀</td>
+                        <td>SGS/공장 테스트 PDF → 자동 추출 → 개발차트 반영</td>
+                        <td>높음</td>
+                    </tr>
+                    <tr>
+                        <td>3.3 PSD 분판 정보 추출</td>
+                        <td>코치 개발팀</td>
+                        <td>PSD 파일 → 분판/도수 정보 자동 추출</td>
+                        <td>높음</td>
+                    </tr>
+                    <tr>
+                        <td>3.4 캘린더/알림 연동</td>
+                        <td>전 팀</td>
+                        <td>납기/마감 자동 캘린더 등록 + 카카오톡/Slack 알림</td>
+                        <td>중간</td>
+                    </tr>
+                </table></div>
+            </div>
+        </details>
+
+        <!-- Phase 4 -->
+        <details open>
+            <summary>Phase 4: 고급 기능 (5~9개월)</summary>
+            <div>
+                <div class="tbl-wrap"><table>
+                    <tr><th>항목</th><th>설명</th><th>기술</th></tr>
+                    <tr>
+                        <td>4.1 도안 이미지 유사도 검색</td>
+                        <td>과거 시즌 도안 DB 구축 → 신규 도안과 유사도 비교</td>
+                        <td>벡터 임베딩 + 코사인 유사도</td>
+                    </tr>
+                    <tr>
+                        <td>4.2 전사지 그룹핑 자동화</td>
+                        <td>아이템 + 칼라 + P코드 조합 자동 분류</td>
+                        <td>규칙 기반 + ML 클러스터링</td>
+                    </tr>
+                    <tr>
+                        <td>4.3 수요 예측</td>
+                        <td>Projection vs 실제 오더 패턴 분석</td>
+                        <td>시계열 예측 모델</td>
+                    </tr>
+                    <tr>
+                        <td>4.4 공급업체 성과 평가</td>
+                        <td>납기율, 품질, 가격 기반 스코어링</td>
+                        <td>SLA 기반 대시보드</td>
+                    </tr>
+                </table></div>
+            </div>
+        </details>
+
+        <!-- 구현 로드맵 요약 -->
+        <h3 style="color: var(--primary-navy); margin: 2rem 0 1rem;">구현 로드맵 타임라인</h3>
+        <div class="diagram-box">Week 1-3:  [Phase 0] 마스터 DB 구축 (Description/업체/칼라)
+           ↓
+Week 3-6:  [Phase 1] PI, B&S, 라벨, 데일리리포트, 인보이스 자동화
+           ↓
+Week 6-14: [Phase 2] PO 파싱, 이메일 분류, 공장 배분, 이상 감지
+           ↓
+Month 4-6: [Phase 3] 통합 대시보드, OCR, 캘린더 연동
+           ↓
+Month 6-9: [Phase 4] 도안 검색, 수요 예측, 성과 평가</div>
+
+        <!-- 리스크 관리 -->
+        <h3 style="color: var(--primary-navy); margin: 2rem 0 1rem;">리스크 관리</h3>
+        <div class="tbl-wrap"><table>
+            <tr><th>리스크</th><th>영향</th><th>확률</th><th>완화 방안</th></tr>
+            <tr><td>Description 정규화 지연</td><td>전체 지연</td><td>높음</td><td>초기 30% 자동 + 70% 수동 병행</td></tr>
+            <tr><td>PO 양식 다양성</td><td>파싱 자동화 난이도</td><td>높음</td><td>템플릿 기반 업체부터 단계적</td></tr>
+            <tr><td>조직 저항</td><td>도입 실패</td><td>중간</td><td>최소 오버헤드 철학 준수</td></tr>
+            <tr><td>베트남 팀 협력</td><td>데이터 불일치</td><td>중간</td><td>비동기 문서화 + 정기 회의</td></tr>
+            <tr><td>데이터 정확성</td><td>자동화 오류 반복</td><td>중간</td><td>이상 감지 시스템 조기 구축</td></tr>
+        </table></div>
+
+        <!-- 성공 지표 -->
+        <h3 style="color: var(--primary-navy); margin: 2rem 0 1rem;">성공 지표 (KPI)</h3>
+        <div class="tbl-wrap"><table>
+            <tr><th>Phase</th><th>지표</th><th>목표</th></tr>
+            <tr><td>Phase 0</td><td>Description 매칭 정확도</td><td>90%+</td></tr>
+            <tr><td>Phase 1</td><td>일일 반복 업무 시간 절감</td><td>50%+</td></tr>
+            <tr><td>Phase 2</td><td>PO 입력 자동화율</td><td>80%+</td></tr>
+            <tr><td>Phase 3</td><td>실시간 조회 가능 데이터</td><td>100%</td></tr>
+            <tr><td>전체</td><td>업무 효율 체감도</td><td>"일이 줄었다"</td></tr>
+        </table></div>
+
+    </div>
+</section>
+
+
+<!-- 섹션 8: 인터뷰 분석 -->
+<section class="section" id="interviews">
+    <div class="section-header">
+        <h2>8. 인터뷰 분석</h2>
+        <p>경영진 및 6개 팀 합동 인터뷰를 통한 주요 발견사항</p>
+    </div>
+    <div class="section-content">
+
+        <details open>
+            <summary>인터뷰 1: 경영진 + 6개팀 합동 인터뷰</summary>
+            <div>
+                <h3 style="color: var(--primary-navy); margin-bottom: 1.5rem;">경영진 관점</h3>
+                <ul>
+                    <li><span style="font-weight:600;">철학:</span> "일을 위한 일을 하지 말자" — 최소한의 관리 오버헤드만 원함</li>
+                    <li><span style="font-weight:600;">ERP 도입 실패 사례:</span> 이전 ERP 도입 후 직원들의 "일이 더 많아진다" 피드백으로 폐기</li>
+                    <li><span style="font-weight:600;">경영진 필요:</span> 돈 남는지 안 남는지만 알면 됨</li>
+                    <li><span style="font-weight:600;">베트남 법인 반발:</span> 이전 ERP 시 베트남 법인에서 반 이상이 부정적 반응</li>
+                </ul>
+
+                <h3 style="color: var(--primary-navy); margin: 2rem 0 1rem;">위클리 파일 = 마스터 데이터</h3>
+                <div class="highlight-box" style="background: linear-gradient(to right, rgba(212,175,55,0.1), transparent); padding: 1.5rem; border-left: 4px solid var(--accent-gold); border-radius: 4px; margin: 1rem 0;">
+                    <strong style="color: var(--primary-navy);">핵심 발견:</strong> 이름은 "위클리"이지만 실제로는 <strong>매일 업데이트</strong>되는 마스터 데이터 파일
+                </div>
+                <ul>
+                    <li>위클리에서 모든 파생 문서 생성 (PI, 발주서, B&S, 출고리스트 등)</li>
+                    <li>6개 팀이 모두 이 위클리를 기반으로 작업</li>
+                    <li>각 팀은 자신의 용도에 맞게 다른 형태로 가공하여 사용</li>
+                </ul>
+
+                <h3 style="color: var(--primary-navy); margin: 2rem 0 1rem;">Description 정규화 문제 (핵심 난제)</h3>
+                <div class="highlight-box" style="background: linear-gradient(to right, rgba(212,175,55,0.15), transparent); padding: 1.5rem; border-left: 4px solid var(--accent-gold); border-radius: 4px; margin: 1rem 0;">
+                    <strong style="color: var(--primary-navy);">이것이 모든 자동화의 근본적인 장애물입니다</strong>
+                </div>
+                <ul>
+                    <li><span style="font-weight:600;">공급업체 표준화 부재:</span> 20-30개 업체가 동일 제품에 다른 이름 사용</li>
+                    <li><span style="font-weight:600;">내부 제품코드 미보유:</span> 제품코드 없이 Description(텍스트 설명)으로만 식별</li>
+                    <li><span style="font-weight:600;">업체별 코드 체계 혼재:</span> 어떤 업체는 코드 있음, 어떤 업체는 없음</li>
+                    <li><span style="font-weight:600;">동일 아이템 다중 표기:</span> 같은 아이템인데 이름이 10개 이상 다르게 올 수 있음</li>
+                    <li><span style="font-weight:600;">통합 기준:</span> "최신 이름" + 핵심 단어(semi lux, soft 등)로 사람이 판단</li>
+                </ul>
+
+                <h3 style="color: var(--primary-navy); margin: 2rem 0 1rem;">MK 오더팀 워크플로우</h3>
+                <div class="tbl-wrap"><table>
+                    <tr><th style="width:20%;">단계</th><th>상세 내용</th></tr>
+                    <tr><td>PO 수신</td><td>이메일, PDF/엑셀 다양한 형식으로 수신</td></tr>
+                    <tr><td>수기 입력</td><td>위클리에 수기로 입력</td></tr>
+                    <tr><td>PI 생성</td><td>VBA 자동화 일부 구현 (반자동)</td></tr>
+                    <tr><td>공장 분배</td><td>공장별(유성, C1 등)로 분배</td></tr>
+                    <tr><td>데일리 배포</td><td>매일 위클리 메일 발송</td></tr>
+                    <tr><td>Projection 추적</td><td>바이어 가오더 vs 실제 오더 비교</td></tr>
+                </table></div>
+
+                <h3 style="color: var(--primary-navy); margin: 2rem 0 1rem;">코치 오더팀 워크플로우</h3>
+                <ul>
+                    <li><span style="font-weight:600;">데이터 추출:</span> 코치 시스템에서 다운로드 → 필요 데이터만 추출</li>
+                    <li><span style="font-weight:600;">재구성:</span> 자사 양식으로 재구성 → 베트남과 공유</li>
+                    <li><span style="font-weight:600;">PI 자동화 완료:</span> VBA로 자동화 (이메일 발송만 수동)</li>
+                    <li><span style="font-weight:600;">수량 파일 관리:</span> PO별 상세 vs 칼라별 합계 파일 별도 관리</li>
+                    <li><span style="font-weight:600;">데일리 리포트:</span> 오늘 수주 내역 + 전체 위클리 첨부하여 발송</li>
+                </ul>
+
+                <h3 style="color: var(--primary-navy); margin: 2rem 0 1rem;">출고팀 워크플로우</h3>
+                <div class="highlight-box" style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 1rem; border-radius: 4px; margin: 1rem 0;">
+                    <strong>가장 업무 건수가 많은 팀 (14건 요청)</strong>
+                </div>
+                <ul>
+                    <li><span style="font-weight:600;">바잉앤셀링(B&S):</span> 사장님 보고용 장부 (매출/매입 추적)</li>
+                    <li><span style="font-weight:600;">세트 문서:</span> Commercial Invoice + Packing List = 출고 시 동시 생성</li>
+                    <li><span style="font-weight:600;">국내 거래:</span> 거래명세표 사용</li>
+                    <li><span style="font-weight:600;">업체별 출고 리스트:</span> 시몬느/풍국 등 업체별로 별도 작성</li>
+                    <li><span style="font-weight:600;">전사지 관리:</span> 별도 공장(청주)에서 제작 후 베트남/한국 공장으로 발송</li>
+                </ul>
+
+                <h3 style="color: var(--primary-navy); margin: 2rem 0 1rem;">MK 개발팀 워크플로우</h3>
+                <ul>
+                    <li><span style="font-weight:600;">개발 차트:</span> 마스터 히스토리 (도안 옵션, 채택/드랍 이력)</li>
+                    <li><span style="font-weight:600;">칼라 컨펌:</span> 개발 차트에서 컨펌 이력만 추출한 서브셋</li>
+                    <li><span style="font-weight:600;">FDS:</span> 제품 스펙/단가/MOQ 정보</li>
+                    <li><span style="font-weight:600;">라벨 발급:</span> 엑셀 템플릿에 수기 입력 후 출력</li>
+                    <li><span style="font-weight:600;">도안 비교:</span> 신규 도안과 기존 도안의 유사성 검색 필요</li>
+                </ul>
+            </div>
+        </details>
+
+        <details open>
+            <summary>인터뷰 2: 코치 개발팀 + 추가 논의</summary>
+            <div>
+                <h3 style="color: var(--primary-navy); margin-bottom: 1.5rem;">코치 개발팀 워크플로우</h3>
+                <ul>
+                    <li><span style="font-weight:600;">라벨 자동생성:</span> 코치 시스템 데이터 + 개발 차트 조합 → 라벨 양식에 맞춰 자동 생성 요청</li>
+                    <li><span style="font-weight:600;">PO 분석 과제:</span> 10개 이상 업체별로 PDF/엑셀 PO가 오고, 양식이 모두 다름</li>
+                    <li><span style="font-weight:600;">샘플 재고 관리:</span> 시즌별 사용량/잔량 추적 필요</li>
+                    <li><span style="font-weight:600;">포토샵 파일(PSD):</span> 전사지 분판/도수 정보 추출 (현재 수기 캡처로 정리)</li>
+                    <li><span style="font-weight:600;">테스트 결과:</span> SGS 등 기관에서 스캔 PDF로 수신 → 항목별 Pass/Fail 정리 필요 (OCR 과제)</li>
+                    <li><span style="font-weight:600;">캘린더 연동 희망:</span> 구글 캘린더 + 카카오톡 알림 연동</li>
+                </ul>
+
+                <h3 style="color: var(--primary-navy); margin: 2rem 0 1rem;">전사지 관리의 복잡성</h3>
+                <div class="highlight-box" style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 1rem; border-radius: 4px; margin: 1rem 0;">
+                    <strong>도전과제:</strong> 전사지 분류 및 추적의 복잡한 다층 구조
+                </div>
+                <ul>
+                    <li><span style="font-weight:600;">공유 구조:</span> 같은 전사지를 여러 아이템이 공유하지만 칼라명이 미묘하게 다름</li>
+                    <li><span style="font-weight:600;">퀄리티 변형:</span> 아이템 퀄리티(두께, 소프트 등)에 따라 이름 변형</li>
+                    <li><span style="font-weight:600;">코드 기준:</span> P코드(코치 칼라코드) 기준 분류 가능하나, 신규 칼라 시 새 P코드 생성</li>
+                    <li><span style="font-weight:600;">분류 체계 구축 필요:</span> 아이템명 + 칼라명 + P코드 조합</li>
+                </ul>
+
+                <h3 style="color: var(--primary-navy); margin: 2rem 0 1rem;">공통 발견사항</h3>
+                <div class="highlight-box" style="background: linear-gradient(to right, rgba(212,175,55,0.1), transparent); padding: 1.5rem; border-left: 4px solid var(--accent-gold); border-radius: 4px; margin: 1rem 0;">
+                    <strong style="color: var(--primary-navy);">모든 팀의 요구사항</strong>
+                </div>
+                <ul>
+                    <li><span style="font-weight:600;">ERP의 규모:</span> 모든 팀이 "ERP 수준"의 통합을 원함</li>
+                    <li><span style="font-weight:600;">하지만 거부:</span> "ERP의 복잡함"은 원하지 않음</li>
+                    <li><span style="font-weight:600;">핵심 요구:</span> "이상 데이터 감지 + 알림" (잘못된 description, 수량 불일치 등)</li>
+                    <li><span style="font-weight:600;">커뮤니케이션:</span> 이메일(Gmail) + 카카오톡 → 자동 알림 채널 필요</li>
+                    <li><span style="font-weight:600;">IT 인프라:</span> Google Workspace 사용 중 (이전 내부 네트워크에서 전환)</li>
+                </ul>
+            </div>
+        </details>
+
+    </div>
+</section>
+
+
+<!-- 섹션 9: 파일 인덱스 -->
+<section class="section" id="files">
+    <div class="section-header">
+        <h2>9. 파일 인덱스</h2>
+        <p>전사 143개 파일을 6개 부서별로 분류 및 정리</p>
+    </div>
+    <div class="section-content">
+
+        <details open>
+            <summary>MK 오더팀 (mk 오더/) <span style="color: #999; font-weight: normal; margin-left: auto;">~45 files</span></summary>
+            <div>
+                <div style="background: linear-gradient(135deg, #f0f4f8 0%, #e8eef5 100%); padding: 1rem; border-radius: 6px; border-left: 4px solid #17a2b8; margin-bottom: 1rem; font-size: 0.9rem;">
+                    <strong>핵심 파일:</strong> 위클리 (마스터), PI, 발주서, Projection, 업체별 파일
+                </div>
+                <div class="tbl-wrap"><table>
+                    <tr><th style="width:35%;">파일명</th><th style="width:15%;">형식</th><th style="width:50%;">용도 및 특성</th></tr>
+                    <tr><td><code>MK 오더팀 - 위클리.xlsx</code></td><td>XLSX</td><td>마스터 데이터 파일 | 매일 업데이트 | 모든 오더 집계 | 기반 문서</td></tr>
+                    <tr><td><code>MK 오더팀 - PI.xls</code></td><td>XLS</td><td>Proforma Invoice | 업체별 납기/수량/단가 | VBA 반자동화</td></tr>
+                    <tr><td><code>MK 오더팀 - 발주서.xls</code></td><td>XLS</td><td>공장 발주서 | 공장별 분배</td></tr>
+                    <tr><td><code>MK 오더팀 - PROJECTION.xlsx</code></td><td>XLSX</td><td>바이어 가오더 수량 vs 실제 오더 비교 | 수주 추적</td></tr>
+                    <tr><td><code>MK 오더팀 - 업체별 파일.xlsx</code></td><td>XLSX</td><td>업체별 수량 정리 | 정산용</td></tr>
+                    <tr><td><code>MK 오더팀 - 유성 오더리스트.xlsx</code></td><td>XLSX</td><td>유성공장 전용 오더리스트</td></tr>
+                    <tr><td><code>MK 오더팀 - 씨원 오더리스트.xlsm</code></td><td>XLSM</td><td>C1공장 전용 | 매크로 포함</td></tr>
+                    <tr><td><code>MK 오더팀 - 사장님 현황보고 파일 (일일 마감).xlsx</code></td><td>XLSX</td><td>일일 보고용 | 경영진 KPI</td></tr>
+                    <tr><td><code>MK 오더팀 - 샘플 라벨.xlsx</code></td><td>XLSX</td><td>샘플 발송용 라벨</td></tr>
+                    <tr><td><code>MK 오더팀 - 샘플 인보이스.xls</code></td><td>XLS</td><td>샘플 인보이스</td></tr>
+                    <tr><td><code>◆MK 오더팀 - 각 파일에 대한 설명◆.xlsx</code></td><td>XLSX</td><td>파일 설명서 | 메타 데이터</td></tr>
+                    <tr><td><code>MK 오더 수주팀 AI 적용 가능 업무 정리.xlsx</code></td><td>XLSX</td><td>자동화 요청 정리 | 자동화 대상 업무</td></tr>
+                    <tr><td><code>각종 PO장 예시/</code></td><td>PDF, XLS, XLSX, JPG</td><td>30+ PO 파일 | 20+ 공급업체 | 모두 다른 양식</td></tr>
+                    <tr><td><code>Gmail 스크린샷 4종</code></td><td>PNG</td><td>이메일 워크플로우 예시 | 커뮤니케이션 프로세스</td></tr>
+                </table></div>
+            </div>
+        </details>
+
+        <details open>
+            <summary>코치 오더팀 (코치 오더/) <span style="color: #999; font-weight: normal; margin-left: auto;">~25 files</span></summary>
+            <div>
+                <div style="background: linear-gradient(135deg, #f0f4f8 0%, #e8eef5 100%); padding: 1rem; border-radius: 6px; border-left: 4px solid #17a2b8; margin-bottom: 1rem; font-size: 0.9rem;">
+                    <strong>핵심 파일:</strong> 위클리 마스터, 연간 정리, 일일 보고
+                </div>
+                <div class="tbl-wrap"><table>
+                    <tr><th style="width:35%;">파일명</th><th style="width:15%;">형식</th><th style="width:50%;">용도 및 특성</th></tr>
+                    <tr><td><code>Weekly Production Schedule import template(SOLTO) - 솔토용 메인 데이터 정리파일.xlsx</code></td><td>XLSX</td><td>코치 시스템 다운로드 기반 마스터 | 메인 정리 파일</td></tr>
+                    <tr><td><code>2025년도 오더 총 정리 (COH & KS & MK).xlsx</code></td><td>XLSX</td><td>연간 시즌별 통합 정리 | 전사 오더 통합</td></tr>
+                    <tr><td><code>RMPO-Confirm PO (H_T) RMS.xlsx</code></td><td>XLSX</td><td>코치 시스템 원본 데이터 | 소스 데이터</td></tr>
+                    <tr><td><code>업체별 파일.xlsx</code></td><td>XLSX</td><td>업체별 생산수량 파악용</td></tr>
+                    <tr><td><code>ORDER 현황보고.xlsx</code></td><td>XLSX</td><td>일일 경영진/베트남 보고 파일</td></tr>
+                    <tr><td><code>AI 문의.xlsx / COACH 오더수주 AI활용가능 문의.xlsx</code></td><td>XLSX</td><td>자동화 요청 정리</td></tr>
+                </table></div>
+            </div>
+        </details>
+
+        <details open>
+            <summary>MK 개발팀 (MK 개발팀/) <span style="color: #999; font-weight: normal; margin-left: auto;">~35 files</span></summary>
+            <div>
+                <div style="background: linear-gradient(135deg, #f0f4f8 0%, #e8eef5 100%); padding: 1rem; border-radius: 6px; border-left: 4px solid #17a2b8; margin-bottom: 1rem; font-size: 0.9rem;">
+                    <strong>구조:</strong> 5개 서브 폴더 (1.PO분석 / 2.Comment정리 / 3.라벨생성 / 4.조회시스템 / 5.도안검색)
+                </div>
+                <div class="tbl-wrap"><table>
+                    <tr><th style="width:35%;">파일/폴더명</th><th style="width:15%;">형식</th><th style="width:50%;">용도</th></tr>
+                    <tr><td><code>MK 개발팀 AI 적용 가능 업무 정리.xlsx</code></td><td>XLSX</td><td>자동화 요청 총괄 | 자동화 대상</td></tr>
+                    <tr><td><code>1.PO분석자동화/</code></td><td>폴더</td><td>PO 분석 및 파싱 | 샘플 PO(PDF/XLSX) | 스탠다드 차트</td></tr>
+                    <tr><td><code>2.MK Comment자동정리/</code></td><td>폴더</td><td>개발 차트 | 칼라 코멘트 정리 | 개발 프린트 차트</td></tr>
+                    <tr><td><code>3.라벨자동생성/</code></td><td>폴더</td><td>라벨 템플릿 | 자동화 대상 문서</td></tr>
+                    <tr><td><code>4.통합조회시스템/</code></td><td>폴더</td><td>FDS 데이터 | 통합 조회 구조</td></tr>
+                    <tr><td><code>5.도안검색비교/</code></td><td>폴더</td><td>도안 PDF 비교 | 유사도 검색 요청</td></tr>
+                </table></div>
+            </div>
+        </details>
+
+        <details open>
+            <summary>코치 개발팀 (코치 개발팀/) <span style="color: #999; font-weight: normal; margin-left: auto;">~25 files</span></summary>
+            <div>
+                <div style="background: linear-gradient(135deg, #f0f4f8 0%, #e8eef5 100%); padding: 1rem; border-radius: 6px; border-left: 4px solid #17a2b8; margin-bottom: 1rem; font-size: 0.9rem;">
+                    <strong>구조:</strong> 5개 서브 폴더 (1.라벨생성 / 2.자료정리 / 3.포토샵 / 4.인보이스 / 5.테스트)
+                </div>
+                <div class="tbl-wrap"><table>
+                    <tr><th style="width:35%;">파일/폴더명</th><th style="width:15%;">형식</th><th style="width:50%;">용도</th></tr>
+                    <tr><td><code>코치개발팀- AI.docx</code></td><td>DOCX</td><td>자동화 요청 정리</td></tr>
+                    <tr><td><code>1.라벨자동생성/</code></td><td>폴더</td><td>시스템 정보 | 라벨 예시 | 개발 프린트 차트</td></tr>
+                    <tr><td><code>2.자료정리자동화/</code></td><td>폴더</td><td>샘플 오더 정리 | 시즌별 재고 | 업체별 PO (15+ 파일)</td></tr>
+                    <tr><td><code>3.포토샵정보자동화/</code></td><td>폴더</td><td>PSD 파일 | 전사지 분판 정보</td></tr>
+                    <tr><td><code>4.인보이스자동화/</code></td><td>폴더</td><td>VN 샘플 발송 | 필름 발송 | 인보이스/PL 자동화</td></tr>
+                    <tr><td><code>5.테스트관련/</code></td><td>폴더</td><td>SGS 테스트 결과 | 공장 테스트 결과 | OCR 정리 필요</td></tr>
+                </table></div>
+            </div>
+        </details>
+
+        <details open>
+            <summary>출고팀 (출고/) <span style="color: #999; font-weight: normal; margin-left: auto;">~25 files</span></summary>
+            <div>
+                <div style="background: linear-gradient(135deg, #f0f4f8 0%, #e8eef5 100%); padding: 1rem; border-radius: 6px; border-left: 4px solid #17a2b8; margin-bottom: 1rem; font-size: 0.9rem;">
+                    <strong>특징:</strong> 가장 많은 요청 (14건) | 가장 복잡한 워크플로우 | 8개 서브 폴더
+                </div>
+                <div class="tbl-wrap"><table>
+                    <tr><th style="width:35%;">파일/폴더명</th><th style="width:15%;">형식</th><th style="width:50%;">용도</th></tr>
+                    <tr><td><code>바잉엔 셀링 자동화를 위한 위클리 양식.xlsx</code></td><td>XLSX</td><td>B&S 위클리 연계 양식</td></tr>
+                    <tr><td><code>바잉엔 셀링 자동화를 위한 바잉엔셀링 양식.xlsx</code></td><td>XLSX</td><td>B&S 자체 양식 | 사장님 보고용</td></tr>
+                    <tr><td><code>A1 구현 26.02.27.xlsx</code></td><td>XLSX</td><td>1차 자동화 구현 파일</td></tr>
+                    <tr><td><code>A1 구현을 위한 설명.xlsx</code></td><td>XLSX</td><td>1차 자동화 설명</td></tr>
+                    <tr><td><code>자동화관련 26.02.27.docx</code></td><td>DOCX</td><td>자동화 관련 설명 문서</td></tr>
+                    <tr><td><code>1.샘플B&S/</code></td><td>폴더</td><td>샘플 인보이스 | 샘플 B&S</td></tr>
+                    <tr><td><code>2.베트남B&S/</code></td><td>폴더</td><td>베트남 B&S 리포트 | 위클리 템플릿</td></tr>
+                    <tr><td><code>3.전사지파일/</code></td><td>폴더</td><td>전사지 오더 현황 | 위클리 프로덕션</td></tr>
+                    <tr><td><code>5.시몬느거래명세표/</code></td><td>폴더</td><td>시몬느 거래명세표 | MK Bulk weekly</td></tr>
+                    <tr><td><code>6.시몬느출고예정리스트/</code></td><td>폴더</td><td>시몬느 출고 예정 | 국내 배송</td></tr>
+                    <tr><td><code>7.풍국출고예정리스트/</code></td><td>폴더</td><td>풍국 입고 예정 | 배송 계획</td></tr>
+                    <tr><td><code>8.전사지 인보이스,패킹리스트,contract/</code></td><td>폴더</td><td>필름 인보이스 | 세일즈 계약서 | 해외 배송 문서</td></tr>
+                </table></div>
+            </div>
+        </details>
+
+        <details open>
+            <summary>경리팀 (경리/) <span style="color: #999; font-weight: normal; margin-left: auto;">~8 files</span></summary>
+            <div>
+                <div class="tbl-wrap"><table>
+                    <tr><th style="width:35%;">파일명</th><th style="width:15%;">형식</th><th style="width:50%;">용도</th></tr>
+                    <tr><td><code>BUYING AND SELLING 한국.xlsx</code></td><td>XLSX</td><td>한국 B&S | 매출/매입 관리</td></tr>
+                    <tr><td><code>BUYING AND SELLING 베트남.xlsx</code></td><td>XLSX</td><td>베트남 B&S | 해외 거래</td></tr>
+                    <tr><td><code>물품대 복사본.xlsx</code></td><td>XLSX</td><td>물품대 | 업체별 미수금/미지급금</td></tr>
+                    <tr><td><code>예시.xlsx</code></td><td>XLSX</td><td>경리 양식 예시</td></tr>
+                    <tr><td><code>정리법1.png / 정리법2.png</code></td><td>PNG</td><td>업무 정리 방법 이미지</td></tr>
+                </table></div>
+            </div>
+        </details>
+
+    </div>
+</section>
+
+
+</main>
+
+<footer style="background: linear-gradient(135deg, var(--primary-navy) 0%, var(--dark-navy) 100%); color: var(--text-light); text-align: center; padding: 2rem; margin-top: 3rem;">
+    <p style="font-size: 1rem;">&copy; 2026 Solto Industries | ERP 통합 보고서</p>
+    <p style="font-size: 0.85rem; margin-top: 0.5rem; opacity: 0.8;">생성일: 2026-03-08 | 이 문서는 사내 전용입니다.</p>
+</footer>
+
+</body>
+</html>
