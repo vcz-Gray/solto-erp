@@ -4,7 +4,11 @@
         "baseUrl": ".",
         "outDir": "./dist",
         "rootDir": "./src",
-        "jsx": "react-jsx"
+        "jsx": "react-jsx",
+        "paths": {
+            "@solto/ui": ["./src"],
+            "@solto/ui/*": ["./src/*"]
+        }
     },
     "include": ["src/**/*.ts", "src/**/*.tsx"],
     "exclude": ["node_modules", "dist"]

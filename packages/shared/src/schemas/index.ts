@@ -4,3 +4,7 @@ export * from './color.schema';
 export * from './supplier.schema';
 export * from './order-line.schema';
 export * from './token.schema';
+export * from './po.schema';
+export * from './pi.schema';
+export * from './shipment.schema';
+export * from './bs.schema';

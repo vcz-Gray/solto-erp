@@ -10,19 +10,8 @@ const RATE_WINDOW = 60_000; // 1분
 // 인증 불필요 경로
 const PUBLIC_PATHS = ['/login', '/register', '/pending', '/api/health'];
 
-// 역할별 접근 가능 경로 매핑
-const ROLE_ROUTES: Record<string, string[]> = {
-    admin: ['*'],
-    executive: ['*'],
-    mk_order: ['/weekly/mk', '/master', '/normalization'],
-    coach_order: ['/weekly/coach', '/master', '/normalization'],
-    mk_dev: ['/weekly/mk', '/master'],
-    coach_dev: ['/weekly/coach', '/master'],
-    shipping: ['/weekly'],
-    accounting: ['/weekly'],
-    factory_vn: ['/weekly'],
-    viewer: ['/weekly', '/master'],
-};
+// 관리자 전용 경로
+const ADMIN_PATHS = ['/admin'];
 
 function isPublicPath(pathname: string): boolean {
     return PUBLIC_PATHS.some((p) => pathname.startsWith(p));
@@ -42,10 +31,12 @@ function checkRateLimit(ip: string): boolean {
 }
 
 function hasRouteAccess(role: string, pathname: string): boolean {
-    const allowed = ROLE_ROUTES[role];
-    if (!allowed) return false;
-    if (allowed.includes('*')) return true;
-    return allowed.some((route) => pathname.startsWith(route));
+    // 관리자 페이지는 admin만 접근 가능
+    if (ADMIN_PATHS.some((p) => pathname.startsWith(p))) {
+        return role === 'admin';
+    }
+    // 그 외 모든 페이지는 인증된 사용자 접근 가능
+    return true;
 }
 
 export async function middleware(req: NextRequest) {
@@ -61,29 +52,30 @@ export async function middleware(req: NextRequest) {
     if (isPublicPath(pathname)) {
         const response = NextResponse.next();
         const supabase = createMiddlewareClient(req, response);
-        await supabase.auth.getSession();
+        await supabase.auth.getUser();
         return response;
     }
 
-    // 3. Supabase Auth 세션 검증
+    // 3. Supabase Auth 세션 검증 (getUser로 JWT 실제 검증)
     const response = NextResponse.next();
     const supabase = createMiddlewareClient(req, response);
     const {
-        data: { session },
-    } = await supabase.auth.getSession();
+        data: { user },
+        error,
+    } = await supabase.auth.getUser();
 
-    if (!session) {
+    if (error || !user) {
         const loginUrl = new URL('/login', req.url);
         loginUrl.searchParams.set('redirect', pathname);
         return NextResponse.redirect(loginUrl);
     }
 
     // 4. is_active 확인
-    const role = session.user.app_metadata?.role as string | undefined;
+    const role = user.app_metadata?.role as string | undefined;
     const { data: profile } = await supabase
         .from('user_profiles')
         .select('is_active')
-        .eq('id', session.user.id)
+        .eq('id', user.id)
         .single();
 
     if (!profile?.is_active) {
@@ -91,7 +83,7 @@ export async function middleware(req: NextRequest) {
     }
 
     // 5. 역할 기반 접근 제어
-    const userRole = role || 'viewer';
+    const userRole = role || 'user';
     if (!hasRouteAccess(userRole, pathname)) {
         return new NextResponse('Forbidden', { status: 403 });
     }

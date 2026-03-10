@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { type ColumnDef } from '@tanstack/react-table';
 import {
     getConfirmationQueue,
     approveMatch,
@@ -8,45 +9,74 @@ import {
     batchApproveMatches,
     type ConfirmationQueueItem,
 } from '@/actions/normalization';
+import { Badge, Button } from '@solto/ui';
+import { CheckCircle2, XCircle } from 'lucide-react';
+import { toast } from 'sonner';
+import { DataTable } from '@/components/data-table';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+
+function confidenceBadge(c: number) {
+    if (c >= 0.85) return <Badge variant="default">{(c * 100).toFixed(0)}%</Badge>;
+    if (c >= 0.7) return <Badge variant="secondary">{(c * 100).toFixed(0)}%</Badge>;
+    return <Badge variant="destructive">{(c * 100).toFixed(0)}%</Badge>;
+}
 
 export default function QueuePage() {
     const [items, setItems] = useState<ConfirmationQueueItem[]>([]);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
-    const [page, setPage] = useState(1);
     const [selected, setSelected] = useState<Set<string>>(new Set());
-    const pageSize = 50;
+    const [rejectTarget, setRejectTarget] = useState<ConfirmationQueueItem | null>(null);
+    const [batchLoading, setBatchLoading] = useState(false);
 
     const fetchQueue = useCallback(async () => {
         setLoading(true);
-        const result = await getConfirmationQueue(page, pageSize);
+        const result = await getConfirmationQueue(1, 500);
         if (result.success) {
             setItems(result.data.data);
             setTotal(result.data.total);
         }
         setLoading(false);
-    }, [page]);
+    }, []);
 
     useEffect(() => {
         fetchQueue();
     }, [fetchQueue]);
 
     async function handleApprove(aliasId: string) {
-        await approveMatch(aliasId);
-        fetchQueue();
+        const result = await approveMatch(aliasId);
+        if (result.success) {
+            toast.success('매칭이 승인되었습니다');
+            fetchQueue();
+        } else {
+            toast.error(result.message);
+        }
     }
 
-    async function handleReject(aliasId: string) {
-        if (!window.confirm('이 매칭을 거부하시겠습니까?')) return;
-        await rejectMatch(aliasId);
-        fetchQueue();
+    async function handleReject() {
+        if (!rejectTarget) return;
+        const result = await rejectMatch(rejectTarget.alias_id);
+        if (result.success) {
+            toast.success('매칭이 거부되었습니다');
+            fetchQueue();
+        } else {
+            toast.error(result.message);
+        }
+        setRejectTarget(null);
     }
 
     async function handleBatchApprove() {
         if (selected.size === 0) return;
-        await batchApproveMatches(Array.from(selected));
-        setSelected(new Set());
-        fetchQueue();
+        setBatchLoading(true);
+        const result = await batchApproveMatches(Array.from(selected));
+        setBatchLoading(false);
+        if (result.success) {
+            toast.success(`${result.data.approved}건 일괄 승인 완료`);
+            setSelected(new Set());
+            fetchQueue();
+        } else {
+            toast.error(result.message);
+        }
     }
 
     function toggleSelect(id: string) {
@@ -58,134 +88,111 @@ export default function QueuePage() {
         });
     }
 
-    function toggleAll() {
-        if (selected.size === items.length) {
-            setSelected(new Set());
-        } else {
-            setSelected(new Set(items.map((i) => i.alias_id)));
-        }
-    }
-
-    const totalPages = Math.ceil(total / pageSize);
-
-    function confidenceColor(c: number) {
-        if (c >= 0.85) return 'bg-green-100 text-green-700';
-        if (c >= 0.7) return 'bg-yellow-100 text-yellow-700';
-        return 'bg-red-100 text-red-700';
-    }
+    const columns: ColumnDef<ConfirmationQueueItem, unknown>[] = [
+        {
+            id: 'select',
+            header: () => (
+                <input
+                    type="checkbox"
+                    checked={items.length > 0 && selected.size === items.length}
+                    onChange={() => {
+                        if (selected.size === items.length) setSelected(new Set());
+                        else setSelected(new Set(items.map((i) => i.alias_id)));
+                    }}
+                />
+            ),
+            cell: ({ row }) => (
+                <input
+                    type="checkbox"
+                    checked={selected.has(row.original.alias_id)}
+                    onChange={() => toggleSelect(row.original.alias_id)}
+                />
+            ),
+            enableSorting: false,
+        },
+        {
+            accessorKey: 'alias_name',
+            header: '원본 Description',
+            cell: ({ row }) => (
+                <span className="max-w-[200px] truncate block" title={row.original.alias_name}>
+                    {row.original.alias_name}
+                </span>
+            ),
+        },
+        { accessorKey: 'product_name', header: '매칭 제품' },
+        {
+            accessorKey: 'internal_code',
+            header: '내부코드',
+            cell: ({ row }) => (
+                <span className="font-mono text-xs">{row.original.internal_code}</span>
+            ),
+        },
+        {
+            accessorKey: 'confidence',
+            header: 'Confidence',
+            cell: ({ row }) => confidenceBadge(row.original.confidence),
+        },
+        {
+            accessorKey: 'created_at',
+            header: '등록일',
+            cell: ({ row }) => new Date(row.original.created_at).toLocaleDateString('ko-KR'),
+        },
+        {
+            id: 'actions',
+            header: '액션',
+            enableSorting: false,
+            cell: ({ row }) => (
+                <div className="flex gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleApprove(row.original.alias_id)}
+                    >
+                        <CheckCircle2 className="mr-1 size-3.5 text-green-600" />
+                        승인
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setRejectTarget(row.original)}>
+                        <XCircle className="mr-1 size-3.5 text-destructive" />
+                        거부
+                    </Button>
+                </div>
+            ),
+        },
+    ];
 
     return (
-        <div className="p-4">
-            <div className="mb-3 flex items-center justify-between">
-                <h1 className="text-lg font-semibold text-gray-900">매칭 확인 큐</h1>
-                <div className="flex gap-2">
-                    {selected.size > 0 && (
-                        <button
-                            onClick={handleBatchApprove}
-                            className="rounded bg-green-600 px-3 py-1 text-xs text-white hover:bg-green-700"
-                        >
-                            선택 일괄 승인 ({selected.size})
-                        </button>
-                    )}
-                    <span className="text-xs text-gray-500">미확인 {total}건</span>
+        <div className="space-y-4">
+            <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                    <h1 className="text-lg font-semibold">매칭 확인 큐</h1>
+                    <Badge variant="secondary">미확인 {total}건</Badge>
                 </div>
+                {selected.size > 0 && (
+                    <Button size="sm" onClick={handleBatchApprove} disabled={batchLoading}>
+                        <CheckCircle2 className="mr-1 size-4" />
+                        선택 일괄 승인 ({selected.size})
+                    </Button>
+                )}
             </div>
-            {loading ? (
-                <p className="text-xs text-gray-500">로딩 중...</p>
-            ) : items.length === 0 ? (
-                <p className="text-xs text-gray-500">확인 대기 중인 매칭이 없습니다.</p>
-            ) : (
-                <>
-                    <table className="w-full text-xs">
-                        <thead>
-                            <tr className="border-b text-gray-600">
-                                <th className="pb-2 text-left">
-                                    <input
-                                        type="checkbox"
-                                        checked={selected.size === items.length}
-                                        onChange={toggleAll}
-                                    />
-                                </th>
-                                <th className="pb-2 text-left">원본 Description</th>
-                                <th className="pb-2 text-left">매칭 제품</th>
-                                <th className="pb-2 text-left">내부코드</th>
-                                <th className="pb-2 text-left">Confidence</th>
-                                <th className="pb-2 text-left">등록일</th>
-                                <th className="pb-2 text-left">액션</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {items.map((item) => (
-                                <tr key={item.alias_id} className="border-b hover:bg-gray-50">
-                                    <td className="py-1.5">
-                                        <input
-                                            type="checkbox"
-                                            checked={selected.has(item.alias_id)}
-                                            onChange={() => toggleSelect(item.alias_id)}
-                                        />
-                                    </td>
-                                    <td
-                                        className="py-1.5 max-w-[200px] truncate"
-                                        title={item.alias_name}
-                                    >
-                                        {item.alias_name}
-                                    </td>
-                                    <td className="py-1.5">{item.product_name}</td>
-                                    <td className="py-1.5 font-mono">{item.internal_code}</td>
-                                    <td className="py-1.5">
-                                        <span
-                                            className={`rounded px-1.5 py-0.5 ${confidenceColor(item.confidence)}`}
-                                        >
-                                            {(item.confidence * 100).toFixed(0)}%
-                                        </span>
-                                    </td>
-                                    <td className="py-1.5">
-                                        {new Date(item.created_at).toLocaleDateString('ko-KR')}
-                                    </td>
-                                    <td className="space-x-1 py-1.5">
-                                        <button
-                                            onClick={() => handleApprove(item.alias_id)}
-                                            className="rounded border px-2 py-0.5 text-green-600 hover:bg-green-50"
-                                        >
-                                            승인
-                                        </button>
-                                        <button
-                                            onClick={() => handleReject(item.alias_id)}
-                                            className="rounded border px-2 py-0.5 text-red-600 hover:bg-red-50"
-                                        >
-                                            거부
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                    {totalPages > 1 && (
-                        <div className="mt-3 flex items-center justify-between text-xs text-gray-600">
-                            <span>총 {total}건</span>
-                            <div className="flex gap-1">
-                                <button
-                                    disabled={page <= 1}
-                                    onClick={() => setPage((p) => p - 1)}
-                                    className="rounded border px-2 py-1 disabled:opacity-40"
-                                >
-                                    이전
-                                </button>
-                                <span className="px-2 py-1">
-                                    {page} / {totalPages}
-                                </span>
-                                <button
-                                    disabled={page >= totalPages}
-                                    onClick={() => setPage((p) => p + 1)}
-                                    className="rounded border px-2 py-1 disabled:opacity-40"
-                                >
-                                    다음
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                </>
-            )}
+            <DataTable
+                columns={columns}
+                data={items}
+                loading={loading}
+                pageSize={50}
+                emptyMessage="확인 대기 중인 매칭이 없습니다"
+                emptyDescription="새로운 매칭이 생성되면 여기에 표시됩니다"
+            />
+            <ConfirmDialog
+                open={!!rejectTarget}
+                onOpenChange={(v) => {
+                    if (!v) setRejectTarget(null);
+                }}
+                title="매칭 거부"
+                description={`"${rejectTarget?.alias_name}" → "${rejectTarget?.product_name}" 매칭을 거부하시겠습니까?`}
+                variant="destructive"
+                confirmText="거부"
+                onConfirm={handleReject}
+            />
         </div>
     );
 }

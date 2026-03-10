@@ -1,0 +1,82 @@
+// 대시보드 + 이상 데이터 감지 타입 정의
+
+export type AnomalyRuleType =
+    | 'QUANTITY'
+    | 'PRICE'
+    | 'DELIVERY'
+    | 'DUPLICATE_PO'
+    | 'DESCRIPTION_MISMATCH'
+    | 'STOCK_SHORTAGE';
+export type AnomalySeverity = 'INFO' | 'WARNING' | 'CRITICAL';
+export type AnomalyStatus = 'PENDING' | 'CONFIRMED' | 'FIXED' | 'IGNORED';
+export type TodoPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+export type TodoStatus = 'PENDING' | 'SNOOZED' | 'COMPLETED' | 'DELETED';
+export type TodoSource = 'MANUAL' | 'SYSTEM';
+export type UsageEventType = 'PAGE_VIEW' | 'FEATURE_USE' | 'LOGIN';
+
+export interface DashboardWidget {
+    id: string;
+    type: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    visible: boolean;
+}
+
+export interface DashboardLayout {
+    id: string;
+    user_id: string;
+    layout_name: string;
+    widgets: DashboardWidget[];
+    is_default: boolean;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface AnomalyLog {
+    id: string;
+    rule_type: AnomalyRuleType;
+    severity: AnomalySeverity;
+    source_table: string;
+    source_id: string;
+    field_name: string | null;
+    expected_value: string | null;
+    actual_value: string | null;
+    deviation_percent: number | null;
+    message: string;
+    status: AnomalyStatus;
+    resolved_by: string | null;
+    resolved_at: string | null;
+    resolution_note: string | null;
+    assigned_to: string | null;
+    created_at: string;
+    created_by: string | null;
+}
+
+export interface TodoItem {
+    id: string;
+    user_id: string;
+    title: string;
+    description: string | null;
+    due_date: string | null;
+    priority: TodoPriority;
+    status: TodoStatus;
+    source: TodoSource;
+    source_rule: string | null;
+    source_id: string | null;
+    deep_link: string | null;
+    snoozed_until: string | null;
+    completed_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface AnomalyFilters {
+    rule_type?: AnomalyRuleType;
+    severity?: AnomalySeverity;
+    status?: AnomalyStatus;
+    assigned_to?: string;
+    from_date?: string;
+    to_date?: string;
+}

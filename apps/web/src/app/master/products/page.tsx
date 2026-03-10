@@ -1,306 +1,95 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { type ColumnDef } from '@tanstack/react-table';
 import { BRANDS, PRODUCT_TYPES, PRODUCT_STATUSES } from '@solto/shared';
 import type { Product, Brand, ProductType, ProductStatus } from '@solto/shared';
 import {
+    Badge,
+    Button,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@solto/ui';
+import { Plus } from 'lucide-react';
+import { toast } from 'sonner';
+import {
     searchProducts,
-    createProduct,
-    updateProduct,
     deleteProduct,
+    updateProduct,
     type ProductFilters,
 } from '@/actions/products';
+import { DataTable } from '@/components/data-table';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { ProductFormDialog } from './_components/product-form-dialog';
+import { ProductAliasDialog } from './_components/product-alias-dialog';
 
-// ---------------------------------------------------------------------------
-// ConfirmationDialog
-// ---------------------------------------------------------------------------
+// ─── Column definitions ──────────────────────────────────────────────────────
 
-function ConfirmationDialog({
-    open,
-    title,
-    message,
-    onConfirm,
-    onCancel,
-}: {
-    open: boolean;
-    title: string;
-    message: string;
-    onConfirm: () => void;
-    onCancel: () => void;
-}) {
-    if (!open) return null;
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-            <div className="w-full max-w-sm rounded bg-white p-5 shadow-lg">
-                <h3 className="mb-2 text-sm font-semibold text-gray-900">{title}</h3>
-                <p className="mb-4 text-xs text-gray-600">{message}</p>
-                <div className="flex justify-end gap-2">
-                    <button
-                        onClick={onCancel}
-                        className="rounded border px-3 py-1 text-xs text-gray-600 hover:bg-gray-50"
-                    >
-                        취소
-                    </button>
-                    <button
-                        onClick={onConfirm}
-                        className="rounded bg-red-600 px-3 py-1 text-xs text-white hover:bg-red-700"
-                    >
-                        확인
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-}
+const columns: ColumnDef<Product, unknown>[] = [
+    {
+        accessorKey: 'internal_code',
+        header: '코드',
+        cell: ({ row }) => <span className="font-mono text-xs">{row.original.internal_code}</span>,
+    },
+    { accessorKey: 'canonical_name', header: '제품명' },
+    {
+        accessorKey: 'brand',
+        header: '브랜드',
+        cell: ({ row }) => <Badge variant="outline">{row.original.brand}</Badge>,
+    },
+    { accessorKey: 'product_type', header: '유형' },
+    {
+        accessorKey: 'thickness_mm',
+        header: '두께(mm)',
+        cell: ({ row }) => row.original.thickness_mm ?? '-',
+    },
+    { accessorKey: 'width_cm', header: '폭(cm)', cell: ({ row }) => row.original.width_cm ?? '-' },
+    {
+        accessorKey: 'coach_t_code',
+        header: 'T코드',
+        cell: ({ row }) => row.original.coach_t_code ?? '-',
+    },
+    {
+        accessorKey: 'status',
+        header: '상태',
+        cell: ({ row }) => {
+            const s = row.original.status;
+            const variant =
+                s === 'ACTIVE' ? 'default' : s === 'DEVELOPING' ? 'secondary' : 'outline';
+            return <Badge variant={variant}>{s}</Badge>;
+        },
+    },
+];
 
-// ---------------------------------------------------------------------------
-// ProductFormDialog
-// ---------------------------------------------------------------------------
-
-function ProductFormDialog({
-    open,
-    product,
-    onClose,
-    onSaved,
-}: {
-    open: boolean;
-    product: Product | null;
-    onClose: () => void;
-    onSaved: () => void;
-}) {
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
-
-    async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-        e.preventDefault();
-        setSaving(true);
-        setError('');
-
-        const fd = new FormData(e.currentTarget);
-        const payload: Record<string, unknown> = {
-            canonical_name: fd.get('canonical_name') as string,
-            brand: fd.get('brand') as string,
-            product_type: fd.get('product_type') as string,
-            thickness_mm: fd.get('thickness_mm') ? Number(fd.get('thickness_mm')) : null,
-            width_cm: fd.get('width_cm') ? Number(fd.get('width_cm')) : null,
-            backing_type: (fd.get('backing_type') as string) || null,
-            is_double_sided: fd.get('is_double_sided') === 'on',
-            coach_t_code: (fd.get('coach_t_code') as string) || null,
-            moq: fd.get('moq') ? Number(fd.get('moq')) : null,
-            unit: fd.get('unit') as string,
-        };
-
-        if (product) {
-            payload.status = fd.get('status') as string;
-        }
-
-        const result = product
-            ? await updateProduct(product.id, payload)
-            : await createProduct(payload);
-
-        setSaving(false);
-        if (!result.success) {
-            setError(result.message);
-            return;
-        }
-        onSaved();
-        onClose();
-    }
-
-    if (!open) return null;
-
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-            <div className="w-full max-w-lg rounded bg-white p-5 shadow-lg">
-                <h3 className="mb-3 text-sm font-semibold text-gray-900">
-                    {product ? '제품 수정' : '제품 등록'}
-                </h3>
-                {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
-                <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 text-xs">
-                    <label className="col-span-2 flex flex-col gap-1">
-                        <span className="text-gray-600">제품명 *</span>
-                        <input
-                            name="canonical_name"
-                            defaultValue={product?.canonical_name ?? ''}
-                            required
-                            className="rounded border px-2 py-1"
-                        />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">브랜드 *</span>
-                        <select
-                            name="brand"
-                            defaultValue={product?.brand ?? 'MK'}
-                            className="rounded border px-2 py-1"
-                        >
-                            {BRANDS.map((b) => (
-                                <option key={b} value={b}>
-                                    {b}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">제품 유형 *</span>
-                        <select
-                            name="product_type"
-                            defaultValue={product?.product_type ?? 'SIGNATURE'}
-                            className="rounded border px-2 py-1"
-                        >
-                            {PRODUCT_TYPES.map((t) => (
-                                <option key={t} value={t}>
-                                    {t}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">두께 (mm)</span>
-                        <input
-                            name="thickness_mm"
-                            type="number"
-                            step="0.01"
-                            defaultValue={product?.thickness_mm ?? ''}
-                            className="rounded border px-2 py-1"
-                        />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">폭 (cm)</span>
-                        <input
-                            name="width_cm"
-                            type="number"
-                            step="0.1"
-                            defaultValue={product?.width_cm ?? ''}
-                            className="rounded border px-2 py-1"
-                        />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">백킹 타입</span>
-                        <input
-                            name="backing_type"
-                            defaultValue={product?.backing_type ?? ''}
-                            className="rounded border px-2 py-1"
-                        />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">Coach T코드</span>
-                        <input
-                            name="coach_t_code"
-                            defaultValue={product?.coach_t_code ?? ''}
-                            className="rounded border px-2 py-1"
-                        />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">MOQ</span>
-                        <input
-                            name="moq"
-                            type="number"
-                            defaultValue={product?.moq ?? ''}
-                            className="rounded border px-2 py-1"
-                        />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">단위</span>
-                        <select
-                            name="unit"
-                            defaultValue={product?.unit ?? 'M'}
-                            className="rounded border px-2 py-1"
-                        >
-                            <option value="M">M</option>
-                            <option value="YD">YD</option>
-                            <option value="KG">KG</option>
-                        </select>
-                    </label>
-                    <label className="flex items-center gap-2">
-                        <input
-                            name="is_double_sided"
-                            type="checkbox"
-                            defaultChecked={product?.is_double_sided ?? false}
-                        />
-                        <span className="text-gray-600">양면</span>
-                    </label>
-                    {product && (
-                        <label className="flex flex-col gap-1">
-                            <span className="text-gray-600">상태</span>
-                            <select
-                                name="status"
-                                defaultValue={product.status}
-                                className="rounded border px-2 py-1"
-                            >
-                                {PRODUCT_STATUSES.map((s) => (
-                                    <option key={s} value={s}>
-                                        {s}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                    )}
-                    <div className="col-span-2 flex justify-end gap-2 pt-2">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="rounded border px-3 py-1 text-gray-600 hover:bg-gray-50"
-                        >
-                            취소
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={saving}
-                            className="rounded bg-blue-600 px-3 py-1 text-white hover:bg-blue-700 disabled:opacity-50"
-                        >
-                            {saving ? '저장 중...' : '저장'}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Main Page
-// ---------------------------------------------------------------------------
-
-type SortField =
-    | 'internal_code'
-    | 'canonical_name'
-    | 'brand'
-    | 'product_type'
-    | 'status'
-    | 'created_at';
-type SortDir = 'asc' | 'desc';
+// ─── Main Page ───────────────────────────────────────────────────────────────
 
 export default function ProductsPage() {
     const [products, setProducts] = useState<Product[]>([]);
-    const [total, setTotal] = useState(0);
+    const [_total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const pageSize = 50;
 
     // Filters
-    const [query, setQuery] = useState('');
-    const [brandFilter, setBrandFilter] = useState<Brand | ''>('');
-    const [typeFilter, setTypeFilter] = useState<ProductType | ''>('');
-    const [statusFilter, setStatusFilter] = useState<ProductStatus | ''>('');
-
-    // Sort
-    const [sortField, setSortField] = useState<SortField>('created_at');
-    const [sortDir, setSortDir] = useState<SortDir>('desc');
+    const [brandFilter, setBrandFilter] = useState<Brand | 'ALL'>('ALL');
+    const [typeFilter, setTypeFilter] = useState<ProductType | 'ALL'>('ALL');
+    const [statusFilter, setStatusFilter] = useState<ProductStatus | 'ALL'>('ALL');
 
     // Dialogs
     const [formOpen, setFormOpen] = useState(false);
     const [editProduct, setEditProduct] = useState<Product | null>(null);
-    const [confirmOpen, setConfirmOpen] = useState(false);
-    const [confirmTarget, setConfirmTarget] = useState<Product | null>(null);
-    const [confirmAction, setConfirmAction] = useState<'delete' | 'deactivate'>('delete');
+    const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+    const [aliasProduct, setAliasProduct] = useState<Product | null>(null);
 
     const fetchProducts = useCallback(async () => {
         setLoading(true);
         const filters: ProductFilters = {};
-        if (query) filters.query = query;
-        if (brandFilter) filters.brand = brandFilter;
-        if (typeFilter) filters.product_type = typeFilter;
-        if (statusFilter) filters.status = statusFilter;
+        if (brandFilter !== 'ALL') filters.brand = brandFilter;
+        if (typeFilter !== 'ALL') filters.product_type = typeFilter;
+        if (statusFilter !== 'ALL') filters.status = statusFilter;
 
         const result = await searchProducts(filters, page, pageSize);
         if (result.success) {
@@ -308,28 +97,11 @@ export default function ProductsPage() {
             setTotal(result.data.total);
         }
         setLoading(false);
-    }, [query, brandFilter, typeFilter, statusFilter, page]);
+    }, [brandFilter, typeFilter, statusFilter, page]);
 
     useEffect(() => {
         fetchProducts();
     }, [fetchProducts]);
-
-    function handleSort(field: SortField) {
-        if (sortField === field) {
-            setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-        } else {
-            setSortField(field);
-            setSortDir('asc');
-        }
-    }
-
-    // Client-side sort (server already returns data, we sort locally for UX)
-    const sorted = [...products].sort((a, b) => {
-        const aVal = a[sortField] ?? '';
-        const bVal = b[sortField] ?? '';
-        const cmp = String(aVal).localeCompare(String(bVal));
-        return sortDir === 'asc' ? cmp : -cmp;
-    });
 
     function openCreate() {
         setEditProduct(null);
@@ -341,233 +113,171 @@ export default function ProductsPage() {
         setFormOpen(true);
     }
 
-    function requestDelete(p: Product) {
-        setConfirmTarget(p);
-        setConfirmAction('delete');
-        setConfirmOpen(true);
-    }
-
-    function requestDeactivate(p: Product) {
-        setConfirmTarget(p);
-        setConfirmAction('deactivate');
-        setConfirmOpen(true);
-    }
-
-    async function handleConfirm() {
-        if (!confirmTarget) return;
-        if (confirmAction === 'delete') {
-            await deleteProduct(confirmTarget.id);
+    async function handleDelete() {
+        if (!deleteTarget) return;
+        const result = await deleteProduct(deleteTarget.id);
+        if (result.success) {
+            toast.success('제품이 삭제되었습니다');
+            fetchProducts();
         } else {
-            await updateProduct(confirmTarget.id, { status: 'INACTIVE' });
+            toast.error(result.message);
         }
-        setConfirmOpen(false);
-        setConfirmTarget(null);
-        fetchProducts();
+        setDeleteTarget(null);
     }
 
-    const totalPages = Math.ceil(total / pageSize);
+    async function handleDeactivate(p: Product) {
+        const result = await updateProduct(p.id, { status: 'INACTIVE' });
+        if (result.success) {
+            toast.success('제품이 비활성화되었습니다');
+            fetchProducts();
+        } else {
+            toast.error(result.message);
+        }
+    }
 
-    const SortHeader = ({ field, label }: { field: SortField; label: string }) => (
-        <th
-            className="cursor-pointer select-none pb-2 text-left hover:text-blue-600"
-            onClick={() => handleSort(field)}
-        >
-            {label}
-            {sortField === field && <span className="ml-1">{sortDir === 'asc' ? '▲' : '▼'}</span>}
-        </th>
-    );
+    // 액션 컬럼 추가
+    const columnsWithActions: ColumnDef<Product, unknown>[] = [
+        ...columns,
+        {
+            id: 'actions',
+            header: '액션',
+            cell: ({ row }) => {
+                const p = row.original;
+                return (
+                    <div className="flex gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => openEdit(p)}>
+                            수정
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setAliasProduct(p)}>
+                            별칭
+                        </Button>
+                        {p.status === 'ACTIVE' && (
+                            <Button variant="ghost" size="sm" onClick={() => handleDeactivate(p)}>
+                                비활성화
+                            </Button>
+                        )}
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive"
+                            onClick={() => setDeleteTarget(p)}
+                        >
+                            삭제
+                        </Button>
+                    </div>
+                );
+            },
+        },
+    ];
 
     return (
-        <div className="p-4">
-            <div className="mb-3 flex items-center justify-between">
-                <h1 className="text-lg font-semibold text-gray-900">제품 관리</h1>
-                <button
-                    onClick={openCreate}
-                    className="rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-700"
-                >
-                    + 제품 등록
-                </button>
+        <div className="space-y-4">
+            <div className="flex items-center justify-between">
+                <h1 className="text-lg font-semibold">제품 관리</h1>
+                <Button size="sm" onClick={openCreate}>
+                    <Plus className="mr-1 size-4" />
+                    제품 등록
+                </Button>
             </div>
 
             {/* Filters */}
-            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-                <input
-                    placeholder="검색 (코드, 제품명, T코드, 별칭)"
-                    value={query}
-                    onChange={(e) => {
-                        setQuery(e.target.value);
-                        setPage(1);
-                    }}
-                    className="w-64 rounded border px-2 py-1"
-                />
-                <select
+            <div className="flex flex-wrap items-center gap-2">
+                <Select
                     value={brandFilter}
-                    onChange={(e) => {
-                        setBrandFilter(e.target.value as Brand | '');
+                    onValueChange={(v) => {
+                        setBrandFilter(v as Brand | 'ALL');
                         setPage(1);
                     }}
-                    className="rounded border px-2 py-1"
                 >
-                    <option value="">전체 브랜드</option>
-                    {BRANDS.map((b) => (
-                        <option key={b} value={b}>
-                            {b}
-                        </option>
-                    ))}
-                </select>
-                <select
+                    <SelectTrigger className="w-[130px] h-8">
+                        <SelectValue placeholder="브랜드" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="ALL">전체 브랜드</SelectItem>
+                        {BRANDS.map((b) => (
+                            <SelectItem key={b} value={b}>
+                                {b}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Select
                     value={typeFilter}
-                    onChange={(e) => {
-                        setTypeFilter(e.target.value as ProductType | '');
+                    onValueChange={(v) => {
+                        setTypeFilter(v as ProductType | 'ALL');
                         setPage(1);
                     }}
-                    className="rounded border px-2 py-1"
                 >
-                    <option value="">전체 유형</option>
-                    {PRODUCT_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                            {t}
-                        </option>
-                    ))}
-                </select>
-                <select
+                    <SelectTrigger className="w-[140px] h-8">
+                        <SelectValue placeholder="유형" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="ALL">전체 유형</SelectItem>
+                        {PRODUCT_TYPES.map((t) => (
+                            <SelectItem key={t} value={t}>
+                                {t}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Select
                     value={statusFilter}
-                    onChange={(e) => {
-                        setStatusFilter(e.target.value as ProductStatus | '');
+                    onValueChange={(v) => {
+                        setStatusFilter(v as ProductStatus | 'ALL');
                         setPage(1);
                     }}
-                    className="rounded border px-2 py-1"
                 >
-                    <option value="">전체 상태</option>
-                    {PRODUCT_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                            {s}
-                        </option>
-                    ))}
-                </select>
+                    <SelectTrigger className="w-[130px] h-8">
+                        <SelectValue placeholder="상태" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="ALL">전체 상태</SelectItem>
+                        {PRODUCT_STATUSES.map((s) => (
+                            <SelectItem key={s} value={s}>
+                                {s}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
             </div>
 
             {/* Table */}
-            {loading ? (
-                <p className="text-xs text-gray-500">로딩 중...</p>
-            ) : products.length === 0 ? (
-                <p className="text-xs text-gray-500">제품이 없습니다.</p>
-            ) : (
-                <>
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                            <thead>
-                                <tr className="border-b text-gray-600">
-                                    <SortHeader field="internal_code" label="코드" />
-                                    <SortHeader field="canonical_name" label="제품명" />
-                                    <SortHeader field="brand" label="브랜드" />
-                                    <SortHeader field="product_type" label="유형" />
-                                    <th className="pb-2 text-left">두께</th>
-                                    <th className="pb-2 text-left">폭</th>
-                                    <th className="pb-2 text-left">T코드</th>
-                                    <SortHeader field="status" label="상태" />
-                                    <th className="pb-2 text-left">액션</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {sorted.map((p) => (
-                                    <tr key={p.id} className="border-b hover:bg-gray-50">
-                                        <td className="py-1.5 font-mono">{p.internal_code}</td>
-                                        <td className="py-1.5">{p.canonical_name}</td>
-                                        <td className="py-1.5">{p.brand}</td>
-                                        <td className="py-1.5">{p.product_type}</td>
-                                        <td className="py-1.5">{p.thickness_mm ?? '-'}</td>
-                                        <td className="py-1.5">{p.width_cm ?? '-'}</td>
-                                        <td className="py-1.5">{p.coach_t_code ?? '-'}</td>
-                                        <td className="py-1.5">
-                                            <span
-                                                className={`rounded px-1.5 py-0.5 ${
-                                                    p.status === 'ACTIVE'
-                                                        ? 'bg-green-100 text-green-700'
-                                                        : p.status === 'DEVELOPING'
-                                                          ? 'bg-yellow-100 text-yellow-700'
-                                                          : 'bg-gray-100 text-gray-600'
-                                                }`}
-                                            >
-                                                {p.status}
-                                            </span>
-                                        </td>
-                                        <td className="space-x-1 py-1.5">
-                                            <button
-                                                onClick={() => openEdit(p)}
-                                                className="rounded border px-2 py-0.5 text-blue-600 hover:bg-blue-50"
-                                            >
-                                                수정
-                                            </button>
-                                            {p.status === 'ACTIVE' && (
-                                                <button
-                                                    onClick={() => requestDeactivate(p)}
-                                                    className="rounded border px-2 py-0.5 text-yellow-600 hover:bg-yellow-50"
-                                                >
-                                                    비활성화
-                                                </button>
-                                            )}
-                                            <button
-                                                onClick={() => requestDelete(p)}
-                                                className="rounded border px-2 py-0.5 text-red-600 hover:bg-red-50"
-                                            >
-                                                삭제
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {/* Pagination */}
-                    {totalPages > 1 && (
-                        <div className="mt-3 flex items-center justify-between text-xs text-gray-600">
-                            <span>총 {total}건</span>
-                            <div className="flex gap-1">
-                                <button
-                                    disabled={page <= 1}
-                                    onClick={() => setPage((p) => p - 1)}
-                                    className="rounded border px-2 py-1 disabled:opacity-40"
-                                >
-                                    이전
-                                </button>
-                                <span className="px-2 py-1">
-                                    {page} / {totalPages}
-                                </span>
-                                <button
-                                    disabled={page >= totalPages}
-                                    onClick={() => setPage((p) => p + 1)}
-                                    className="rounded border px-2 py-1 disabled:opacity-40"
-                                >
-                                    다음
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                </>
-            )}
+            <DataTable
+                columns={columnsWithActions}
+                data={products}
+                searchKey="canonical_name"
+                searchPlaceholder="제품명, 코드, T코드 검색..."
+                loading={loading}
+                pageSize={pageSize}
+                emptyMessage="제품이 없습니다"
+                emptyDescription="새 제품을 등록해 주세요"
+            />
 
             {/* Dialogs */}
             <ProductFormDialog
                 open={formOpen}
                 product={editProduct}
                 onClose={() => setFormOpen(false)}
-                onSaved={fetchProducts}
-            />
-            <ConfirmationDialog
-                open={confirmOpen}
-                title={confirmAction === 'delete' ? '제품 삭제' : '제품 비활성화'}
-                message={
-                    confirmAction === 'delete'
-                        ? `"${confirmTarget?.canonical_name}" 제품을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.`
-                        : `"${confirmTarget?.canonical_name}" 제품을 비활성화하시겠습니까?`
-                }
-                onConfirm={handleConfirm}
-                onCancel={() => {
-                    setConfirmOpen(false);
-                    setConfirmTarget(null);
+                onSaved={() => {
+                    setFormOpen(false);
+                    fetchProducts();
+                    toast.success(editProduct ? '제품이 수정되었습니다' : '제품이 등록되었습니다');
                 }}
+            />
+            <ConfirmDialog
+                open={!!deleteTarget}
+                onOpenChange={(v) => {
+                    if (!v) setDeleteTarget(null);
+                }}
+                title="제품 삭제"
+                description={`"${deleteTarget?.canonical_name}" 제품을 삭제하시겠습니까?`}
+                variant="destructive"
+                onConfirm={handleDelete}
+            />
+            <ProductAliasDialog
+                open={!!aliasProduct}
+                product={aliasProduct}
+                onClose={() => setAliasProduct(null)}
             />
         </div>
     );

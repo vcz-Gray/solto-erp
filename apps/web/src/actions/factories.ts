@@ -131,3 +131,16 @@ export async function searchFactories(
         data: { data: (data ?? []) as unknown as Factory[], total: count ?? 0 },
     };
 }
+
+/** 활성 공장 목록 조회 (드롭다운용) */
+export async function getActiveFactories(): Promise<Factory[]> {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+        .from('factories')
+        .select('*')
+        .eq('status', 'ACTIVE')
+        .order('name');
+
+    if (error || !data) return [];
+    return data as unknown as Factory[];
+}

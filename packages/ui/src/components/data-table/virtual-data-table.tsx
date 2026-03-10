@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useMemo } from 'react';
+import { useRef, useMemo, useCallback } from 'react';
 import {
     useReactTable,
     getCoreRowModel,
@@ -40,7 +40,7 @@ export function VirtualDataTable<T>({
     onRowClick,
     getRowClassName,
 }: VirtualDataTableProps<T>) {
-    const parentRef = useRef<HTMLDivElement>(null);
+    const scrollRef = useRef<HTMLDivElement>(null);
     const [sorting, setSorting] = useState<SortingState>([]);
 
     const table = useReactTable({
@@ -54,112 +54,159 @@ export function VirtualDataTable<T>({
     });
 
     const { rows } = table.getRowModel();
+    const headerGroups = table.getHeaderGroups();
+    const visibleColumns = table.getVisibleLeafColumns();
+
+    // Total content width = sum of all column sizes
+    const totalWidth = useMemo(
+        () => visibleColumns.reduce((sum, col) => sum + col.getSize(), 0),
+        [visibleColumns],
+    );
+
+    // Cumulative left offsets for sticky columns
+    const stickyLeftOffsets = useMemo(() => {
+        const offsets: number[] = [];
+        let acc = 0;
+        for (let i = 0; i < stickyColumns; i++) {
+            offsets.push(acc);
+            acc += visibleColumns[i]?.getSize() ?? 0;
+        }
+        return offsets;
+    }, [stickyColumns, visibleColumns]);
 
     const virtualizer = useVirtualizer({
         count: rows.length,
-        getScrollElement: () => parentRef.current,
+        getScrollElement: () => scrollRef.current,
         estimateSize: () => rowHeight,
         overscan: 20,
     });
 
-    const headerGroups = table.getHeaderGroups();
+    const stickyStyle = useCallback(
+        (colIdx: number, bg: string): React.CSSProperties | undefined => {
+            if (colIdx >= stickyColumns) return undefined;
+            return {
+                position: 'sticky',
+                left: stickyLeftOffsets[colIdx],
+                zIndex: 1,
+                backgroundColor: bg,
+            };
+        },
+        [stickyColumns, stickyLeftOffsets],
+    );
 
     return (
-        <div ref={parentRef} className="overflow-auto border rounded" style={{ maxHeight: '80vh' }}>
-            <div style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}>
-                {/* Header */}
-                <table className="w-full text-xs" style={{ tableLayout: 'fixed' }}>
-                    <thead className="sticky top-0 z-10 bg-gray-50">
+        <div className="flex flex-col h-full border rounded bg-white">
+            {/* Scrollable area: both horizontal and vertical */}
+            <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto relative">
+                {/* Inner content sized to full table width × virtual height */}
+                <div style={{ width: totalWidth, minWidth: '100%' }}>
+                    {/* Sticky header */}
+                    <div
+                        className="sticky top-0 z-20 bg-gray-50 border-b"
+                        style={{ width: totalWidth, minWidth: '100%' }}
+                    >
                         {headerGroups.map((hg) => (
-                            <tr key={hg.id} className="border-b">
+                            <div key={hg.id} className="flex">
                                 {hg.headers.map((header, colIdx) => (
-                                    <th
+                                    <div
                                         key={header.id}
-                                        className={`px-2 py-1.5 text-left text-gray-600 select-none ${
+                                        className={`flex items-center px-2 py-1.5 text-xs font-medium text-gray-600 select-none border-r border-gray-100 last:border-r-0 ${
                                             header.column.getCanSort()
-                                                ? 'cursor-pointer hover:text-blue-600'
+                                                ? 'cursor-pointer hover:text-blue-600 hover:bg-gray-100'
                                                 : ''
                                         }`}
                                         style={{
                                             width: header.getSize(),
-                                            position: colIdx < stickyColumns ? 'sticky' : undefined,
-                                            left:
-                                                colIdx < stickyColumns
-                                                    ? `${colIdx * 120}px`
-                                                    : undefined,
-                                            zIndex: colIdx < stickyColumns ? 20 : undefined,
-                                            backgroundColor:
-                                                colIdx < stickyColumns ? '#f9fafb' : undefined,
+                                            minWidth: header.getSize(),
+                                            ...stickyStyle(colIdx, '#f9fafb'),
+                                            ...(colIdx < stickyColumns ? { zIndex: 30 } : {}),
                                         }}
                                         onClick={header.column.getToggleSortingHandler()}
                                     >
-                                        {header.isPlaceholder
-                                            ? null
-                                            : flexRender(
-                                                  header.column.columnDef.header,
-                                                  header.getContext(),
-                                              )}
-                                        {header.column.getIsSorted() === 'asc' && ' ▲'}
-                                        {header.column.getIsSorted() === 'desc' && ' ▼'}
-                                    </th>
+                                        <span className="truncate">
+                                            {header.isPlaceholder
+                                                ? null
+                                                : flexRender(
+                                                      header.column.columnDef.header,
+                                                      header.getContext(),
+                                                  )}
+                                        </span>
+                                        {header.column.getIsSorted() === 'asc' && (
+                                            <span className="ml-1 text-blue-500">▲</span>
+                                        )}
+                                        {header.column.getIsSorted() === 'desc' && (
+                                            <span className="ml-1 text-blue-500">▼</span>
+                                        )}
+                                    </div>
                                 ))}
-                            </tr>
+                            </div>
                         ))}
-                    </thead>
-                </table>
+                    </div>
 
-                {/* Virtual Rows */}
-                {virtualizer.getVirtualItems().map((virtualRow) => {
-                    const row = rows[virtualRow.index]!;
-                    const rowClass = getRowClassName?.(row.original) ?? '';
+                    {/* Virtual rows container */}
+                    <div
+                        style={{
+                            height: virtualizer.getTotalSize(),
+                            position: 'relative',
+                        }}
+                    >
+                        {virtualizer.getVirtualItems().map((virtualRow) => {
+                            const row = rows[virtualRow.index]!;
+                            const rowClass = getRowClassName?.(row.original) ?? '';
+                            const isEven = virtualRow.index % 2 === 0;
 
-                    return (
-                        <div
-                            key={row.id}
-                            className={`flex border-b hover:bg-blue-50/30 ${rowClass}`}
-                            style={{
-                                position: 'absolute',
-                                top: 0,
-                                transform: `translateY(${virtualRow.start}px)`,
-                                height: `${rowHeight}px`,
-                                width: '100%',
-                            }}
-                            onClick={() => onRowClick?.(row.original)}
-                        >
-                            {row.getVisibleCells().map((cell, colIdx) => (
+                            return (
                                 <div
-                                    key={cell.id}
-                                    className="flex items-center px-2 text-xs truncate"
+                                    key={row.id}
+                                    className={`flex border-b border-gray-50 ${
+                                        isEven ? 'bg-white' : 'bg-gray-50/30'
+                                    } hover:bg-blue-50/40 ${rowClass} ${onRowClick ? 'cursor-pointer' : ''}`}
                                     style={{
-                                        width: cell.column.getSize(),
-                                        minWidth: cell.column.getSize(),
-                                        position: colIdx < stickyColumns ? 'sticky' : undefined,
-                                        left:
-                                            colIdx < stickyColumns
-                                                ? `${colIdx * 120}px`
-                                                : undefined,
-                                        zIndex: colIdx < stickyColumns ? 10 : undefined,
-                                        backgroundColor:
-                                            colIdx < stickyColumns ? 'inherit' : undefined,
+                                        position: 'absolute',
+                                        top: 0,
+                                        transform: `translateY(${virtualRow.start}px)`,
+                                        height: rowHeight,
+                                        width: totalWidth,
+                                        minWidth: '100%',
                                     }}
+                                    onClick={() => onRowClick?.(row.original)}
                                 >
-                                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                    {row.getVisibleCells().map((cell, colIdx) => (
+                                        <div
+                                            key={cell.id}
+                                            className="flex items-center px-2 text-xs truncate"
+                                            style={{
+                                                width: cell.column.getSize(),
+                                                minWidth: cell.column.getSize(),
+                                                ...stickyStyle(
+                                                    colIdx,
+                                                    isEven ? '#ffffff' : '#fafafa',
+                                                ),
+                                            }}
+                                        >
+                                            {flexRender(
+                                                cell.column.columnDef.cell,
+                                                cell.getContext(),
+                                            )}
+                                        </div>
+                                    ))}
                                 </div>
-                            ))}
-                        </div>
-                    );
-                })}
+                            );
+                        })}
+                    </div>
+                </div>
             </div>
 
-            {/* Empty state */}
-            {rows.length === 0 && (
-                <div className="py-8 text-center text-xs text-gray-500">데이터가 없습니다.</div>
+            {/* Footer: row count - sticky at bottom */}
+            {rows.length === 0 ? (
+                <div className="py-8 text-center text-xs text-gray-400 border-t">
+                    데이터가 없습니다.
+                </div>
+            ) : (
+                <div className="shrink-0 border-t bg-gray-50 px-3 py-1.5 text-xs text-gray-500">
+                    총 {rows.length.toLocaleString()}행
+                </div>
             )}
-
-            {/* Row count */}
-            <div className="sticky bottom-0 border-t bg-gray-50 px-2 py-1 text-xs text-gray-500">
-                총 {rows.length.toLocaleString()}행
-            </div>
         </div>
     );
 }

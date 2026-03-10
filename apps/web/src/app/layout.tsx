@@ -1,6 +1,11 @@
 import './globals.css';
 import type { Metadata } from 'next';
+import { Toaster } from '@solto/ui';
 import { AppSidebar } from '@/components/app-sidebar';
+import { AuthGuard } from '@/components/auth-guard';
+import { SidebarLayout } from '@/components/sidebar-layout';
+import { GlobalSearch } from '@/components/global-search';
+import { NotificationCenter } from '@/components/notification-center';
 
 export const metadata: Metadata = {
     title: '솔토 ERP',
@@ -10,9 +15,16 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
     return (
         <html lang="ko">
-            <body className="flex h-screen overflow-hidden bg-gray-50">
-                <AppSidebar />
-                <main className="flex-1 overflow-auto">{children}</main>
+            <body className="h-screen overflow-hidden bg-background text-foreground">
+                <AuthGuard>
+                    <SidebarLayout>
+                        <AppSidebar />
+                        {children}
+                    </SidebarLayout>
+                </AuthGuard>
+                <GlobalSearch />
+                <NotificationCenter />
+                <Toaster position="top-right" richColors />
             </body>
         </html>
     );

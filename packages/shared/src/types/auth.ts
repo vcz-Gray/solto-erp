@@ -1,17 +1,6 @@
 // 인증 및 역할 관련 타입 정의
 
-export const USER_ROLES = [
-    'admin',
-    'executive',
-    'mk_order',
-    'coach_order',
-    'mk_dev',
-    'coach_dev',
-    'shipping',
-    'accounting',
-    'factory_vn',
-    'viewer',
-] as const;
+export const USER_ROLES = ['admin', 'user'] as const;
 
 export type UserRole = (typeof USER_ROLES)[number];
 
@@ -24,7 +13,7 @@ export interface UserProfile {
     email: string;
     phone: string | null;
     is_active: boolean;
-    requested_role: UserRole | null;
+    requested_role: string | null;
     rejection_reason: string | null;
     last_login_at: string | null;
     created_at: string;
@@ -35,7 +24,6 @@ export interface RegisterInput {
     full_name: string;
     email: string;
     password: string;
-    requested_role: UserRole;
 }
 
 export interface LoginInput {

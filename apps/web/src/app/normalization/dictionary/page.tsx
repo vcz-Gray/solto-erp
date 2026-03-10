@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { type ColumnDef } from '@tanstack/react-table';
 import {
     searchTokens,
     createToken,
@@ -8,6 +9,27 @@ import {
     deactivateToken,
     type TokenRow,
 } from '@/actions/normalization';
+import {
+    Badge,
+    Button,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogFooter,
+    Input,
+    Label,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@solto/ui';
+import { Plus } from 'lucide-react';
+import { toast } from 'sonner';
+import { DataTable } from '@/components/data-table';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { LoadingButton } from '@/components/loading-button';
 
 const CATEGORIES = [
     'brand_prefix',
@@ -22,6 +44,8 @@ const CATEGORIES = [
     'separator',
 ] as const;
 
+// ─── Token Form Dialog ───────────────────────────────────────────────────────
+
 function TokenFormDialog({
     open,
     token,
@@ -34,266 +58,276 @@ function TokenFormDialog({
     onSaved: () => void;
 }) {
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
+    const [form, setForm] = useState({
+        token: '',
+        category: '',
+        canonical_form: '',
+        synonyms: '',
+        priority: '0',
+    });
 
-    async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    useEffect(() => {
+        if (open) {
+            setForm({
+                token: token?.token ?? '',
+                category: token?.category ?? '',
+                canonical_form: token?.canonical_form ?? '',
+                synonyms: token?.synonyms?.join(', ') ?? '',
+                priority: String(token?.priority ?? 0),
+            });
+        }
+    }, [open, token]);
+
+    async function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
         setSaving(true);
-        setError('');
-
-        const fd = new FormData(e.currentTarget);
-        const synonymsRaw = (fd.get('synonyms') as string) || '';
-        const payload: Record<string, unknown> = {
-            token: fd.get('token') as string,
-            category: fd.get('category') as string,
-            canonical_form: (fd.get('canonical_form') as string) || null,
-            synonyms: synonymsRaw
+        const payload = {
+            token: form.token,
+            category: form.category,
+            canonical_form: form.canonical_form || null,
+            synonyms: form.synonyms
                 .split(',')
                 .map((s) => s.trim())
                 .filter(Boolean),
-            priority: Number(fd.get('priority') || 0),
+            priority: Number(form.priority || 0),
         };
-
         const result = token ? await updateToken(token.id, payload) : await createToken(payload);
-
         setSaving(false);
-        if (!result.success) {
-            setError(result.message);
-            return;
+        if (result.success) {
+            toast.success(token ? '토큰이 수정되었습니다' : '토큰이 등록되었습니다');
+            onSaved();
+            onClose();
+        } else {
+            toast.error(result.message);
         }
-        onSaved();
-        onClose();
     }
 
-    if (!open) return null;
-
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-            <div className="w-full max-w-md rounded bg-white p-5 shadow-lg">
-                <h3 className="mb-3 text-sm font-semibold text-gray-900">
-                    {token ? '토큰 수정' : '토큰 등록'}
-                </h3>
-                {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
-                <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 text-xs">
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">토큰 *</span>
-                        <input
-                            name="token"
-                            defaultValue={token?.token ?? ''}
-                            required
-                            className="rounded border px-2 py-1"
-                        />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">카테고리 *</span>
-                        <select
-                            name="category"
-                            defaultValue={token?.category ?? ''}
-                            required
-                            className="rounded border px-2 py-1"
-                        >
-                            <option value="">선택</option>
-                            {CATEGORIES.map((c) => (
-                                <option key={c} value={c}>
-                                    {c}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">정규형</span>
-                        <input
-                            name="canonical_form"
-                            defaultValue={token?.canonical_form ?? ''}
-                            className="rounded border px-2 py-1"
-                        />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">우선순위</span>
-                        <input
-                            name="priority"
-                            type="number"
-                            defaultValue={token?.priority ?? 0}
-                            className="rounded border px-2 py-1"
-                        />
-                    </label>
-                    <label className="col-span-2 flex flex-col gap-1">
-                        <span className="text-gray-600">동의어 (쉼표 구분)</span>
-                        <input
-                            name="synonyms"
-                            defaultValue={token?.synonyms?.join(', ') ?? ''}
-                            className="rounded border px-2 py-1"
+        <Dialog
+            open={open}
+            onOpenChange={(v) => {
+                if (!v) onClose();
+            }}
+        >
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{token ? '토큰 수정' : '토큰 등록'}</DialogTitle>
+                </DialogHeader>
+                <form onSubmit={handleSubmit} className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                            <Label>토큰 *</Label>
+                            <Input
+                                value={form.token}
+                                onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))}
+                                required
+                            />
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label>카테고리 *</Label>
+                            <Select
+                                value={form.category}
+                                onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="선택" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {CATEGORIES.map((c) => (
+                                        <SelectItem key={c} value={c}>
+                                            {c}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label>정규형</Label>
+                            <Input
+                                value={form.canonical_form}
+                                onChange={(e) =>
+                                    setForm((f) => ({ ...f, canonical_form: e.target.value }))
+                                }
+                            />
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label>우선순위</Label>
+                            <Input
+                                type="number"
+                                value={form.priority}
+                                onChange={(e) =>
+                                    setForm((f) => ({ ...f, priority: e.target.value }))
+                                }
+                            />
+                        </div>
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label>동의어 (쉼표 구분)</Label>
+                        <Input
+                            value={form.synonyms}
+                            onChange={(e) => setForm((f) => ({ ...f, synonyms: e.target.value }))}
                             placeholder="SIG, SIGNA"
                         />
-                    </label>
-                    <div className="col-span-2 flex justify-end gap-2 pt-2">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="rounded border px-3 py-1 text-gray-600 hover:bg-gray-50"
-                        >
-                            취소
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={saving}
-                            className="rounded bg-blue-600 px-3 py-1 text-white hover:bg-blue-700 disabled:opacity-50"
-                        >
-                            {saving ? '저장 중...' : '저장'}
-                        </button>
                     </div>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={onClose}>
+                            취소
+                        </Button>
+                        <LoadingButton type="submit" loading={saving}>
+                            저장
+                        </LoadingButton>
+                    </DialogFooter>
                 </form>
-            </div>
-        </div>
+            </DialogContent>
+        </Dialog>
     );
 }
 
+// ─── Columns ─────────────────────────────────────────────────────────────────
+
+const columns: ColumnDef<TokenRow, unknown>[] = [
+    {
+        accessorKey: 'token',
+        header: '토큰',
+        cell: ({ row }) => <span className="font-mono text-xs">{row.original.token}</span>,
+    },
+    {
+        accessorKey: 'category',
+        header: '카테고리',
+        cell: ({ row }) => <Badge variant="outline">{row.original.category}</Badge>,
+    },
+    {
+        accessorKey: 'canonical_form',
+        header: '정규형',
+        cell: ({ row }) => row.original.canonical_form ?? '-',
+    },
+    {
+        accessorKey: 'synonyms',
+        header: '동의어',
+        cell: ({ row }) =>
+            row.original.synonyms.length > 0 ? row.original.synonyms.join(', ') : '-',
+    },
+    { accessorKey: 'priority', header: '우선순위' },
+    {
+        accessorKey: 'is_active',
+        header: '상태',
+        cell: ({ row }) => (
+            <Badge variant={row.original.is_active ? 'default' : 'secondary'}>
+                {row.original.is_active ? 'ACTIVE' : 'INACTIVE'}
+            </Badge>
+        ),
+    },
+];
+
+// ─── Main Page ───────────────────────────────────────────────────────────────
+
 export default function DictionaryPage() {
     const [tokens, setTokens] = useState<TokenRow[]>([]);
-    const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
-    const [page, setPage] = useState(1);
-    const [query, setQuery] = useState('');
     const [formOpen, setFormOpen] = useState(false);
     const [editToken, setEditToken] = useState<TokenRow | null>(null);
-    const pageSize = 50;
+    const [deactivateTarget, setDeactivateTarget] = useState<TokenRow | null>(null);
 
     const fetchTokens = useCallback(async () => {
         setLoading(true);
-        const result = await searchTokens(query, page, pageSize);
-        if (result.success) {
-            setTokens(result.data.data);
-            setTotal(result.data.total);
-        }
+        const result = await searchTokens('', 1, 500);
+        if (result.success) setTokens(result.data.data);
         setLoading(false);
-    }, [query, page]);
+    }, []);
 
     useEffect(() => {
         fetchTokens();
     }, [fetchTokens]);
 
-    async function handleDeactivate(id: string) {
-        if (!window.confirm('이 토큰을 비활성화하시겠습니까?')) return;
-        await deactivateToken(id);
-        fetchTokens();
+    async function handleDeactivate() {
+        if (!deactivateTarget) return;
+        const result = await deactivateToken(deactivateTarget.id);
+        if (result.success) {
+            toast.success('토큰이 비활성화되었습니다');
+            fetchTokens();
+        } else {
+            toast.error(result.message);
+        }
+        setDeactivateTarget(null);
     }
 
-    const totalPages = Math.ceil(total / pageSize);
+    const columnsWithActions: ColumnDef<TokenRow, unknown>[] = [
+        ...columns,
+        {
+            id: 'actions',
+            header: '액션',
+            enableSorting: false,
+            cell: ({ row }) => {
+                const t = row.original;
+                return (
+                    <div className="flex gap-1">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                                setEditToken(t);
+                                setFormOpen(true);
+                            }}
+                        >
+                            수정
+                        </Button>
+                        {t.is_active && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-destructive"
+                                onClick={() => setDeactivateTarget(t)}
+                            >
+                                비활성화
+                            </Button>
+                        )}
+                    </div>
+                );
+            },
+        },
+    ];
 
     return (
-        <div className="p-4">
-            <div className="mb-3 flex items-center justify-between">
-                <h1 className="text-lg font-semibold text-gray-900">토큰 사전 관리</h1>
-                <button
+        <div className="space-y-4">
+            <div className="flex items-center justify-between">
+                <h1 className="text-lg font-semibold">토큰 사전 관리</h1>
+                <Button
+                    size="sm"
                     onClick={() => {
                         setEditToken(null);
                         setFormOpen(true);
                     }}
-                    className="rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-700"
                 >
-                    + 토큰 등록
-                </button>
+                    <Plus className="mr-1 size-4" />
+                    토큰 등록
+                </Button>
             </div>
-            <div className="mb-3">
-                <input
-                    placeholder="검색 (토큰, 정규형, 카테고리)"
-                    value={query}
-                    onChange={(e) => {
-                        setQuery(e.target.value);
-                        setPage(1);
-                    }}
-                    className="w-64 rounded border px-2 py-1 text-xs"
-                />
-            </div>
-            {loading ? (
-                <p className="text-xs text-gray-500">로딩 중...</p>
-            ) : tokens.length === 0 ? (
-                <p className="text-xs text-gray-500">토큰이 없습니다.</p>
-            ) : (
-                <>
-                    <table className="w-full text-xs">
-                        <thead>
-                            <tr className="border-b text-gray-600">
-                                <th className="pb-2 text-left">토큰</th>
-                                <th className="pb-2 text-left">카테고리</th>
-                                <th className="pb-2 text-left">정규형</th>
-                                <th className="pb-2 text-left">동의어</th>
-                                <th className="pb-2 text-left">우선순위</th>
-                                <th className="pb-2 text-left">상태</th>
-                                <th className="pb-2 text-left">액션</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {tokens.map((t) => (
-                                <tr key={t.id} className="border-b hover:bg-gray-50">
-                                    <td className="py-1.5 font-mono">{t.token}</td>
-                                    <td className="py-1.5">{t.category}</td>
-                                    <td className="py-1.5">{t.canonical_form ?? '-'}</td>
-                                    <td className="py-1.5">
-                                        {t.synonyms.length > 0 ? t.synonyms.join(', ') : '-'}
-                                    </td>
-                                    <td className="py-1.5">{t.priority}</td>
-                                    <td className="py-1.5">
-                                        <span
-                                            className={`rounded px-1.5 py-0.5 ${t.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}
-                                        >
-                                            {t.is_active ? 'ACTIVE' : 'INACTIVE'}
-                                        </span>
-                                    </td>
-                                    <td className="space-x-1 py-1.5">
-                                        <button
-                                            onClick={() => {
-                                                setEditToken(t);
-                                                setFormOpen(true);
-                                            }}
-                                            className="rounded border px-2 py-0.5 text-blue-600 hover:bg-blue-50"
-                                        >
-                                            수정
-                                        </button>
-                                        {t.is_active && (
-                                            <button
-                                                onClick={() => handleDeactivate(t.id)}
-                                                className="rounded border px-2 py-0.5 text-red-600 hover:bg-red-50"
-                                            >
-                                                비활성화
-                                            </button>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                    {totalPages > 1 && (
-                        <div className="mt-3 flex items-center justify-between text-xs text-gray-600">
-                            <span>총 {total}건</span>
-                            <div className="flex gap-1">
-                                <button
-                                    disabled={page <= 1}
-                                    onClick={() => setPage((p) => p - 1)}
-                                    className="rounded border px-2 py-1 disabled:opacity-40"
-                                >
-                                    이전
-                                </button>
-                                <span className="px-2 py-1">
-                                    {page} / {totalPages}
-                                </span>
-                                <button
-                                    disabled={page >= totalPages}
-                                    onClick={() => setPage((p) => p + 1)}
-                                    className="rounded border px-2 py-1 disabled:opacity-40"
-                                >
-                                    다음
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                </>
-            )}
+            <DataTable
+                columns={columnsWithActions}
+                data={tokens}
+                searchKey="token"
+                searchPlaceholder="토큰, 정규형, 카테고리 검색..."
+                loading={loading}
+                pageSize={50}
+                emptyMessage="토큰이 없습니다"
+                emptyDescription="새 토큰을 등록해 주세요"
+            />
             <TokenFormDialog
                 open={formOpen}
                 token={editToken}
                 onClose={() => setFormOpen(false)}
                 onSaved={fetchTokens}
+            />
+            <ConfirmDialog
+                open={!!deactivateTarget}
+                onOpenChange={(v) => {
+                    if (!v) setDeactivateTarget(null);
+                }}
+                title="토큰 비활성화"
+                description={`"${deactivateTarget?.token}" 토큰을 비활성화하시겠습니까?`}
+                variant="destructive"
+                confirmText="비활성화"
+                onConfirm={handleDeactivate}
             />
         </div>
     );

@@ -1,0 +1,116 @@
+// 개발 관리 타입 정의
+
+import type { Brand } from './master-data';
+
+export type DevStatus = 'DEVELOPING' | 'SAMPLE' | 'CONFIRM_PENDING' | 'CONFIRMED' | 'PRODUCTION';
+export type CommentType = 'APPROVE' | 'REJECT' | 'REVISE';
+export type TestResult = 'PASS' | 'FAIL' | 'PENDING';
+export type ChangeType = 'ADD' | 'CANCEL' | 'MODIFY';
+export type TransactionType = 'IN' | 'OUT' | 'CARRYOVER' | 'ADJUSTMENT';
+
+export interface DevelopmentRecord {
+    id: string;
+    product_id: string | null;
+    color_id: string | null;
+    season_id: string | null;
+    brand: Brand;
+    item_name: string | null;
+    t_code: string | null;
+    p_code: string | null;
+    design_code: string | null;
+    dev_status: DevStatus;
+    assigned_to: string | null;
+    fds_data: Record<string, unknown> | null;
+    test_physical: TestResult | null;
+    test_chemical: TestResult | null;
+    test_report_ids: string[] | null;
+    notes: string | null;
+    created_at: string;
+    updated_at: string;
+    created_by: string | null;
+    updated_by: string | null;
+    deleted_at: string | null;
+}
+
+export interface ColorComment {
+    id: string;
+    development_record_id: string;
+    comment_type: CommentType;
+    comment_date: string;
+    source_email_id: string | null;
+    source_email_subject: string | null;
+    source_email_from: string | null;
+    raw_content: string | null;
+    parsed_summary: string | null;
+    auto_parsed: boolean;
+    confirmed_by: string | null;
+    confirmed_at: string | null;
+    is_confirmed: boolean;
+    created_at: string;
+    created_by: string | null;
+}
+
+export interface ProcessStage {
+    id: string;
+    stage_name: string;
+    stage_order: number;
+    product_type: string | null;
+    description: string | null;
+    is_default: boolean;
+    is_active: boolean;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface ProductionTracking {
+    id: string;
+    order_line_id: string | null;
+    factory_id: string | null;
+    batch_number: number;
+    batch_qty: number | null;
+    batch_input_date: string | null;
+    current_stage_id: string | null;
+    stage_started_at: string | null;
+    stage_completed_at: string | null;
+    expected_completion_date: string | null;
+    notes: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface SampleInventory {
+    id: string;
+    product_id: string | null;
+    color_id: string | null;
+    factory_id: string | null;
+    season_id: string | null;
+    qty_meters: number;
+    min_threshold_meters: number;
+    notes: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface InventoryTransaction {
+    id: string;
+    sample_inventory_id: string;
+    transaction_type: TransactionType;
+    qty_meters: number;
+    reference_type: string | null;
+    reference_id: string | null;
+    from_season_id: string | null;
+    to_season_id: string | null;
+    notes: string | null;
+    transacted_at: string;
+    transacted_by: string | null;
+}
+
+export interface DevFilters {
+    brand?: Brand;
+    season_id?: string;
+    dev_status?: DevStatus;
+    assigned_to?: string;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+}

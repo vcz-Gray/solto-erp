@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { createServerSupabaseClient } from '@solto/supabase/server';
 import { registerSchema, loginSchema } from '@solto/shared';
 import type { ActionResult, UserRole } from '@solto/shared';
@@ -9,7 +10,6 @@ export async function registerUser(formData: FormData): Promise<ActionResult> {
         full_name: formData.get('full_name') as string,
         email: formData.get('email') as string,
         password: formData.get('password') as string,
-        requested_role: formData.get('requested_role') as string,
     };
 
     const parsed = registerSchema.safeParse(raw);
@@ -39,7 +39,6 @@ export async function registerUser(formData: FormData): Promise<ActionResult> {
         id: authData.user.id,
         full_name: parsed.data.full_name,
         email: parsed.data.email,
-        requested_role: parsed.data.requested_role,
         is_active: false,
     });
 
@@ -72,14 +71,18 @@ export async function loginUser(formData: FormData): Promise<ActionResult> {
     });
 
     if (error || !data.user) {
-        return {
-            success: false,
-            error: 'UNAUTHORIZED',
-            message: '이메일 또는 비밀번호가 올바르지 않습니다',
-        };
+        // Supabase Auth 에러 코드별 한국어 메시지 매핑
+        const message =
+            error?.message === 'Email not confirmed'
+                ? '이메일 인증이 완료되지 않았습니다'
+                : error?.message === 'Invalid login credentials'
+                  ? '이메일 또는 비밀번호가 올바르지 않습니다'
+                  : '이메일 또는 비밀번호가 올바르지 않습니다';
+
+        return { success: false, error: 'UNAUTHORIZED', message };
     }
 
-    // is_active 확인
+    // Pending_User(is_active=false) 체크
     const { data: profile } = await supabase
         .from('user_profiles')
         .select('is_active')
@@ -87,10 +90,13 @@ export async function loginUser(formData: FormData): Promise<ActionResult> {
         .single();
 
     if (!profile?.is_active) {
+        // 세션 종료 후 승인 대기 메시지 반환
         await supabase.auth.signOut();
         return { success: false, error: 'FORBIDDEN', message: '관리자 승인 대기 중입니다' };
     }
 
+    // 성공 — 클라이언트에서 대시보드로 리다이렉트
+    revalidatePath('/', 'layout');
     return { success: true, data: undefined };
 }
 
@@ -129,8 +135,27 @@ export async function rejectUser(userId: string, reason: string): Promise<Action
 }
 
 export async function resetPassword(email: string): Promise<ActionResult> {
+    const trimmed = email?.trim();
+    if (!trimmed) {
+        return {
+            success: false,
+            error: 'VALIDATION_ERROR',
+            message: '이메일을 입력하세요',
+        };
+    }
+
+    // 이메일 형식 검증
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(trimmed)) {
+        return {
+            success: false,
+            error: 'VALIDATION_ERROR',
+            message: '유효한 이메일을 입력하세요',
+        };
+    }
+
     const supabase = await createServerSupabaseClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(email);
+    const { error } = await supabase.auth.resetPasswordForEmail(trimmed);
 
     if (error) {
         return {

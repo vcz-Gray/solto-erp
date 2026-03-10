@@ -1,8 +1,27 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { type ColumnDef } from '@tanstack/react-table';
 import { BRANDS, SEASON_TYPES } from '@solto/shared';
 import type { Season, Brand, SeasonType, SeasonStatus } from '@solto/shared';
+import {
+    Badge,
+    Button,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogFooter,
+    Input,
+    Label,
+} from '@solto/ui';
+import { Plus } from 'lucide-react';
+import { toast } from 'sonner';
 import {
     searchSeasons,
     createSeason,
@@ -10,54 +29,33 @@ import {
     closeSeason,
     type SeasonFilters,
 } from '@/actions/seasons';
+import { DataTable } from '@/components/data-table';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 
-// ---------------------------------------------------------------------------
-// ConfirmationDialog
-// ---------------------------------------------------------------------------
-
-function ConfirmationDialog({
-    open,
-    title,
-    message,
-    confirmLabel,
-    onConfirm,
-    onCancel,
-}: {
-    open: boolean;
-    title: string;
-    message: string;
-    confirmLabel?: string;
-    onConfirm: () => void;
-    onCancel: () => void;
-}) {
-    if (!open) return null;
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-            <div className="w-full max-w-sm rounded bg-white p-5 shadow-lg">
-                <h3 className="mb-2 text-sm font-semibold text-gray-900">{title}</h3>
-                <p className="mb-4 text-xs text-gray-600 whitespace-pre-line">{message}</p>
-                <div className="flex justify-end gap-2">
-                    <button
-                        onClick={onCancel}
-                        className="rounded border px-3 py-1 text-xs text-gray-600 hover:bg-gray-50"
-                    >
-                        취소
-                    </button>
-                    <button
-                        onClick={onConfirm}
-                        className="rounded bg-red-600 px-3 py-1 text-xs text-white hover:bg-red-700"
-                    >
-                        {confirmLabel ?? '확인'}
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// SeasonFormDialog
-// ---------------------------------------------------------------------------
+const columns: ColumnDef<Season, unknown>[] = [
+    {
+        accessorKey: 'code',
+        header: '시즌 코드',
+        cell: ({ row }) => <span className="font-mono">{row.original.code}</span>,
+    },
+    {
+        accessorKey: 'brand',
+        header: '브랜드',
+        cell: ({ row }) => <Badge variant="outline">{row.original.brand}</Badge>,
+    },
+    { accessorKey: 'year', header: '연도' },
+    { accessorKey: 'season_type', header: '유형' },
+    { accessorKey: 'fy_code', header: 'FY코드', cell: ({ row }) => row.original.fy_code ?? '-' },
+    {
+        accessorKey: 'status',
+        header: '상태',
+        cell: ({ row }) => (
+            <Badge variant={row.original.status === 'ACTIVE' ? 'default' : 'destructive'}>
+                {row.original.status}
+            </Badge>
+        ),
+    },
+];
 
 function SeasonFormDialog({
     open,
@@ -72,384 +70,277 @@ function SeasonFormDialog({
 }) {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
+    const [code, setCode] = useState('');
+    const [brand, setBrand] = useState<Brand>('MK');
+    const [year, setYear] = useState(new Date().getFullYear().toString());
+    const [seasonType, setSeasonType] = useState<SeasonType>('Spring');
+    const [fyCode, setFyCode] = useState('');
 
-    async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    useEffect(() => {
+        if (open) {
+            setCode(season?.code ?? '');
+            setBrand(season?.brand ?? 'MK');
+            setYear(season?.year?.toString() ?? new Date().getFullYear().toString());
+            setSeasonType(season?.season_type ?? 'Spring');
+            setFyCode(season?.fy_code ?? '');
+            setError('');
+        }
+    }, [open, season]);
+
+    async function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
+        if (!code.trim()) {
+            setError('시즌 코드는 필수입니다');
+            return;
+        }
         setSaving(true);
         setError('');
-
-        const fd = new FormData(e.currentTarget);
         const payload: Record<string, unknown> = {
-            code: fd.get('code') as string,
-            brand: fd.get('brand') as string,
-            year: Number(fd.get('year')),
-            season_type: fd.get('season_type') as string,
-            fy_code: (fd.get('fy_code') as string) || null,
+            code: code.trim(),
+            brand,
+            year: Number(year),
+            season_type: seasonType,
+            fy_code: fyCode || null,
         };
-
         const result = season
             ? await updateSeason(season.id, payload)
             : await createSeason(payload);
-
         setSaving(false);
         if (!result.success) {
             setError(result.message);
             return;
         }
         onSaved();
-        onClose();
     }
 
-    if (!open) return null;
-
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-            <div className="w-full max-w-md rounded bg-white p-5 shadow-lg">
-                <h3 className="mb-3 text-sm font-semibold text-gray-900">
-                    {season ? '시즌 수정' : '시즌 등록'}
-                </h3>
-                {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
-                <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 text-xs">
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">시즌 코드 *</span>
-                        <input
-                            name="code"
-                            defaultValue={season?.code ?? ''}
-                            required
-                            className="rounded border px-2 py-1"
+        <Dialog
+            open={open}
+            onOpenChange={(v) => {
+                if (!v) onClose();
+            }}
+        >
+            <DialogContent className="max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{season ? '시즌 수정' : '시즌 등록'}</DialogTitle>
+                </DialogHeader>
+                {error && <p className="text-sm text-destructive">{error}</p>}
+                <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                        <Label>시즌 코드 *</Label>
+                        <Input
                             placeholder="SP27"
-                        />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">브랜드 *</span>
-                        <select
-                            name="brand"
-                            defaultValue={season?.brand ?? 'MK'}
-                            className="rounded border px-2 py-1"
-                        >
-                            {BRANDS.map((b) => (
-                                <option key={b} value={b}>
-                                    {b}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">연도 *</span>
-                        <input
-                            name="year"
-                            type="number"
-                            defaultValue={season?.year ?? new Date().getFullYear()}
+                            value={code}
+                            onChange={(e) => setCode(e.target.value)}
                             required
-                            className="rounded border px-2 py-1"
                         />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                        <span className="text-gray-600">시즌 유형 *</span>
-                        <select
-                            name="season_type"
-                            defaultValue={season?.season_type ?? 'Spring'}
-                            className="rounded border px-2 py-1"
-                        >
-                            {SEASON_TYPES.map((t) => (
-                                <option key={t} value={t}>
-                                    {t}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="col-span-2 flex flex-col gap-1">
-                        <span className="text-gray-600">FY 코드</span>
-                        <input
-                            name="fy_code"
-                            defaultValue={season?.fy_code ?? ''}
-                            className="rounded border px-2 py-1"
-                            placeholder="FY26"
-                        />
-                    </label>
-                    <div className="col-span-2 flex justify-end gap-2 pt-2">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="rounded border px-3 py-1 text-gray-600 hover:bg-gray-50"
-                        >
-                            취소
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={saving}
-                            className="rounded bg-blue-600 px-3 py-1 text-white hover:bg-blue-700 disabled:opacity-50"
-                        >
-                            {saving ? '저장 중...' : '저장'}
-                        </button>
                     </div>
+                    <div className="space-y-1.5">
+                        <Label>브랜드 *</Label>
+                        <Select value={brand} onValueChange={(v) => setBrand(v as Brand)}>
+                            <SelectTrigger>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {BRANDS.map((b) => (
+                                    <SelectItem key={b} value={b}>
+                                        {b}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label>연도 *</Label>
+                        <Input
+                            type="number"
+                            value={year}
+                            onChange={(e) => setYear(e.target.value)}
+                            required
+                        />
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label>시즌 유형 *</Label>
+                        <Select
+                            value={seasonType}
+                            onValueChange={(v) => setSeasonType(v as SeasonType)}
+                        >
+                            <SelectTrigger>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {SEASON_TYPES.map((t) => (
+                                    <SelectItem key={t} value={t}>
+                                        {t}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="col-span-2 space-y-1.5">
+                        <Label>FY 코드</Label>
+                        <Input
+                            placeholder="FY26"
+                            value={fyCode}
+                            onChange={(e) => setFyCode(e.target.value)}
+                        />
+                    </div>
+                    <DialogFooter className="col-span-2">
+                        <Button type="button" variant="outline" onClick={onClose}>
+                            취소
+                        </Button>
+                        <Button type="submit" disabled={saving}>
+                            {saving ? '저장 중...' : '저장'}
+                        </Button>
+                    </DialogFooter>
                 </form>
-            </div>
-        </div>
+            </DialogContent>
+        </Dialog>
     );
 }
 
-// ---------------------------------------------------------------------------
-// Main Page
-// ---------------------------------------------------------------------------
-
-const SEASON_STATUSES = ['ACTIVE', 'CLOSED'] as const;
-type SortField = 'code' | 'brand' | 'year' | 'season_type' | 'status';
-type SortDir = 'asc' | 'desc';
-
 export default function SeasonsPage() {
     const [seasons, setSeasons] = useState<Season[]>([]);
-    const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
-    const [page, setPage] = useState(1);
-    const pageSize = 50;
-
-    const [query, setQuery] = useState('');
-    const [brandFilter, setBrandFilter] = useState<Brand | ''>('');
-    const [typeFilter, setTypeFilter] = useState<SeasonType | ''>('');
-    const [statusFilter, setStatusFilter] = useState<SeasonStatus | ''>('');
-
-    const [sortField, setSortField] = useState<SortField>('year');
-    const [sortDir, setSortDir] = useState<SortDir>('desc');
-
+    const [brandFilter, setBrandFilter] = useState<Brand | 'ALL'>('ALL');
+    const [statusFilter, setStatusFilter] = useState<SeasonStatus | 'ALL'>('ALL');
     const [formOpen, setFormOpen] = useState(false);
     const [editSeason, setEditSeason] = useState<Season | null>(null);
-    const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
     const [closeTarget, setCloseTarget] = useState<Season | null>(null);
 
     const fetchSeasons = useCallback(async () => {
         setLoading(true);
         const filters: SeasonFilters = {};
-        if (query) filters.query = query;
-        if (brandFilter) filters.brand = brandFilter;
-        if (typeFilter) filters.season_type = typeFilter;
-        if (statusFilter) filters.status = statusFilter;
-
-        const result = await searchSeasons(filters, page, pageSize);
-        if (result.success) {
-            setSeasons(result.data.data);
-            setTotal(result.data.total);
-        }
+        if (brandFilter !== 'ALL') filters.brand = brandFilter;
+        if (statusFilter !== 'ALL') filters.status = statusFilter;
+        const result = await searchSeasons(filters, 1, 200);
+        if (result.success) setSeasons(result.data.data);
         setLoading(false);
-    }, [query, brandFilter, typeFilter, statusFilter, page]);
+    }, [brandFilter, statusFilter]);
 
     useEffect(() => {
         fetchSeasons();
     }, [fetchSeasons]);
 
-    function handleSort(field: SortField) {
-        if (sortField === field) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-        else {
-            setSortField(field);
-            setSortDir('asc');
-        }
-    }
-
-    const sorted = [...seasons].sort((a, b) => {
-        const aVal = a[sortField] ?? '';
-        const bVal = b[sortField] ?? '';
-        const cmp = String(aVal).localeCompare(String(bVal));
-        return sortDir === 'asc' ? cmp : -cmp;
-    });
-
     async function handleClose() {
         if (!closeTarget) return;
-        await closeSeason(closeTarget.id);
-        setCloseConfirmOpen(false);
+        const result = await closeSeason(closeTarget.id);
+        if (result.success) {
+            toast.success('시즌이 마감되었습니다');
+            fetchSeasons();
+        } else toast.error(result.message);
         setCloseTarget(null);
-        fetchSeasons();
     }
 
-    const totalPages = Math.ceil(total / pageSize);
-
-    const SortHeader = ({ field, label }: { field: SortField; label: string }) => (
-        <th
-            className="cursor-pointer select-none pb-2 text-left hover:text-blue-600"
-            onClick={() => handleSort(field)}
-        >
-            {label}
-            {sortField === field && <span className="ml-1">{sortDir === 'asc' ? '▲' : '▼'}</span>}
-        </th>
-    );
+    const columnsWithActions: ColumnDef<Season, unknown>[] = [
+        ...columns,
+        {
+            id: 'actions',
+            header: '액션',
+            cell: ({ row }) => {
+                const s = row.original;
+                if (s.status === 'CLOSED')
+                    return <span className="text-muted-foreground text-xs">마감됨</span>;
+                return (
+                    <div className="flex gap-1">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                                setEditSeason(s);
+                                setFormOpen(true);
+                            }}
+                        >
+                            수정
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive"
+                            onClick={() => setCloseTarget(s)}
+                        >
+                            마감
+                        </Button>
+                    </div>
+                );
+            },
+        },
+    ];
 
     return (
-        <div className="p-4">
-            <div className="mb-3 flex items-center justify-between">
-                <h1 className="text-lg font-semibold text-gray-900">시즌 관리</h1>
-                <button
+        <div className="space-y-4">
+            <div className="flex items-center justify-between">
+                <h1 className="text-lg font-semibold">시즌 관리</h1>
+                <Button
+                    size="sm"
                     onClick={() => {
                         setEditSeason(null);
                         setFormOpen(true);
                     }}
-                    className="rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-700"
                 >
-                    + 시즌 등록
-                </button>
+                    <Plus className="mr-1 size-4" />
+                    시즌 등록
+                </Button>
             </div>
-            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-                <input
-                    placeholder="검색 (시즌코드, FY코드)"
-                    value={query}
-                    onChange={(e) => {
-                        setQuery(e.target.value);
-                        setPage(1);
-                    }}
-                    className="w-48 rounded border px-2 py-1"
-                />
-                <select
+            <div className="flex flex-wrap items-center gap-2">
+                <Select
                     value={brandFilter}
-                    onChange={(e) => {
-                        setBrandFilter(e.target.value as Brand | '');
-                        setPage(1);
-                    }}
-                    className="rounded border px-2 py-1"
+                    onValueChange={(v) => setBrandFilter(v as Brand | 'ALL')}
                 >
-                    <option value="">전체 브랜드</option>
-                    {BRANDS.map((b) => (
-                        <option key={b} value={b}>
-                            {b}
-                        </option>
-                    ))}
-                </select>
-                <select
-                    value={typeFilter}
-                    onChange={(e) => {
-                        setTypeFilter(e.target.value as SeasonType | '');
-                        setPage(1);
-                    }}
-                    className="rounded border px-2 py-1"
-                >
-                    <option value="">전체 유형</option>
-                    {SEASON_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                            {t}
-                        </option>
-                    ))}
-                </select>
-                <select
+                    <SelectTrigger className="w-[130px] h-8">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="ALL">전체 브랜드</SelectItem>
+                        {BRANDS.map((b) => (
+                            <SelectItem key={b} value={b}>
+                                {b}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Select
                     value={statusFilter}
-                    onChange={(e) => {
-                        setStatusFilter(e.target.value as SeasonStatus | '');
-                        setPage(1);
-                    }}
-                    className="rounded border px-2 py-1"
+                    onValueChange={(v) => setStatusFilter(v as SeasonStatus | 'ALL')}
                 >
-                    <option value="">전체 상태</option>
-                    {SEASON_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                            {s}
-                        </option>
-                    ))}
-                </select>
+                    <SelectTrigger className="w-[130px] h-8">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="ALL">전체 상태</SelectItem>
+                        <SelectItem value="ACTIVE">ACTIVE</SelectItem>
+                        <SelectItem value="CLOSED">CLOSED</SelectItem>
+                    </SelectContent>
+                </Select>
             </div>
-            {loading ? (
-                <p className="text-xs text-gray-500">로딩 중...</p>
-            ) : seasons.length === 0 ? (
-                <p className="text-xs text-gray-500">시즌이 없습니다.</p>
-            ) : (
-                <>
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                            <thead>
-                                <tr className="border-b text-gray-600">
-                                    <SortHeader field="code" label="시즌 코드" />
-                                    <SortHeader field="brand" label="브랜드" />
-                                    <SortHeader field="year" label="연도" />
-                                    <SortHeader field="season_type" label="유형" />
-                                    <th className="pb-2 text-left">FY코드</th>
-                                    <SortHeader field="status" label="상태" />
-                                    <th className="pb-2 text-left">액션</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {sorted.map((s) => (
-                                    <tr key={s.id} className="border-b hover:bg-gray-50">
-                                        <td className="py-1.5 font-mono">{s.code}</td>
-                                        <td className="py-1.5">{s.brand}</td>
-                                        <td className="py-1.5">{s.year}</td>
-                                        <td className="py-1.5">{s.season_type}</td>
-                                        <td className="py-1.5">{s.fy_code ?? '-'}</td>
-                                        <td className="py-1.5">
-                                            <span
-                                                className={`rounded px-1.5 py-0.5 ${s.status === 'ACTIVE' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}
-                                            >
-                                                {s.status}
-                                            </span>
-                                        </td>
-                                        <td className="space-x-1 py-1.5">
-                                            {s.status === 'ACTIVE' && (
-                                                <>
-                                                    <button
-                                                        onClick={() => {
-                                                            setEditSeason(s);
-                                                            setFormOpen(true);
-                                                        }}
-                                                        className="rounded border px-2 py-0.5 text-blue-600 hover:bg-blue-50"
-                                                    >
-                                                        수정
-                                                    </button>
-                                                    <button
-                                                        onClick={() => {
-                                                            setCloseTarget(s);
-                                                            setCloseConfirmOpen(true);
-                                                        }}
-                                                        className="rounded border px-2 py-0.5 text-red-600 hover:bg-red-50"
-                                                    >
-                                                        마감
-                                                    </button>
-                                                </>
-                                            )}
-                                            {s.status === 'CLOSED' && (
-                                                <span className="text-gray-400">마감됨</span>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    {totalPages > 1 && (
-                        <div className="mt-3 flex items-center justify-between text-xs text-gray-600">
-                            <span>총 {total}건</span>
-                            <div className="flex gap-1">
-                                <button
-                                    disabled={page <= 1}
-                                    onClick={() => setPage((p) => p - 1)}
-                                    className="rounded border px-2 py-1 disabled:opacity-40"
-                                >
-                                    이전
-                                </button>
-                                <span className="px-2 py-1">
-                                    {page} / {totalPages}
-                                </span>
-                                <button
-                                    disabled={page >= totalPages}
-                                    onClick={() => setPage((p) => p + 1)}
-                                    className="rounded border px-2 py-1 disabled:opacity-40"
-                                >
-                                    다음
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                </>
-            )}
+            <DataTable
+                columns={columnsWithActions}
+                data={seasons}
+                searchKey="code"
+                searchPlaceholder="시즌코드, FY코드 검색..."
+                loading={loading}
+                emptyMessage="시즌이 없습니다"
+            />
             <SeasonFormDialog
                 open={formOpen}
                 season={editSeason}
                 onClose={() => setFormOpen(false)}
-                onSaved={fetchSeasons}
-            />
-            <ConfirmationDialog
-                open={closeConfirmOpen}
-                title="시즌 마감"
-                message={`"${closeTarget?.code}" 시즌을 마감하시겠습니까?\n\n⚠️ 마감 후 이 시즌의 모든 관련 데이터가 읽기 전용이 됩니다.\n이 작업은 되돌릴 수 없습니다.`}
-                confirmLabel="마감"
-                onConfirm={handleClose}
-                onCancel={() => {
-                    setCloseConfirmOpen(false);
-                    setCloseTarget(null);
+                onSaved={() => {
+                    setFormOpen(false);
+                    fetchSeasons();
+                    toast.success(editSeason ? '시즌이 수정되었습니다' : '시즌이 등록되었습니다');
                 }}
+            />
+            <ConfirmDialog
+                open={!!closeTarget}
+                onOpenChange={(v) => {
+                    if (!v) setCloseTarget(null);
+                }}
+                title="시즌 마감"
+                description={`"${closeTarget?.code}" 시즌을 마감하시겠습니까? 마감 후 관련 데이터가 읽기 전용이 됩니다.`}
+                variant="destructive"
+                confirmText="마감"
+                onConfirm={handleClose}
             />
         </div>
     );

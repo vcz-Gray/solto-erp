@@ -29,15 +29,7 @@ export const UNITS = ['M', 'YD', 'KG'] as const;
 
 export const ROLE_LABELS: Record<string, string> = {
     admin: '관리자',
-    executive: '경영진',
-    mk_order: 'MK 오더팀',
-    coach_order: '코치 오더팀',
-    mk_dev: 'MK 개발팀',
-    coach_dev: '코치 개발팀',
-    shipping: '출고팀',
-    accounting: '경리팀',
-    factory_vn: '베트남 공장',
-    viewer: '뷰어',
+    user: '사용자',
 };
 
 /** 캐시 키 접두사 */
