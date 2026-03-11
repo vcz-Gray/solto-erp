@@ -19,6 +19,7 @@ import {
     DialogFooter,
     Input,
     Label,
+    VirtualDataTable,
 } from '@solto/ui';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -29,7 +30,6 @@ import {
     closeSeason,
     type SeasonFilters,
 } from '@/actions/seasons';
-import { DataTable } from '@/components/data-table';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 
 const columns: ColumnDef<Season, unknown>[] = [
@@ -79,9 +79,9 @@ function SeasonFormDialog({
     useEffect(() => {
         if (open) {
             setCode(season?.code ?? '');
-            setBrand(season?.brand ?? 'MK');
+            setBrand((season?.brand ?? 'MK') as Brand);
             setYear(season?.year?.toString() ?? new Date().getFullYear().toString());
-            setSeasonType(season?.season_type ?? 'Spring');
+            setSeasonType((season?.season_type ?? 'Spring') as SeasonType);
             setFyCode(season?.fy_code ?? '');
             setError('');
         }
@@ -268,7 +268,7 @@ export default function SeasonsPage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">시즌 관리</h1>
                 <Button
@@ -313,14 +313,14 @@ export default function SeasonsPage() {
                     </SelectContent>
                 </Select>
             </div>
-            <DataTable
-                columns={columnsWithActions}
-                data={seasons}
-                searchKey="code"
-                searchPlaceholder="시즌코드, FY코드 검색..."
-                loading={loading}
-                emptyMessage="시즌이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columnsWithActions}
+                    data={seasons}
+                    loading={loading}
+                    emptyMessage="시즌이 없습니다"
+                />
+            </div>
             <SeasonFormDialog
                 open={formOpen}
                 season={editSeason}

@@ -18,11 +18,11 @@ import {
     DialogFooter,
     Input,
     Label,
+    VirtualDataTable,
 } from '@solto/ui';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { searchFactories, createFactory, updateFactory } from '@/actions/factories';
-import { DataTable } from '@/components/data-table';
 
 const FACTORY_TYPES = ['원단', '전사지', '가공'] as const;
 
@@ -231,7 +231,7 @@ export default function FactoriesPage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">공장 관리</h1>
                 <Button
@@ -245,14 +245,14 @@ export default function FactoriesPage() {
                     공장 등록
                 </Button>
             </div>
-            <DataTable
-                columns={columnsWithActions}
-                data={factories}
-                searchKey="name"
-                searchPlaceholder="공장명 검색..."
-                loading={loading}
-                emptyMessage="공장이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columnsWithActions}
+                    data={factories}
+                    loading={loading}
+                    emptyMessage="공장이 없습니다"
+                />
+            </div>
             <FactoryFormDialog
                 open={formOpen}
                 factory={editFactory}

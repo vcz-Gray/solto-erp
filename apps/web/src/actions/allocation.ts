@@ -1,12 +1,8 @@
 'use server';
 
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { FactoryAllocation } from '@solto/shared';
 
-export async function getAllocations(filters?: {
-    factory_id?: string;
-    status?: string;
-}): Promise<FactoryAllocation[]> {
+export async function getAllocations(filters?: { factory_id?: string; status?: string }) {
     const supabase = await createServerSupabaseClient();
     let query = supabase
         .from('factory_allocations')
@@ -17,7 +13,7 @@ export async function getAllocations(filters?: {
     if (filters?.status) query = query.eq('status', filters.status);
 
     const { data } = await query;
-    return (data || []) as unknown as FactoryAllocation[];
+    return data || [];
 }
 
 export async function getUnallocatedOrders() {

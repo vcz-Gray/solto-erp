@@ -12,13 +12,10 @@ import {
     Input,
     Badge,
     Progress,
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
-import { Upload, Image as ImageIcon, FileText, Loader2 } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { Image as ImageIcon, FileText, Loader2 } from 'lucide-react';
 
 type OCRStatus = 'idle' | 'uploading' | 'processing' | 'done' | 'error';
 
@@ -30,6 +27,41 @@ interface ParsedLine {
     unit_price: number;
     confidence: number;
 }
+
+const parsedLineColumns: ColumnDef<ParsedLine>[] = [
+    { accessorKey: 'line_number', header: '#' },
+    { accessorKey: 'product_name', header: '제품명' },
+    { accessorKey: 'color_name', header: '칼라' },
+    {
+        accessorKey: 'quantity',
+        header: '수량',
+        meta: { className: 'text-right' },
+        cell: ({ row }) => row.original.quantity.toLocaleString(),
+    },
+    {
+        accessorKey: 'unit_price',
+        header: '단가',
+        meta: { className: 'text-right' },
+        cell: ({ row }) => `$${row.original.unit_price.toFixed(2)}`,
+    },
+    {
+        accessorKey: 'confidence',
+        header: '신뢰도',
+        cell: ({ row }) => (
+            <Badge
+                variant={
+                    row.original.confidence >= 0.8
+                        ? 'default'
+                        : row.original.confidence >= 0.5
+                          ? 'secondary'
+                          : 'destructive'
+                }
+            >
+                {(row.original.confidence * 100).toFixed(0)}%
+            </Badge>
+        ),
+    },
+];
 
 export default function ImagePOUploadPage() {
     const [files, setFiles] = useState<File[]>([]);
@@ -94,11 +126,12 @@ export default function ImagePOUploadPage() {
             const supabase = createClient();
             const { error } = await supabase.from('purchase_orders').insert({
                 po_number: poNumber || `IMG-${Date.now()}`,
-                supplier_name: supplier || null,
-                source: 'IMAGE_OCR',
+                brand: 'MK',
+                source_type: 'UPLOAD',
                 status: 'PARSED',
                 parse_method: 'OCR',
                 total_lines: parsedLines.length,
+                received_date: new Date().toISOString().split('T')[0]!,
             });
             if (error) throw error;
             toast.success('이미지 PO가 등록되었습니다');
@@ -112,7 +145,7 @@ export default function ImagePOUploadPage() {
     };
 
     return (
-        <div className="p-6 space-y-6">
+        <div className="flex flex-col gap-4">
             <h1 className="text-2xl font-semibold">이미지 PO 업로드 (OCR)</h1>
             <p className="text-sm text-muted-foreground">
                 JPG/PNG 이미지 PO를 업로드하면 OCR로 자동 파싱합니다.
@@ -188,7 +221,7 @@ export default function ImagePOUploadPage() {
                             )}
                         </CardTitle>
                     </CardHeader>
-                    <CardContent>
+                    <CardContent className="p-0">
                         {parsedLines.length === 0 ? (
                             <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                                 <FileText className="size-12 mb-2" />
@@ -196,51 +229,12 @@ export default function ImagePOUploadPage() {
                             </div>
                         ) : (
                             <div className="space-y-4">
-                                <div className="border rounded-lg overflow-auto max-h-[400px]">
-                                    <table className="w-full text-sm">
-                                        <thead className="bg-muted/50 sticky top-0">
-                                            <tr>
-                                                <th className="p-2 text-left">#</th>
-                                                <th className="p-2 text-left">제품명</th>
-                                                <th className="p-2 text-left">칼라</th>
-                                                <th className="p-2 text-right">수량</th>
-                                                <th className="p-2 text-right">단가</th>
-                                                <th className="p-2 text-center">신뢰도</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {parsedLines.map((line) => (
-                                                <tr key={line.line_number} className="border-t">
-                                                    <td className="p-2">{line.line_number}</td>
-                                                    <td className="p-2">{line.product_name}</td>
-                                                    <td className="p-2">{line.color_name}</td>
-                                                    <td className="p-2 text-right">
-                                                        {line.quantity.toLocaleString()}
-                                                    </td>
-                                                    <td className="p-2 text-right">
-                                                        ${line.unit_price.toFixed(2)}
-                                                    </td>
-                                                    <td className="p-2 text-center">
-                                                        <Badge
-                                                            variant={
-                                                                line.confidence >= 0.8
-                                                                    ? 'default'
-                                                                    : line.confidence >= 0.5
-                                                                      ? 'secondary'
-                                                                      : 'destructive'
-                                                            }
-                                                        >
-                                                            {(line.confidence * 100).toFixed(0)}%
-                                                        </Badge>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
+                                <VirtualDataTable data={parsedLines} columns={parsedLineColumns} />
+                                <div className="p-4 pt-0">
+                                    <Button className="w-full" onClick={handleConfirm}>
+                                        파싱 결과 확정 및 PO 등록
+                                    </Button>
                                 </div>
-                                <Button className="w-full" onClick={handleConfirm}>
-                                    파싱 결과 확정 및 PO 등록
-                                </Button>
                             </div>
                         )}
                     </CardContent>

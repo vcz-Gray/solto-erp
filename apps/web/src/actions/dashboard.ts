@@ -58,7 +58,7 @@ export async function getDashboardKPI(brand?: string): Promise<DashboardKPI> {
     if (brand && brand !== 'ALL') shipQuery = shipQuery.eq('brand', brand);
     const { data: shipData } = await shipQuery;
     const totalShipped = (shipData || []).reduce(
-        (s: number, r: Record<string, unknown>) => s + ((r.shipped_quantity as number) || 0),
+        (s: number, r) => s + (r.shipped_quantity || 0),
         0,
     );
 
@@ -70,10 +70,7 @@ export async function getDashboardKPI(brand?: string): Promise<DashboardKPI> {
         .gt('open_quantity', 0);
     if (brand && brand !== 'ALL') openQuery = openQuery.eq('brand', brand);
     const { data: openData } = await openQuery;
-    const openBalance = (openData || []).reduce(
-        (s: number, r: Record<string, unknown>) => s + ((r.open_quantity as number) || 0),
-        0,
-    );
+    const openBalance = (openData || []).reduce((s: number, r) => s + (r.open_quantity || 0), 0);
 
     // 물품대 현황
     let apQuery = supabase
@@ -83,18 +80,13 @@ export async function getDashboardKPI(brand?: string): Promise<DashboardKPI> {
         .neq('status', 'PAID');
     if (brand && brand !== 'ALL') apQuery = apQuery.eq('brand', brand);
     const { data: apData } = await apQuery;
-    const apRows = (apData || []) as unknown as {
-        transaction_type: string;
-        amount: number;
-        paid_amount: number;
-        status: string;
-    }[];
+    const apRows = apData || [];
     const receivableTotal = apRows
         .filter((r) => r.transaction_type === 'RECEIVABLE')
-        .reduce((s, r) => s + (r.amount - r.paid_amount), 0);
+        .reduce((s, r) => s + (r.amount - (r.paid_amount || 0)), 0);
     const payableTotal = apRows
         .filter((r) => r.transaction_type === 'PAYABLE')
-        .reduce((s, r) => s + (r.amount - r.paid_amount), 0);
+        .reduce((s, r) => s + (r.amount - (r.paid_amount || 0)), 0);
     const overdueCount = apRows.filter((r) => r.status === 'OVERDUE').length;
 
     // 미처리 PO
@@ -141,7 +133,7 @@ export async function getBrandKPIs(): Promise<BrandKPI[]> {
             .is('deleted_at', null)
             .gt('shipped_quantity', 0);
         const totalShipped = (shipData || []).reduce(
-            (s: number, r: Record<string, unknown>) => s + ((r.shipped_quantity as number) || 0),
+            (s: number, r) => s + (r.shipped_quantity || 0),
             0,
         );
 
@@ -152,7 +144,7 @@ export async function getBrandKPIs(): Promise<BrandKPI[]> {
             .is('deleted_at', null)
             .gt('open_quantity', 0);
         const openBalance = (openData || []).reduce(
-            (s: number, r: Record<string, unknown>) => s + ((r.open_quantity as number) || 0),
+            (s: number, r) => s + (r.open_quantity || 0),
             0,
         );
 
@@ -162,17 +154,13 @@ export async function getBrandKPIs(): Promise<BrandKPI[]> {
             .eq('brand', brand)
             .is('deleted_at', null)
             .neq('status', 'PAID');
-        const apRows = (apData || []) as unknown as {
-            transaction_type: string;
-            amount: number;
-            paid_amount: number;
-        }[];
+        const apRows = apData || [];
         const receivable = apRows
             .filter((r) => r.transaction_type === 'RECEIVABLE')
-            .reduce((s, r) => s + (r.amount - r.paid_amount), 0);
+            .reduce((s, r) => s + (r.amount - (r.paid_amount || 0)), 0);
         const payable = apRows
             .filter((r) => r.transaction_type === 'PAYABLE')
-            .reduce((s, r) => s + (r.amount - r.paid_amount), 0);
+            .reduce((s, r) => s + (r.amount - (r.paid_amount || 0)), 0);
 
         results.push({
             brand,
@@ -197,13 +185,7 @@ export async function getSeasonKPIs(brand?: string): Promise<SeasonKPI[]> {
     if (brand && brand !== 'ALL') query = query.eq('brand', brand);
 
     const { data } = await query;
-    const rows = (data || []) as unknown as Array<{
-        season_id: string;
-        quantity: number;
-        shipped_quantity: number;
-        open_quantity: number;
-        seasons: { code: string } | null;
-    }>;
+    const rows = data || [];
 
     const map = new Map<string, SeasonKPI>();
     for (const r of rows) {
@@ -259,10 +241,7 @@ export async function getMonthlyTrend(brand?: string): Promise<MonthlyTrend[]> {
             .lte('shipment_date', endDate);
         if (brand && brand !== 'ALL') shipQ = shipQ.eq('brand', brand);
         const { data: shipData } = await shipQ;
-        const shipped = (shipData || []).reduce(
-            (s: number, r: Record<string, unknown>) => s + ((r.total_quantity as number) || 0),
-            0,
-        );
+        const shipped = (shipData || []).reduce((s: number, r) => s + (r.total_quantity || 0), 0);
 
         // B&S
         let bsQ = supabase
@@ -273,14 +252,8 @@ export async function getMonthlyTrend(brand?: string): Promise<MonthlyTrend[]> {
             .lte('processed_date', endDate);
         if (brand && brand !== 'ALL') bsQ = bsQ.eq('brand', brand);
         const { data: bsData } = await bsQ;
-        const buying = (bsData || []).reduce(
-            (s: number, r: Record<string, unknown>) => s + ((r.buying_amount as number) || 0),
-            0,
-        );
-        const selling = (bsData || []).reduce(
-            (s: number, r: Record<string, unknown>) => s + ((r.selling_amount as number) || 0),
-            0,
-        );
+        const buying = (bsData || []).reduce((s: number, r) => s + (r.buying_amount || 0), 0);
+        const selling = (bsData || []).reduce((s: number, r) => s + (r.selling_amount || 0), 0);
 
         months.push({ month: label, orders: orders || 0, shipped, buying, selling });
     }
@@ -308,14 +281,14 @@ export async function getTodoItems(): Promise<
     if (!user) return [];
 
     const { data } = await supabase
-        .from('todo_items')
+        .from('todos')
         .select('*')
         .eq('user_id', user.id)
         .in('status', ['PENDING', 'SNOOZED'])
         .order('priority', { ascending: true })
         .order('due_date', { ascending: true, nullsFirst: false });
 
-    return (data || []) as unknown as Array<{
+    return (data || []) as Array<{
         id: string;
         title: string;
         description: string | null;
@@ -336,7 +309,7 @@ export async function completeTodo(id: string): Promise<{ success: boolean }> {
     if (!user) return { success: false };
 
     await supabase
-        .from('todo_items')
+        .from('todos')
         .update({ status: 'COMPLETED', completed_at: new Date().toISOString() })
         .eq('id', id)
         .eq('user_id', user.id);
@@ -358,7 +331,7 @@ export async function createTodo(input: {
     } = await supabase.auth.getUser();
     if (!user) return { success: false };
 
-    await supabase.from('todo_items').insert({
+    await supabase.from('todos').insert({
         user_id: user.id,
         title: input.title,
         description: input.description || null,
@@ -445,13 +418,18 @@ export async function getAIBriefing(): Promise<
 
     // 최근 인사이트 조회 (ai_briefings 테이블이 없으면 자동 생성 데이터 반환)
     const { data } = await supabase
-        .from('ai_briefings')
-        .select('id, message, type, created_at')
+        .from('ai_insights')
+        .select('id, title, summary, target_role, created_at')
         .order('created_at', { ascending: false })
         .limit(5);
 
     if (data && data.length > 0) {
-        return data as Array<{ id: string; message: string; type: string; created_at: string }>;
+        return data.map((d) => ({
+            id: d.id,
+            message: d.summary || d.title,
+            type: d.target_role || 'INFO',
+            created_at: d.created_at || '',
+        }));
     }
 
     // 테이블이 없거나 데이터가 없으면 KPI 기반 자동 생성

@@ -5,12 +5,13 @@ import { invalidateCache, CACHE_KEYS } from '@solto/shared';
 import type { ActionResult, Brand } from '@solto/shared';
 import { getUserContext, getBrandFilter } from '@/lib/rbac';
 import { z } from 'zod';
+import type { CacheClient } from '@solto/shared';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function getKV(): import('@solto/shared').CacheClient | null {
+function getKV(): CacheClient | null {
     return null;
 }
 

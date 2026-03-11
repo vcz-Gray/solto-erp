@@ -12,9 +12,9 @@ import {
     SelectTrigger,
     SelectValue,
     Input,
+    VirtualDataTable,
 } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const STATUS_VARIANT: Record<APStatus, 'default' | 'secondary' | 'destructive' | 'outline'> = {
     OPEN: 'default',
@@ -75,8 +75,11 @@ const columns: ColumnDef<APRecord, unknown>[] = [
         accessorKey: 'status',
         header: '상태',
         cell: ({ row }) => (
-            <Badge variant={STATUS_VARIANT[row.original.status]} className="text-[10px]">
-                {STATUS_LABEL[row.original.status]}
+            <Badge
+                variant={STATUS_VARIANT[row.original.status as APStatus]}
+                className="text-[10px]"
+            >
+                {STATUS_LABEL[row.original.status as APStatus]}
             </Badge>
         ),
     },
@@ -104,8 +107,8 @@ export default function APTransactionsPage() {
         if (statusFilter !== 'ALL') filters.status = statusFilter as APStatus;
         if (fromDate) filters.from_date = fromDate;
         if (toDate) filters.to_date = toDate;
-        const data = await getAPRecords(filters);
-        setRecords(data);
+        const result = await getAPRecords(filters);
+        setRecords(result.data as APRecord[]);
         setLoading(false);
     }
 
@@ -113,7 +116,7 @@ export default function APTransactionsPage() {
     const totalPaid = records.reduce((s, r) => s + r.paid_amount, 0);
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">거래 내역</h1>
             <div className="flex flex-wrap gap-2">
                 <Select value={typeFilter} onValueChange={setTypeFilter}>
@@ -157,7 +160,9 @@ export default function APTransactionsPage() {
                 <span>결제: {fmt(totalPaid)}</span>
                 <span>잔액: {fmt(totalAmount - totalPaid)}</span>
             </div>
-            <DataTable columns={columns} data={records} loading={loading} />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={records} loading={loading} />
+            </div>
         </div>
     );
 }

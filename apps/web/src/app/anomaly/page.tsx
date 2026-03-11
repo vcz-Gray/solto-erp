@@ -9,9 +9,16 @@ import type {
     AnomalySeverity,
     AnomalyStatus,
 } from '@solto/shared';
-import { Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@solto/ui';
+import {
+    Badge,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    VirtualDataTable,
+} from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const RULE_LABEL: Record<AnomalyRuleType, string> = {
     QUANTITY: '수량',
@@ -51,7 +58,11 @@ export default function AnomalyPage() {
         if (ruleFilter !== 'ALL') filters.rule_type = ruleFilter as AnomalyRuleType;
         if (severityFilter !== 'ALL') filters.severity = severityFilter as AnomalySeverity;
         const data = await getAnomalyLogs(filters);
-        setLogs(tab === 'resolved' ? data.filter((l) => l.status !== 'PENDING') : data);
+        setLogs(
+            tab === 'resolved'
+                ? (data as AnomalyLog[]).filter((l) => l.status !== 'PENDING')
+                : (data as AnomalyLog[]),
+        );
         setLoading(false);
     }
 
@@ -73,7 +84,10 @@ export default function AnomalyPage() {
         {
             accessorKey: 'created_at',
             header: '감지일시',
-            cell: ({ row }) => new Date(row.original.created_at).toLocaleString('ko-KR'),
+            cell: ({ row }) =>
+                row.original.created_at
+                    ? new Date(row.original.created_at).toLocaleString('ko-KR')
+                    : '-',
         },
         {
             accessorKey: 'rule_type',
@@ -135,7 +149,7 @@ export default function AnomalyPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">이상 데이터 관리</h1>
             <div className="flex gap-1">
                 <button
@@ -185,12 +199,16 @@ export default function AnomalyPage() {
                     <span className="text-yellow-600">경고: {warningCount}건</span>
                 )}
             </div>
-            <DataTable
-                columns={columns}
-                data={logs}
-                loading={loading}
-                emptyMessage={tab === 'pending' ? '미처리 건이 없습니다' : '처리 이력이 없습니다'}
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={logs}
+                    loading={loading}
+                    emptyMessage={
+                        tab === 'pending' ? '미처리 건이 없습니다' : '처리 이력이 없습니다'
+                    }
+                />
+            </div>
         </div>
     );
 }

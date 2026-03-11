@@ -7,7 +7,7 @@ import { Button } from '@solto/ui/components/ui/button';
 import { Badge } from '@solto/ui/components/ui/badge';
 import { ScrollArea } from '@solto/ui/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@solto/ui/components/ui/tabs';
-import { DataTable } from '@/components/data-table';
+import { VirtualDataTable } from '@solto/ui';
 import { Send, Bot, User, Code, Star, StarOff, Loader2 } from 'lucide-react';
 import { createClient } from '@solto/supabase/client';
 import { toast } from 'sonner';
@@ -58,10 +58,17 @@ export default function AIPage() {
     const loadHistory = async () => {
         const { data } = await supabase
             .from('ai_query_logs')
-            .select('id, question, created_at, is_favorite')
+            .select('id, query_text, created_at, is_favorite')
             .order('created_at', { ascending: false })
             .limit(50);
-        setHistory((data || []) as typeof history);
+        setHistory(
+            (data || []).map((row) => ({
+                id: row.id,
+                question: row.query_text,
+                created_at: row.created_at ?? '',
+                is_favorite: row.is_favorite ?? false,
+            })),
+        );
     };
 
     // ─── Autocomplete (SPEC-15 Task 4.2) ─────────────────────────────────────
@@ -191,11 +198,11 @@ export default function AIPage() {
             header: k,
             cell: ({ row }) => String(row.original[k] ?? '-'),
         }));
-        return <DataTable columns={cols} data={msg.data} />;
+        return <VirtualDataTable columns={cols} data={msg.data} />;
     };
 
     return (
-        <div className="flex flex-col h-[calc(100vh-60px)] p-4">
+        <div className="flex flex-col gap-4">
             <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col">
                 <TabsList className="w-fit">
                     <TabsTrigger value="chat">AI 질의</TabsTrigger>

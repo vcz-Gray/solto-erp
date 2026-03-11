@@ -11,15 +11,11 @@ import {
     Button,
     Input,
     Label,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
     Badge,
+    VirtualDataTable,
 } from '@solto/ui';
 import { toast } from 'sonner';
+import type { ColumnDef } from '@tanstack/react-table';
 
 export default function ExchangeRatesPage() {
     const [rates, setRates] = useState<ExchangeRate[]>([]);
@@ -66,8 +62,52 @@ export default function ExchangeRatesPage() {
 
     const totalPages = Math.ceil(total / (filters.pageSize || 20));
 
+    const rateColumns: ColumnDef<ExchangeRate>[] = [
+        {
+            accessorKey: 'rate_date',
+            header: '날짜',
+            cell: ({ row }) => <span className="text-xs">{row.original.rate_date}</span>,
+        },
+        {
+            id: 'currency_pair',
+            header: '통화',
+            cell: ({ row }) => (
+                <span className="text-xs">
+                    {row.original.from_currency}/{row.original.to_currency}
+                </span>
+            ),
+        },
+        {
+            accessorKey: 'rate',
+            header: () => <div className="text-right">환율</div>,
+            cell: ({ row }) => (
+                <div className="text-right text-xs">
+                    {Number(row.original.rate).toLocaleString('en-US', {
+                        minimumFractionDigits: 2,
+                    })}
+                </div>
+            ),
+        },
+        {
+            accessorKey: 'source',
+            header: '소스',
+            cell: ({ row }) => <span className="text-xs">{row.original.source || '-'}</span>,
+        },
+        {
+            accessorKey: 'is_default',
+            header: '기본',
+            cell: ({ row }) =>
+                row.original.is_default ? <Badge variant="default">기본</Badge> : null,
+        },
+        {
+            accessorKey: 'notes',
+            header: '비고',
+            cell: ({ row }) => <span className="text-xs">{row.original.notes || '-'}</span>,
+        },
+    ];
+
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">환율 관리</h1>
 
             <Card>
@@ -117,95 +157,39 @@ export default function ExchangeRatesPage() {
                 </CardContent>
             </Card>
 
-            <Card>
-                <CardHeader className="pb-2">
-                    <div className="flex items-center justify-between">
-                        <CardTitle className="text-sm">환율 이력</CardTitle>
-                        <div className="flex gap-2">
-                            <Input
-                                type="date"
-                                className="w-36"
-                                value={filters.date_from || ''}
-                                onChange={(e) =>
-                                    setFilters({
-                                        ...filters,
-                                        date_from: e.target.value || undefined,
-                                        page: 1,
-                                    })
-                                }
-                            />
-                            <Input
-                                type="date"
-                                className="w-36"
-                                value={filters.date_to || ''}
-                                onChange={(e) =>
-                                    setFilters({
-                                        ...filters,
-                                        date_to: e.target.value || undefined,
-                                        page: 1,
-                                    })
-                                }
-                            />
-                        </div>
-                    </div>
-                </CardHeader>
-                <CardContent className="p-0">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>날짜</TableHead>
-                                <TableHead>통화</TableHead>
-                                <TableHead className="text-right">환율</TableHead>
-                                <TableHead>소스</TableHead>
-                                <TableHead>기본</TableHead>
-                                <TableHead>비고</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {loading ? (
-                                <TableRow>
-                                    <TableCell
-                                        colSpan={6}
-                                        className="py-4 text-center text-xs text-gray-500"
-                                    >
-                                        로딩 중...
-                                    </TableCell>
-                                </TableRow>
-                            ) : rates.length === 0 ? (
-                                <TableRow>
-                                    <TableCell
-                                        colSpan={6}
-                                        className="py-4 text-center text-xs text-gray-500"
-                                    >
-                                        환율 데이터가 없습니다
-                                    </TableCell>
-                                </TableRow>
-                            ) : (
-                                rates.map((r) => (
-                                    <TableRow key={r.id}>
-                                        <TableCell className="text-xs">{r.rate_date}</TableCell>
-                                        <TableCell className="text-xs">
-                                            {r.from_currency}/{r.to_currency}
-                                        </TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {Number(r.rate).toLocaleString('en-US', {
-                                                minimumFractionDigits: 2,
-                                            })}
-                                        </TableCell>
-                                        <TableCell className="text-xs">{r.source || '-'}</TableCell>
-                                        <TableCell>
-                                            {r.is_default ? (
-                                                <Badge variant="default">기본</Badge>
-                                            ) : null}
-                                        </TableCell>
-                                        <TableCell className="text-xs">{r.notes || '-'}</TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
-                </CardContent>
-            </Card>
+            <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">환율 이력</span>
+                <div className="flex gap-2">
+                    <Input
+                        type="date"
+                        className="w-36"
+                        value={filters.date_from || ''}
+                        onChange={(e) =>
+                            setFilters({
+                                ...filters,
+                                date_from: e.target.value || undefined,
+                                page: 1,
+                            })
+                        }
+                    />
+                    <Input
+                        type="date"
+                        className="w-36"
+                        value={filters.date_to || ''}
+                        onChange={(e) =>
+                            setFilters({
+                                ...filters,
+                                date_to: e.target.value || undefined,
+                                page: 1,
+                            })
+                        }
+                    />
+                </div>
+            </div>
+
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable data={rates} columns={rateColumns} />
+            </div>
 
             {totalPages > 1 && (
                 <div className="flex items-center justify-between text-xs">

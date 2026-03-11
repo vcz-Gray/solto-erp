@@ -14,6 +14,7 @@ import type {
     PISendLogFilters,
     Brand,
 } from '@solto/shared';
+import type { PIDocumentLine } from '@solto/shared';
 
 /** PI 대상 조회 — pi_sent=false인 OrderLine을 업체별 그룹핑 */
 export async function getPITargets(filters?: {
@@ -44,11 +45,11 @@ export async function getPITargets(filters?: {
     // 업체별 + 브랜드별 그룹핑
     const groupMap = new Map<string, PITargetGroup>();
 
-    for (const row of data as Record<string, unknown>[]) {
+    for (const row of data) {
         const key = `${row.supplier_name || 'Unknown'}__${row.brand}`;
         if (!groupMap.has(key)) {
             groupMap.set(key, {
-                supplier_name: (row.supplier_name as string) || 'Unknown',
+                supplier_name: row.supplier_name || 'Unknown',
                 supplier_id: null,
                 brand: row.brand as Brand,
                 contact_email: null,
@@ -66,16 +67,16 @@ export async function getPITargets(filters?: {
         const colors = row.colors as { canonical_name: string } | null;
 
         const line: PITargetLine = {
-            id: row.id as string,
-            po_number: row.po_number as string | null,
+            id: row.id,
+            po_number: row.po_number,
             product_name: products?.canonical_name || null,
             color_name: colors?.canonical_name || null,
             quantity: qty,
-            unit: (row.unit as string) || 'YD',
+            unit: row.unit || 'YD',
             selling_price: price,
             line_total: qty * price,
-            supplier_requested_etd: row.supplier_requested_etd as string | null,
-            season_id: row.season_id as string,
+            supplier_requested_etd: row.supplier_requested_etd,
+            season_id: row.season_id,
         };
 
         group.line_count++;
@@ -219,10 +220,8 @@ export async function createPI(input: {
 
     // PI 라인 생성
     const lines = orderLines.map((ol, idx) => {
-        const products = (ol as Record<string, unknown>).products as {
-            canonical_name: string;
-        } | null;
-        const colors = (ol as Record<string, unknown>).colors as { canonical_name: string } | null;
+        const products = ol.products as { canonical_name: string } | null;
+        const colors = ol.colors as { canonical_name: string } | null;
         return {
             pi_document_id: pi.id,
             order_line_id: ol.id,
@@ -240,13 +239,11 @@ export async function createPI(input: {
     await supabase.from('pi_document_lines').insert(lines);
 
     revalidatePath('/pi');
-    return { success: true, data: pi as unknown as PIDocument };
+    return { success: true, data: pi as PIDocument };
 }
 
 /** PI 이력 목록 조회 */
-export async function getPIDocuments(
-    filters: PIFilters,
-): Promise<{ data: PIDocument[]; total: number }> {
+export async function getPIDocuments(filters: PIFilters) {
     const supabase = await createServerSupabaseClient();
     const page = filters.page || 1;
     const pageSize = filters.pageSize || 20;
@@ -272,11 +269,11 @@ export async function getPIDocuments(
 
     const { data, count, error } = await query;
     if (error) return { data: [], total: 0 };
-    return { data: (data || []) as unknown as PIDocument[], total: count || 0 };
+    return { data: data || [], total: count || 0 };
 }
 
 /** PI 상세 조회 */
-export async function getPIDocument(piId: string): Promise<PIDocumentDetail | null> {
+export async function getPIDocument(piId: string) {
     const supabase = await createServerSupabaseClient();
 
     const { data: pi } = await supabase
@@ -301,13 +298,11 @@ export async function getPIDocument(piId: string): Promise<PIDocumentDetail | nu
     ]);
 
     return {
-        ...(pi as unknown as PIDocument),
-        supplier: pi.suppliers as unknown as
-            | { name: string; short_name: string; contact_email: string | null }
-            | undefined,
-        season: pi.seasons as unknown as { code: string } | undefined,
-        lines: (linesRes.data || []) as unknown as import('@solto/shared').PIDocumentLine[],
-        send_logs: (logsRes.data || []) as unknown as PISendLog[],
+        ...pi,
+        supplier: pi.suppliers,
+        season: pi.seasons,
+        lines: linesRes.data || [],
+        send_logs: logsRes.data || [],
     };
 }
 
@@ -328,11 +323,11 @@ export async function confirmAndSendPI(piId: string): Promise<ActionResult> {
 
     if (!pi) return { success: false, error: 'NOT_FOUND', message: 'PI를 찾을 수 없습니다' };
 
-    const supplier = pi.suppliers as unknown as {
+    const supplier = pi.suppliers as {
         name: string;
         contact_email: string | null;
     } | null;
-    const season = pi.seasons as unknown as { code: string } | null;
+    const season = pi.seasons as { code: string } | null;
 
     if (!supplier?.contact_email) {
         return {
@@ -398,11 +393,11 @@ export async function resendPI(piId: string): Promise<ActionResult> {
 
     if (!pi) return { success: false, error: 'NOT_FOUND', message: 'PI를 찾을 수 없습니다' };
 
-    const supplier = pi.suppliers as unknown as {
+    const supplier = pi.suppliers as {
         name: string;
         contact_email: string | null;
     } | null;
-    const season = pi.seasons as unknown as { code: string } | null;
+    const season = pi.seasons as { code: string } | null;
 
     if (!supplier?.contact_email) {
         return {
@@ -456,7 +451,7 @@ export async function getPISendLogs(
 
     const { data, count, error } = await query;
     if (error) return { data: [], total: 0 };
-    return { data: (data || []) as unknown as PISendLog[], total: count || 0 };
+    return { data: (data || []) as PISendLog[], total: count || 0 };
 }
 
 /** PI Gmail 발송 (Edge Function 호출) */
@@ -561,13 +556,13 @@ export async function getPIExcelData(piId: string): Promise<{
 
     const header: Record<string, string> = {
         'PI Number': detail.pi_number,
-        Date: detail.pi_date || '',
+        Date: detail.created_at || '',
         Supplier: detail.supplier?.name || '',
         Brand: detail.brand,
         Season: detail.season?.code || '',
         Currency: detail.currency || 'USD',
         'Total Amount': String(detail.total_amount || 0),
-        Status: detail.status,
+        Status: detail.status || '',
     };
 
     const lines = (detail.lines || []).map((l) => ({
@@ -578,7 +573,7 @@ export async function getPIExcelData(piId: string): Promise<{
         Quantity: l.quantity,
         Unit: l.unit || 'YD',
         'Unit Price': l.unit_price || 0,
-        Amount: l.amount || 0,
+        Amount: l.line_total || l.quantity * (l.unit_price || 0) || 0,
         Delivery: l.delivery_date || '',
     }));
 

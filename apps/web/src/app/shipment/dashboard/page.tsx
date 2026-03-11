@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import { getShipmentDashboardByFactory, getShipmentDashboardBySupplier } from '@/actions/shipment';
 import type { Brand } from '@solto/shared';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import {
     Card,
     CardContent,
@@ -14,6 +13,7 @@ import {
     SelectTrigger,
     SelectValue,
     Input,
+    VirtualDataTable,
 } from '@solto/ui';
 
 interface FactoryRow {
@@ -147,7 +147,7 @@ export default function ShipmentDashboardPage() {
     }
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">출고 대시보드</h1>
             <div className="flex gap-2 flex-wrap">
                 <div className="flex gap-1">
@@ -192,25 +192,25 @@ export default function ShipmentDashboardPage() {
                 />
             </div>
 
-            <Card>
-                <CardContent className="pt-6">
-                    {tab === 'factory' ? (
-                        <DataTable
-                            columns={factoryColumns}
-                            data={factoryData}
-                            loading={loading}
-                            emptyMessage="데이터 없음"
-                        />
-                    ) : (
-                        <DataTable
-                            columns={supplierColumns}
-                            data={supplierData}
-                            loading={loading}
-                            emptyMessage="데이터 없음"
-                        />
-                    )}
-                </CardContent>
-            </Card>
+            {tab === 'factory' ? (
+                <div className="flex-1 min-h-0">
+                    <VirtualDataTable
+                        columns={factoryColumns}
+                        data={factoryData}
+                        loading={loading}
+                        emptyMessage="데이터 없음"
+                    />
+                </div>
+            ) : (
+                <div className="flex-1 min-h-0">
+                    <VirtualDataTable
+                        columns={supplierColumns}
+                        data={supplierData}
+                        loading={loading}
+                        emptyMessage="데이터 없음"
+                    />
+                </div>
+            )}
         </div>
     );
 }

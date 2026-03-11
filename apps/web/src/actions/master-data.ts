@@ -1,9 +1,8 @@
 'use server';
 
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { Supplier, Season } from '@solto/shared';
 
-export async function getActiveSuppliers(): Promise<Supplier[]> {
+export async function getActiveSuppliers() {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('suppliers')
@@ -11,15 +10,15 @@ export async function getActiveSuppliers(): Promise<Supplier[]> {
         .is('deleted_at', null)
         .eq('status', 'ACTIVE')
         .order('name');
-    return (data || []) as unknown as Supplier[];
+    return data || [];
 }
 
-export async function getActiveSeasons(): Promise<Season[]> {
+export async function getActiveSeasons() {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('seasons')
         .select('*')
         .eq('status', 'ACTIVE')
         .order('year', { ascending: false });
-    return (data || []) as unknown as Season[];
+    return data || [];
 }

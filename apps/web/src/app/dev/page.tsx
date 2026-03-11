@@ -4,7 +4,19 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { getDevelopmentRecords, getDevStatusCounts } from '@/actions/development';
 import { getActiveSeasons } from '@/actions/master-data';
-import type { DevelopmentRecord, DevFilters, Brand, Season, DevStatus } from '@solto/shared';
+import type { DevFilters, Brand, Season, DevStatus } from '@solto/shared';
+
+interface DevelopmentRecord {
+    id: string;
+    item_name: string | null;
+    t_code: string | null;
+    p_code: string | null;
+    design_code: string | null;
+    dev_status: string | null;
+    test_physical: string | null;
+    test_chemical: string | null;
+    updated_at: string | null;
+}
 import {
     Card,
     CardContent,
@@ -16,9 +28,9 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const STATUS_LABELS: Record<DevStatus, string> = {
     DEVELOPING: '개발중',
@@ -58,9 +70,9 @@ const columns: ColumnDef<DevelopmentRecord, unknown>[] = [
         cell: ({ row }) => (
             <Badge
                 variant="outline"
-                className={`text-[10px] ${STATUS_COLORS[row.original.dev_status]}`}
+                className={`text-[10px] ${STATUS_COLORS[row.original.dev_status as DevStatus] ?? ''}`}
             >
-                {STATUS_LABELS[row.original.dev_status]}
+                {STATUS_LABELS[row.original.dev_status as DevStatus] ?? row.original.dev_status}
             </Badge>
         ),
     },
@@ -77,7 +89,7 @@ const columns: ColumnDef<DevelopmentRecord, unknown>[] = [
     {
         accessorKey: 'updated_at',
         header: '수정일',
-        cell: ({ row }) => new Date(row.original.updated_at).toLocaleDateString('ko-KR'),
+        cell: ({ row }) => new Date(row.original.updated_at ?? '').toLocaleDateString('ko-KR'),
     },
 ];
 
@@ -102,7 +114,7 @@ export default function DevChartPage() {
         const [result, seasonData, counts] = await Promise.all([
             getDevelopmentRecords(filters),
             getActiveSeasons(),
-            getDevStatusCounts(filters.brand || 'MK', filters.season_id),
+            getDevStatusCounts(),
         ]);
         setRecords(result.data);
         setTotal(result.total);
@@ -114,7 +126,7 @@ export default function DevChartPage() {
     const totalPages = Math.ceil(total / (filters.pageSize || 20));
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">개발차트</h1>
             <div className="flex gap-1 border-b">
                 {(['MK', 'COACH', 'KS'] as Brand[]).map((b) => (
@@ -174,7 +186,9 @@ export default function DevChartPage() {
                     </SelectContent>
                 </Select>
             </div>
-            <DataTable columns={columns} data={records} loading={loading} />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={records} loading={loading} />
+            </div>
             {totalPages > 1 && (
                 <div className="flex items-center justify-center gap-2">
                     <Button

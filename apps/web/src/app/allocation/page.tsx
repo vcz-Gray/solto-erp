@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@solto/ui/components/ui/card';
 import { Button } from '@solto/ui/components/ui/button';
 import { Badge } from '@solto/ui/components/ui/badge';
 import {
@@ -11,7 +10,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@solto/ui/components/ui/select';
-import { DataTable } from '@/components/data-table';
+import { VirtualDataTable } from '@solto/ui';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { createClient } from '@solto/supabase/client';
 import { toast } from 'sonner';
@@ -186,7 +185,7 @@ export default function AllocationPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold flex items-center gap-2">
                     <Factory className="h-5 w-5" />
@@ -203,18 +202,13 @@ export default function AllocationPage() {
                     </Button>
                 </div>
             </div>
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-sm">미배분 오더 ({lines.length}건)</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <DataTable
-                        columns={columns}
-                        data={lines}
-                        emptyMessage={loading ? '로딩 중...' : '미배분 오더가 없습니다'}
-                    />
-                </CardContent>
-            </Card>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={lines}
+                    emptyMessage={loading ? '로딩 중...' : '미배분 오더가 없습니다'}
+                />
+            </div>
             <ConfirmDialog
                 open={confirmOpen}
                 onOpenChange={setConfirmOpen}

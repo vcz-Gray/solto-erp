@@ -2,10 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import {
-    Card,
-    CardContent,
     Button,
     Badge,
     Input,
@@ -19,6 +16,7 @@ import {
     DialogHeader,
     DialogTitle,
     DialogFooter,
+    VirtualDataTable,
 } from '@solto/ui';
 import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
@@ -205,7 +203,7 @@ export default function HandoffRulesPage() {
     ];
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold flex items-center gap-2">
                     <ArrowRight className="h-6 w-6" />
@@ -217,11 +215,9 @@ export default function HandoffRulesPage() {
                 </Button>
             </div>
 
-            <Card>
-                <CardContent className="pt-6">
-                    <DataTable columns={columns} data={rules} loading={loading} />
-                </CardContent>
-            </Card>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={rules} loading={loading} />
+            </div>
 
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <DialogContent>

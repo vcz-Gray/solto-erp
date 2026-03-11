@@ -4,15 +4,22 @@ import { useState, useEffect } from 'react';
 import { getTransferOrders, updateOrderStatus } from '@/actions/transfer';
 import type { TransferOrder, TransferOrderStatus, TransferOrderFilters } from '@solto/shared';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
-import { Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@solto/ui';
+import {
+    Badge,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    VirtualDataTable,
+} from '@solto/ui';
 
-const STATUS_LABELS: Record<TransferOrderStatus, string> = {
+const STATUS_LABELS: Record<string, string> = {
     ORDERED: '발주',
     PRODUCING: '제작중',
     COMPLETED: '완료',
 };
-const STATUS_COLORS: Record<TransferOrderStatus, string> = {
+const STATUS_COLORS: Record<string, string> = {
     ORDERED: 'bg-gray-100 text-gray-700',
     PRODUCING: 'bg-blue-100 text-blue-700',
     COMPLETED: 'bg-green-100 text-green-700',
@@ -56,8 +63,8 @@ export default function TransferOrdersPage() {
             id: 'product',
             header: '아이템',
             cell: ({ row }) => {
-                const r = row.original as unknown as Record<string, unknown>;
-                const product = r.products as Record<string, string> | null;
+                const product = (row.original as { products?: { canonical_name?: string } | null })
+                    .products;
                 return <span className="text-xs">{product?.canonical_name || '-'}</span>;
             },
         },
@@ -65,8 +72,8 @@ export default function TransferOrdersPage() {
             id: 'color',
             header: '칼라',
             cell: ({ row }) => {
-                const r = row.original as unknown as Record<string, unknown>;
-                const color = r.colors as Record<string, string> | null;
+                const color = (row.original as { colors?: { canonical_name?: string } | null })
+                    .colors;
                 return <span className="text-xs">{color?.canonical_name || '-'}</span>;
             },
         },
@@ -126,7 +133,7 @@ export default function TransferOrdersPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">전사지 발주 관리</h1>
             <div className="flex gap-2">
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -141,12 +148,14 @@ export default function TransferOrdersPage() {
                     </SelectContent>
                 </Select>
             </div>
-            <DataTable
-                columns={columns}
-                data={orders}
-                loading={loading}
-                emptyMessage="발주 내역이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={orders}
+                    loading={loading}
+                    emptyMessage="발주 내역이 없습니다"
+                />
+            </div>
         </div>
     );
 }

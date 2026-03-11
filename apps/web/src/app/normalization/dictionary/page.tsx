@@ -24,10 +24,10 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { DataTable } from '@/components/data-table';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LoadingButton } from '@/components/loading-button';
 
@@ -288,7 +288,7 @@ export default function DictionaryPage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">토큰 사전 관리</h1>
                 <Button
@@ -302,16 +302,14 @@ export default function DictionaryPage() {
                     토큰 등록
                 </Button>
             </div>
-            <DataTable
-                columns={columnsWithActions}
-                data={tokens}
-                searchKey="token"
-                searchPlaceholder="토큰, 정규형, 카테고리 검색..."
-                loading={loading}
-                pageSize={50}
-                emptyMessage="토큰이 없습니다"
-                emptyDescription="새 토큰을 등록해 주세요"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columnsWithActions}
+                    data={tokens}
+                    loading={loading}
+                    emptyMessage="토큰이 없습니다"
+                />
+            </div>
             <TokenFormDialog
                 open={formOpen}
                 token={editToken}

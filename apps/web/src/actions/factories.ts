@@ -4,12 +4,13 @@ import { createServerSupabaseClient } from '@solto/supabase/server';
 import { invalidateCache, CACHE_KEYS } from '@solto/shared';
 import type { ActionResult, Factory, ActiveStatus } from '@solto/shared';
 import { z } from 'zod';
+import type { CacheClient } from '@solto/shared';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function getKV(): import('@solto/shared').CacheClient | null {
+function getKV(): CacheClient | null {
     return null;
 }
 
@@ -52,7 +53,7 @@ export async function createFactory(
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.FACTORIES);
 
-    return { success: true, data: data as unknown as Factory };
+    return { success: true, data: data as Factory };
 }
 
 export async function updateFactory(
@@ -86,7 +87,7 @@ export async function updateFactory(
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.FACTORIES);
 
-    return { success: true, data: data as unknown as Factory };
+    return { success: true, data: data as Factory };
 }
 
 // ---------------------------------------------------------------------------
@@ -128,7 +129,7 @@ export async function searchFactories(
 
     return {
         success: true,
-        data: { data: (data ?? []) as unknown as Factory[], total: count ?? 0 },
+        data: { data: (data ?? []) as Factory[], total: count ?? 0 },
     };
 }
 
@@ -142,5 +143,5 @@ export async function getActiveFactories(): Promise<Factory[]> {
         .order('name');
 
     if (error || !data) return [];
-    return data as unknown as Factory[];
+    return (data ?? []) as Factory[];
 }

@@ -24,7 +24,7 @@ export async function getExchangeRates(
     query = query.range(from, to);
     const { data, count, error } = await query;
     if (error) return { data: [], total: 0 };
-    return { data: (data || []) as unknown as ExchangeRate[], total: count || 0 };
+    return { data: (data || []) as ExchangeRate[], total: count || 0 };
 }
 
 export async function createExchangeRate(
@@ -54,7 +54,7 @@ export async function createExchangeRate(
         .single();
 
     if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
-    return { success: true, data: data as unknown as ExchangeRate };
+    return { success: true, data: data as ExchangeRate };
 }
 
 export async function updateExchangeRate(
@@ -70,10 +70,10 @@ export async function updateExchangeRate(
         .single();
 
     if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
-    return { success: true, data: data as unknown as ExchangeRate };
+    return { success: true, data: data as ExchangeRate };
 }
 
-export async function getExchangeRateForDate(date: string): Promise<ExchangeRate | null> {
+export async function getExchangeRateForDate(date: string) {
     const supabase = await createServerSupabaseClient();
 
     // 해당 날짜 환율 조회
@@ -85,7 +85,7 @@ export async function getExchangeRateForDate(date: string): Promise<ExchangeRate
         .eq('to_currency', 'KRW')
         .single();
 
-    if (data) return data as unknown as ExchangeRate;
+    if (data) return data;
 
     // 기본 환율 조회
     const { data: defaultRate } = await supabase
@@ -98,7 +98,7 @@ export async function getExchangeRateForDate(date: string): Promise<ExchangeRate
         .limit(1)
         .single();
 
-    return defaultRate ? (defaultRate as unknown as ExchangeRate) : null;
+    return defaultRate ?? null;
 }
 
 /** 외부 API에서 환율 자동 조회 (한국은행 또는 exchangerate-api) */
@@ -145,7 +145,7 @@ export async function fetchExternalExchangeRate(
             .single();
 
         if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
-        return { success: true, data: saved as unknown as ExchangeRate };
+        return { success: true, data: saved as ExchangeRate };
     } catch (err) {
         return {
             success: false,

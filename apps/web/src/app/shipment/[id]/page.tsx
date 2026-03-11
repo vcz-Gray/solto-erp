@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { getShipment, cancelShipment } from '@/actions/shipment';
-import type { ShipmentDetail } from '@solto/shared';
+import type { ShipmentDetail, ShipmentLine } from '@solto/shared';
 import {
     Card,
     CardContent,
@@ -11,15 +11,11 @@ import {
     CardTitle,
     Button,
     Badge,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
     Input,
     Label,
+    VirtualDataTable,
 } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -85,17 +81,86 @@ export default function ShipmentDetailPage() {
             ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
             : '-';
 
+    const lineColumns: ColumnDef<ShipmentLine>[] = [
+        {
+            accessorKey: 'line_number',
+            header: '#',
+            cell: ({ row }) => <span className="text-xs">{row.original.line_number}</span>,
+        },
+        {
+            accessorKey: 'po_number',
+            header: 'PO번호',
+            cell: ({ row }) => <span className="text-xs">{row.original.po_number || '-'}</span>,
+        },
+        {
+            accessorKey: 'product_name',
+            header: '제품',
+            cell: ({ row }) => <span className="text-xs">{row.original.product_name || '-'}</span>,
+        },
+        {
+            accessorKey: 'color_name',
+            header: '칼라',
+            cell: ({ row }) => <span className="text-xs">{row.original.color_name || '-'}</span>,
+        },
+        {
+            accessorKey: 'shipped_quantity',
+            header: '수량',
+            cell: ({ row }) => (
+                <span className="text-right text-xs block">
+                    {fmt(row.original.shipped_quantity)}
+                </span>
+            ),
+        },
+        {
+            accessorKey: 'unit',
+            header: '단위',
+            cell: ({ row }) => <span className="text-xs">{row.original.unit}</span>,
+        },
+        {
+            accessorKey: 'roll_count',
+            header: '롤',
+            cell: ({ row }) => (
+                <span className="text-right text-xs block">{row.original.roll_count}</span>
+            ),
+        },
+        {
+            accessorKey: 'weight_kg',
+            header: '무게(kg)',
+            cell: ({ row }) => (
+                <span className="text-right text-xs block">{fmt(row.original.weight_kg)}</span>
+            ),
+        },
+        {
+            accessorKey: 'buying_unit_price',
+            header: '매입단가',
+            cell: ({ row }) => (
+                <span className="text-right text-xs block">
+                    {fmt(row.original.buying_unit_price)}
+                </span>
+            ),
+        },
+        {
+            accessorKey: 'selling_unit_price',
+            header: '매출단가',
+            cell: ({ row }) => (
+                <span className="text-right text-xs block">
+                    {fmt(row.original.selling_unit_price)}
+                </span>
+            ),
+        },
+    ];
+
     if (loading) return <div className="p-4 text-sm text-gray-500">로딩 중...</div>;
     if (!detail)
         return <div className="p-4 text-sm text-gray-500">출고 정보를 찾을 수 없습니다</div>;
 
-    const badge = STATUS_BADGE[detail.status] ?? {
-        label: detail.status,
+    const badge = STATUS_BADGE[detail.status ?? ''] ?? {
+        label: detail.status ?? '',
         variant: 'secondary' as const,
     };
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                     <Button variant="outline" size="sm" onClick={() => router.back()}>
@@ -211,67 +276,7 @@ export default function ShipmentDetailPage() {
                     <CardTitle className="text-sm">출고 라인</CardTitle>
                 </CardHeader>
                 <CardContent className="p-0">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>#</TableHead>
-                                <TableHead>PO번호</TableHead>
-                                <TableHead>제품</TableHead>
-                                <TableHead>칼라</TableHead>
-                                <TableHead className="text-right">수량</TableHead>
-                                <TableHead>단위</TableHead>
-                                <TableHead className="text-right">롤</TableHead>
-                                <TableHead className="text-right">무게(kg)</TableHead>
-                                <TableHead className="text-right">매입단가</TableHead>
-                                <TableHead className="text-right">매출단가</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {detail.lines.length === 0 ? (
-                                <TableRow>
-                                    <TableCell
-                                        colSpan={10}
-                                        className="py-4 text-center text-xs text-gray-500"
-                                    >
-                                        라인 없음
-                                    </TableCell>
-                                </TableRow>
-                            ) : (
-                                detail.lines.map((line) => (
-                                    <TableRow key={line.id}>
-                                        <TableCell className="text-xs">
-                                            {line.line_number}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {line.po_number || '-'}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {line.product_name || '-'}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {line.color_name || '-'}
-                                        </TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {fmt(line.shipped_quantity)}
-                                        </TableCell>
-                                        <TableCell className="text-xs">{line.unit}</TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {line.roll_count}
-                                        </TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {fmt(line.weight_kg)}
-                                        </TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {fmt(line.buying_unit_price)}
-                                        </TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {fmt(line.selling_unit_price)}
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
+                    <VirtualDataTable data={detail.lines} columns={lineColumns} />
                 </CardContent>
             </Card>
         </div>

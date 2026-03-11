@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { getPurchaseOrders } from '@/actions/po';
-import { DataTable } from '@/components/data-table';
 import type { PurchaseOrder, POStatus, Brand } from '@solto/shared';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
@@ -20,6 +19,7 @@ import {
     SelectTrigger,
     SelectValue,
     Skeleton,
+    VirtualDataTable,
 } from '@solto/ui';
 
 const STATUS_COLORS: Record<POStatus, string> = {
@@ -114,8 +114,8 @@ export default function POListPage() {
             accessorKey: 'status',
             header: '상태',
             cell: ({ row }) => {
-                const s = row.original.status;
-                return <Badge className={STATUS_COLORS[s]}>{STATUS_LABELS[s]}</Badge>;
+                const s = row.original.status as POStatus;
+                return <Badge className={STATUS_COLORS[s] ?? ''}>{STATUS_LABELS[s] ?? s}</Badge>;
             },
         },
     ];
@@ -123,14 +123,15 @@ export default function POListPage() {
     // 상태별 건수 요약
     const statusCounts = data.reduce(
         (acc, po) => {
-            acc[po.status] = (acc[po.status] || 0) + 1;
+            const s = po.status ?? 'UNKNOWN';
+            acc[s] = (acc[s] || 0) + 1;
             return acc;
         },
         {} as Record<string, number>,
     );
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">PO 관리</h1>
                 <Link href="/po/upload">
@@ -200,7 +201,9 @@ export default function POListPage() {
                     등록된 PO가 없습니다. PO를 업로드하거나 Gmail 자동 수집을 설정하세요.
                 </div>
             ) : (
-                <DataTable columns={columns} data={data} />
+                <div className="flex-1 min-h-0">
+                    <VirtualDataTable columns={columns} data={data} />
+                </div>
             )}
 
             {/* 페이지네이션 */}

@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@solto/supabase/client';
-import { Card, CardContent, Badge } from '@solto/ui';
+import { Card, CardContent, Badge, VirtualDataTable } from '@solto/ui';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 interface TestRecord {
     id: string;
@@ -85,12 +84,31 @@ export default function TestHistoryPage() {
         supabase
             .from('test_results')
             .select(
-                'id, product_name, season_code, test_type, test_source, overall_result, tested_at, items_count, pass_count, fail_count',
+                'id, test_type, test_institution, overall_result, test_date, products(canonical_name), seasons(code)',
             )
-            .order('tested_at', { ascending: false })
+            .order('test_date', { ascending: false })
             .limit(100)
             .then(({ data }) => {
-                setRecords((data || []) as TestRecord[]);
+                setRecords(
+                    (data || []).map((r) => {
+                        const row = r as Record<string, unknown>;
+                        return {
+                            id: row.id as string,
+                            product_name:
+                                (row.products as Record<string, string> | null)?.canonical_name ||
+                                '-',
+                            season_code:
+                                (row.seasons as Record<string, string> | null)?.code || '-',
+                            test_type: row.test_type as string,
+                            test_source: row.test_institution as string,
+                            overall_result: (row.overall_result as string) || 'UNKNOWN',
+                            tested_at: (row.test_date as string) || '',
+                            items_count: 0,
+                            pass_count: 0,
+                            fail_count: 0,
+                        };
+                    }),
+                );
                 setLoading(false);
             });
     }, []);
@@ -100,7 +118,7 @@ export default function TestHistoryPage() {
     const passRate = records.length > 0 ? Math.round((totalPass / records.length) * 100) : 0;
 
     return (
-        <div className="p-6 space-y-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-2xl font-semibold">테스트 이력</h1>
 
             <div className="grid gap-4 sm:grid-cols-4">
@@ -130,15 +148,14 @@ export default function TestHistoryPage() {
                 </Card>
             </div>
 
-            <DataTable
-                columns={columns}
-                data={records}
-                loading={loading}
-                searchKey="product_name"
-                searchPlaceholder="제품명 검색..."
-                emptyMessage="테스트 이력이 없습니다"
-                pageSize={20}
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={records}
+                    loading={loading}
+                    emptyMessage="테스트 이력이 없습니다"
+                />
+            </div>
         </div>
     );
 }

@@ -9,12 +9,13 @@ import {
     CACHE_KEYS,
 } from '@solto/shared';
 import type { ActionResult, Product, ProductAlias, Brand, ProductType } from '@solto/shared';
+import type { CacheClient } from '@solto/shared';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function getKV(): import('@solto/shared').CacheClient | null {
+function getKV(): CacheClient | null {
     // Vercel KV는 배포 환경에서만 사용 가능 — 로컬에서는 null 반환
     return null;
 }
@@ -28,7 +29,7 @@ async function getCurrentUserId(): Promise<string | null> {
 }
 
 /** 다음 시퀀스 번호를 가져온다 (brand + product_type 조합 기준) */
-async function getNextSequence(brand: Brand, productType: ProductType): Promise<number> {
+async function getNextSequence(brand: Brand, _productType: ProductType): Promise<number> {
     const supabase = await createServerSupabaseClient();
     const prefix = `${brand}-`;
     const { data } = await supabase
@@ -100,7 +101,7 @@ export async function createProduct(
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.PRODUCTS);
 
-    return { success: true, data: data as unknown as Product };
+    return { success: true, data: data as Product };
 }
 
 export async function updateProduct(
@@ -140,7 +141,7 @@ export async function updateProduct(
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.PRODUCTS);
 
-    return { success: true, data: data as unknown as Product };
+    return { success: true, data: data as Product };
 }
 
 export async function deleteProduct(id: string): Promise<ActionResult> {
@@ -209,7 +210,7 @@ export async function searchProducts(
     }
 
     // alias_name 검색이 필요한 경우 별도 쿼리로 보완
-    let products = (data ?? []) as unknown as Product[];
+    let products = (data ?? []) as Product[];
     const total = count ?? 0;
 
     if (filters.query) {
@@ -233,13 +234,13 @@ export async function searchProducts(
                     .is('deleted_at', null);
 
                 if (extraProducts) {
-                    products = [...products, ...(extraProducts as unknown as Product[])];
+                    products = [...products, ...((extraProducts ?? []) as Product[])];
                 }
             }
         }
     }
 
-    return { success: true, data: { data: products, total } };
+    return { success: true, data: { data: products as Product[], total } };
 }
 
 // ---------------------------------------------------------------------------
@@ -281,7 +282,7 @@ export async function createProductAlias(input: {
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.PRODUCTS);
 
-    return { success: true, data: data as unknown as ProductAlias };
+    return { success: true, data: data as ProductAlias };
 }
 
 export async function verifyProductAlias(aliasId: string): Promise<ActionResult> {
@@ -382,5 +383,5 @@ export async function exportProducts(
         return { success: false, error: 'INTERNAL_ERROR', message: error.message };
     }
 
-    return { success: true, data: (data ?? []) as unknown as Product[] };
+    return { success: true, data: (data ?? []) as Product[] };
 }

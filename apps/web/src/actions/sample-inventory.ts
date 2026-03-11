@@ -26,19 +26,17 @@ export async function getSampleInventory(filters?: {
     if (filters?.factory_id) query = query.eq('factory_id', filters.factory_id);
 
     const { data } = await query;
-    return (data || []) as unknown as SampleInventory[];
+    return (data || []) as SampleInventory[];
 }
 
-export async function getInventoryTransactions(
-    inventoryId: string,
-): Promise<InventoryTransaction[]> {
+export async function getInventoryTransactions(inventoryId: string) {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('inventory_transactions')
         .select('*')
         .eq('sample_inventory_id', inventoryId)
         .order('transacted_at', { ascending: false });
-    return (data || []) as unknown as InventoryTransaction[];
+    return data || [];
 }
 
 export async function createInventoryTransaction(input: {
@@ -78,7 +76,7 @@ export async function createInventoryTransaction(input: {
     }
 
     revalidatePath('/inventory');
-    return { success: true, data: data as unknown as InventoryTransaction };
+    return { success: true, data: data as InventoryTransaction };
 }
 
 /** 시즌 이월 처리 */
@@ -99,15 +97,15 @@ export async function carryoverInventory(
         .gt('qty_meters', 0);
 
     let carried = 0;
-    for (const item of (items || []) as unknown as SampleInventory[]) {
+    for (const item of items || []) {
         // 이월 대상 시즌에 동일 제품/칼라/공장 재고가 있는지 확인
         const { data: existing } = await supabase
             .from('sample_inventory')
             .select('id, qty_meters')
             .eq('season_id', toSeasonId)
-            .eq('product_id', item.product_id)
-            .eq('color_id', item.color_id)
-            .eq('factory_id', item.factory_id)
+            .eq('product_id', item.product_id!)
+            .eq('color_id', item.color_id!)
+            .eq('factory_id', item.factory_id!)
             .single();
 
         if (existing) {
@@ -166,17 +164,9 @@ export async function getLowStockAlerts(): Promise<
             '*, products(canonical_name), colors(canonical_name), factories(name), seasons(code)',
         );
 
-    const items = (data || []) as unknown as Array<
-        SampleInventory & {
-            products: { canonical_name: string } | null;
-            colors: { canonical_name: string } | null;
-            factories: { name: string } | null;
-            seasons: { code: string } | null;
-        }
-    >;
+    const items = (data || []).filter((i) => i.qty_meters < (i.min_threshold_meters || 0));
 
     return items
-        .filter((i) => i.qty_meters < i.min_threshold_meters)
         .map((i) => ({
             id: i.id,
             productName: i.products?.canonical_name || '-',
@@ -184,8 +174,8 @@ export async function getLowStockAlerts(): Promise<
             factoryName: i.factories?.name || '-',
             seasonCode: i.seasons?.code || '-',
             currentQty: i.qty_meters,
-            threshold: i.min_threshold_meters,
-            deficit: i.min_threshold_meters - i.qty_meters,
+            threshold: i.min_threshold_meters || 0,
+            deficit: (i.min_threshold_meters || 0) - i.qty_meters,
         }))
         .sort((a, b) => b.deficit - a.deficit);
 }

@@ -15,8 +15,10 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
-import { Download, Send, Factory, FileSpreadsheet } from 'lucide-react';
+import { Send, Factory, FileSpreadsheet } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
 
 interface FactoryOrderGroup {
     factory_id: string;
@@ -108,6 +110,40 @@ export default function FactoryOrdersPage() {
         toast.success(`${group.factory_name}에 오더리스트 이메일 발송 (준비 중)`);
     };
 
+    type FactoryOrderLine = FactoryOrderGroup['lines'][number];
+
+    const factoryOrderColumns: ColumnDef<FactoryOrderLine>[] = [
+        {
+            accessorKey: 'po_number',
+            header: 'PO',
+            cell: ({ row }) => row.original.po_number || '-',
+        },
+        {
+            accessorKey: 'product_name',
+            header: '제품',
+            cell: ({ row }) => row.original.product_name || '-',
+        },
+        {
+            accessorKey: 'color_name',
+            header: '칼라',
+            cell: ({ row }) => row.original.color_name || '-',
+        },
+        {
+            accessorKey: 'quantity',
+            header: () => <div className="text-right">수량</div>,
+            cell: ({ row }) => (
+                <div className="text-right">
+                    {row.original.quantity.toLocaleString()} {row.original.unit}
+                </div>
+            ),
+        },
+        {
+            accessorKey: 'delivery_date',
+            header: '납기',
+            cell: ({ row }) => <span className="text-xs">{row.original.delivery_date || '-'}</span>,
+        },
+    ];
+
     const filtered =
         selectedFactory === 'ALL' ? groups : groups.filter((g) => g.factory_id === selectedFactory);
 
@@ -163,30 +199,7 @@ export default function FactoryOrdersPage() {
                         </div>
                     </CardHeader>
                     <CardContent className="p-0">
-                        <table className="w-full text-sm">
-                            <thead className="bg-muted/50">
-                                <tr>
-                                    <th className="p-2 text-left">PO</th>
-                                    <th className="p-2 text-left">제품</th>
-                                    <th className="p-2 text-left">칼라</th>
-                                    <th className="p-2 text-right">수량</th>
-                                    <th className="p-2 text-left">납기</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {group.lines.map((l) => (
-                                    <tr key={l.id} className="border-t">
-                                        <td className="p-2">{l.po_number || '-'}</td>
-                                        <td className="p-2">{l.product_name || '-'}</td>
-                                        <td className="p-2">{l.color_name || '-'}</td>
-                                        <td className="p-2 text-right">
-                                            {l.quantity.toLocaleString()} {l.unit}
-                                        </td>
-                                        <td className="p-2 text-xs">{l.delivery_date || '-'}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                        <VirtualDataTable data={group.lines} columns={factoryOrderColumns} />
                     </CardContent>
                 </Card>
             ))}

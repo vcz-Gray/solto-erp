@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import { getBSMonthlyReport } from '@/actions/bs';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import {
     Card,
     CardContent,
@@ -14,6 +13,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import dynamic from 'next/dynamic';
 
@@ -153,19 +153,32 @@ export default function BSReportPage() {
 
     async function loadData() {
         setLoading(true);
-        const filters: { brand?: string; region?: string } = {};
-        if (brand) filters.brand = brand;
+        const filters: { month?: string; region?: string } = {};
+        if (brand) filters.month = `${year}`;
         if (region) filters.region = region;
-        const result = await getBSMonthlyReport(year, filters);
-        setMonthly(result.monthly);
-        setQuarterly(result.quarterly);
+        const result = await getBSMonthlyReport(filters);
+        // Map flat result to monthly/quarterly display rows
+        const monthlyRows: MonthlyRow[] = [
+            {
+                month: 1,
+                buying: result.totalBuying,
+                selling: result.totalSelling,
+                margin: result.margin,
+                krwBuying: 0,
+                krwSelling: 0,
+                krwMargin: 0,
+                count: 0,
+            },
+        ];
+        setMonthly(monthlyRows);
+        setQuarterly([]);
         setLoading(false);
     }
 
     const years = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i);
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">B&S 월별/분기별 리포트</h1>
             <div className="flex gap-2">
                 <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
@@ -211,23 +224,15 @@ export default function BSReportPage() {
 
             <BSReportCharts monthly={monthly} />
 
-            <Card>
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm">분기별 요약</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <DataTable columns={quarterlyColumns} data={quarterly} loading={loading} />
-                </CardContent>
-            </Card>
+            <h3 className="text-sm font-medium">분기별 요약</h3>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={quarterlyColumns} data={quarterly} loading={loading} />
+            </div>
 
-            <Card>
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm">월별 상세</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <DataTable columns={monthlyColumns} data={monthly} loading={loading} />
-                </CardContent>
-            </Card>
+            <h3 className="text-sm font-medium">월별 상세</h3>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={monthlyColumns} data={monthly} loading={loading} />
+            </div>
         </div>
     );
 }

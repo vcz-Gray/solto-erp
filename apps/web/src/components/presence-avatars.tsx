@@ -7,6 +7,7 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from '@solto/ui/components/ui/tooltip';
+import { trackPresence, unsubscribe } from '@/lib/realtime';
 
 function Avatar({ className, children }: { className?: string; children: React.ReactNode }) {
     return (
@@ -30,8 +31,6 @@ function AvatarFallback({
         </div>
     );
 }
-import { trackPresence, unsubscribe } from '@/lib/realtime';
-import type { RealtimeChannel } from '@supabase/supabase-js';
 
 interface PresenceAvatarsProps {
     channelName: string;
@@ -45,8 +44,7 @@ export function PresenceAvatars({ channelName, userId, userName }: PresenceAvata
     const [users, setUsers] = useState<Array<{ user_id: string; user_name: string }>>([]);
 
     useEffect(() => {
-        let channel: RealtimeChannel;
-        channel = trackPresence(channelName, userId, userName, (u) => {
+        const channel = trackPresence(channelName, userId, userName, (u) => {
             setUsers(u.filter((p) => p.user_id !== userId));
         });
         return () => {

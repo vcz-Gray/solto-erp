@@ -32,7 +32,7 @@ export default function ReportPreviewPage() {
     async function generateReport() {
         setLoading(true);
         const supabase = createClient();
-        const today = new Date().toISOString().split('T')[0];
+        const today = new Date().toISOString().split('T')[0] ?? '';
 
         if (reportType === 'daily') {
             // 당일 출고 현황

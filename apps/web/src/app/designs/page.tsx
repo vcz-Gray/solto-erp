@@ -21,13 +21,14 @@ import { Search, Image as ImageIcon } from 'lucide-react';
 
 interface DesignImage {
     id: string;
-    design_code: string;
-    image_url: string | null;
-    product_name: string | null;
-    season_code: string | null;
+    design_code: string | null;
+    file_path: string;
+    thumbnail_path: string | null;
     brand: string | null;
-    has_repeat: boolean;
-    created_at: string;
+    has_repeat_file: boolean | null;
+    created_at: string | null;
+    products: { canonical_name: string } | null;
+    seasons: { code: string } | null;
 }
 
 /** SPEC-14 Task 5.1: 도안 관리 UI 재구축 (그리드 뷰) */
@@ -44,7 +45,7 @@ export default function DesignsPage() {
         supabase
             .from('design_images')
             .select(
-                'id, design_code, image_url, product_name, season_code, brand, has_repeat, created_at',
+                'id, design_code, file_path, thumbnail_path, brand, has_repeat_file, created_at, products(canonical_name), seasons(code)',
             )
             .order('created_at', { ascending: false })
             .limit(100)
@@ -55,18 +56,22 @@ export default function DesignsPage() {
     }, []);
 
     const filtered = designs.filter((d) => {
+        const productName = d.products?.canonical_name;
+        const seasonCode = d.seasons?.code;
         if (
             search &&
             !d.design_code?.toLowerCase().includes(search.toLowerCase()) &&
-            !d.product_name?.toLowerCase().includes(search.toLowerCase())
+            !productName?.toLowerCase().includes(search.toLowerCase())
         )
             return false;
-        if (seasonFilter !== 'ALL' && d.season_code !== seasonFilter) return false;
+        if (seasonFilter !== 'ALL' && seasonCode !== seasonFilter) return false;
         if (brandFilter !== 'ALL' && d.brand !== brandFilter) return false;
         return true;
     });
 
-    const seasons = [...new Set(designs.map((d) => d.season_code).filter((s): s is string => !!s))];
+    const seasons = [
+        ...new Set(designs.map((d) => d.seasons?.code).filter((s): s is string => !!s)),
+    ];
     const brands = [...new Set(designs.map((d) => d.brand).filter((b): b is string => !!b))];
 
     return (
@@ -120,10 +125,10 @@ export default function DesignsPage() {
                         onClick={() => setSelectedDesign(d)}
                     >
                         <div className="aspect-square bg-muted flex items-center justify-center">
-                            {d.image_url ? (
+                            {d.thumbnail_path ? (
                                 <img
-                                    src={d.image_url}
-                                    alt={d.design_code}
+                                    src={d.thumbnail_path}
+                                    alt={d.design_code ?? ''}
                                     className="object-contain w-full h-full"
                                 />
                             ) : (
@@ -133,17 +138,17 @@ export default function DesignsPage() {
                         <CardContent className="p-3 space-y-1">
                             <p className="text-sm font-medium truncate">{d.design_code}</p>
                             <div className="flex items-center gap-1 flex-wrap">
-                                {d.product_name && (
+                                {d.products?.canonical_name && (
                                     <Badge variant="outline" className="text-[10px]">
-                                        {d.product_name}
+                                        {d.products.canonical_name}
                                     </Badge>
                                 )}
-                                {d.season_code && (
+                                {d.seasons?.code && (
                                     <Badge variant="secondary" className="text-[10px]">
-                                        {d.season_code}
+                                        {d.seasons.code}
                                     </Badge>
                                 )}
-                                {d.has_repeat && <Badge className="text-[10px]">리핏</Badge>}
+                                {d.has_repeat_file && <Badge className="text-[10px]">리핏</Badge>}
                             </div>
                         </CardContent>
                     </Card>
@@ -161,10 +166,10 @@ export default function DesignsPage() {
                     {selectedDesign && (
                         <div className="space-y-4">
                             <div className="aspect-video bg-muted rounded-lg overflow-hidden flex items-center justify-center">
-                                {selectedDesign.image_url ? (
+                                {selectedDesign.thumbnail_path ? (
                                     <img
-                                        src={selectedDesign.image_url}
-                                        alt={selectedDesign.design_code}
+                                        src={selectedDesign.thumbnail_path}
+                                        alt={selectedDesign.design_code ?? ''}
                                         className="object-contain max-h-full"
                                     />
                                 ) : (
@@ -174,11 +179,11 @@ export default function DesignsPage() {
                             <div className="grid grid-cols-2 gap-2 text-sm">
                                 <div>
                                     <span className="text-muted-foreground">제품:</span>{' '}
-                                    {selectedDesign.product_name || '-'}
+                                    {selectedDesign.products?.canonical_name || '-'}
                                 </div>
                                 <div>
                                     <span className="text-muted-foreground">시즌:</span>{' '}
-                                    {selectedDesign.season_code || '-'}
+                                    {selectedDesign.seasons?.code || '-'}
                                 </div>
                                 <div>
                                     <span className="text-muted-foreground">브랜드:</span>{' '}
@@ -186,7 +191,7 @@ export default function DesignsPage() {
                                 </div>
                                 <div>
                                     <span className="text-muted-foreground">리핏:</span>{' '}
-                                    {selectedDesign.has_repeat ? '있음' : '없음'}
+                                    {selectedDesign.has_repeat_file ? '있음' : '없음'}
                                 </div>
                             </div>
                         </div>

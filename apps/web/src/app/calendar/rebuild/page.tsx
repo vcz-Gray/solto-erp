@@ -83,7 +83,7 @@ export default function CalendarRebuildPage() {
         if (teamFilter !== 'all') query = query.eq('team', teamFilter);
 
         const { data } = await query;
-        setEvents((data || []) as unknown as CalendarEvent[]);
+        setEvents((data || []) as CalendarEvent[]);
         setLoading(false);
     }, [currentDate, view, teamFilter]);
 

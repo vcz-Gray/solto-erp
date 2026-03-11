@@ -13,11 +13,11 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import { Search, Paperclip, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 interface EmailResult {
     id: string;
@@ -121,7 +121,7 @@ export default function EmailSearchPage() {
     };
 
     return (
-        <div className="p-6 space-y-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-2xl font-semibold">이메일 검색</h1>
 
             <Card>
@@ -158,12 +158,13 @@ export default function EmailSearchPage() {
                 </CardContent>
             </Card>
 
-            <DataTable
-                columns={columns}
-                data={results}
-                emptyMessage="검색 결과가 없습니다"
-                pageSize={50}
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={results}
+                    emptyMessage="검색 결과가 없습니다"
+                />
+            </div>
         </div>
     );
 }

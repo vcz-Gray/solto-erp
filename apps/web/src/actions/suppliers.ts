@@ -8,12 +8,13 @@ import {
     CACHE_KEYS,
 } from '@solto/shared';
 import type { ActionResult, Supplier, Brand } from '@solto/shared';
+import type { CacheClient } from '@solto/shared';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function getKV(): import('@solto/shared').CacheClient | null {
+function getKV(): CacheClient | null {
     return null;
 }
 
@@ -64,7 +65,7 @@ export async function createSupplier(
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.SUPPLIERS);
 
-    return { success: true, data: data as unknown as Supplier };
+    return { success: true, data: data as Supplier };
 }
 
 export async function updateSupplier(
@@ -104,7 +105,7 @@ export async function updateSupplier(
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.SUPPLIERS);
 
-    return { success: true, data: data as unknown as Supplier };
+    return { success: true, data: data as Supplier };
 }
 
 export async function deleteSupplier(id: string): Promise<ActionResult> {
@@ -174,7 +175,7 @@ export async function searchSuppliers(
 
     return {
         success: true,
-        data: { data: (data ?? []) as unknown as Supplier[], total: count ?? 0 },
+        data: { data: (data ?? []) as Supplier[], total: count ?? 0 },
     };
 }
 

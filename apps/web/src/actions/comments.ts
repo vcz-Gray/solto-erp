@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createServerSupabaseClient } from '@solto/supabase/server';
 import type { ActionResult, Comment } from '@solto/shared';
 
-export async function getComments(entityType: string, entityId: string): Promise<Comment[]> {
+export async function getComments(entityType: string, entityId: string) {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('comments')
@@ -13,7 +13,7 @@ export async function getComments(entityType: string, entityId: string): Promise
         .eq('entity_id', entityId)
         .is('deleted_at', null)
         .order('created_at', { ascending: true });
-    return (data || []) as unknown as Comment[];
+    return data || [];
 }
 
 export async function createComment(
@@ -40,14 +40,14 @@ export async function createComment(
             content,
             parent_id: parentId || null,
             mentions: mentions.length > 0 ? mentions : null,
-        } as any)
+        })
         .select()
         .single();
 
     if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
 
     revalidatePath('/');
-    return { success: true, data: data as unknown as Comment };
+    return { success: true, data: data as Comment };
 }
 
 export async function deleteComment(commentId: string): Promise<ActionResult> {
@@ -69,7 +69,10 @@ export async function deleteComment(commentId: string): Promise<ActionResult> {
 
 export async function pinComment(commentId: string, pinned: boolean): Promise<ActionResult> {
     const supabase = await createServerSupabaseClient();
-    const { error } = await supabase.from('comments').update({ pinned }).eq('id', commentId);
+    const { error } = await supabase
+        .from('comments')
+        .update({ is_pinned: pinned })
+        .eq('id', commentId);
 
     if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
     return { success: true, data: undefined };
@@ -78,7 +81,7 @@ export async function pinComment(commentId: string, pinned: boolean): Promise<Ac
 export async function searchComments(
     query: string,
     options?: { entity_type?: string; mentioned_user?: string },
-): Promise<Comment[]> {
+) {
     const supabase = await createServerSupabaseClient();
     const {
         data: { user },
@@ -97,10 +100,10 @@ export async function searchComments(
     if (options?.mentioned_user) q = q.contains('mentions', [options.mentioned_user]);
 
     const { data } = await q;
-    return (data || []) as unknown as Comment[];
+    return data || [];
 }
 
-export async function getMyMentions(): Promise<Comment[]> {
+export async function getMyMentions() {
     const supabase = await createServerSupabaseClient();
     const {
         data: { user },
@@ -124,5 +127,5 @@ export async function getMyMentions(): Promise<Comment[]> {
         .order('created_at', { ascending: false })
         .limit(50);
 
-    return (data || []) as unknown as Comment[];
+    return data || [];
 }

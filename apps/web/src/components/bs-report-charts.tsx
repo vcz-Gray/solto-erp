@@ -51,7 +51,7 @@ export default function BSReportCharts({ monthly }: { monthly: MonthlyData[] }) 
                             <CartesianGrid strokeDasharray="3 3" />
                             <XAxis dataKey="name" tick={{ fontSize: 10 }} />
                             <YAxis tick={{ fontSize: 10 }} tickFormatter={fmt} />
-                            <Tooltip formatter={(v: number) => v.toLocaleString()} />
+                            <Tooltip formatter={(v: unknown) => Number(v).toLocaleString()} />
                             <Legend wrapperStyle={{ fontSize: 11 }} />
                             <Bar dataKey="매입" fill="#ef4444" />
                             <Bar dataKey="매출" fill="#3b82f6" />
@@ -69,7 +69,7 @@ export default function BSReportCharts({ monthly }: { monthly: MonthlyData[] }) 
                             <CartesianGrid strokeDasharray="3 3" />
                             <XAxis dataKey="name" tick={{ fontSize: 10 }} />
                             <YAxis tick={{ fontSize: 10 }} tickFormatter={fmt} />
-                            <Tooltip formatter={(v: number) => v.toLocaleString()} />
+                            <Tooltip formatter={(v: unknown) => Number(v).toLocaleString()} />
                             <Legend wrapperStyle={{ fontSize: 11 }} />
                             <Line type="monotone" dataKey="마진" stroke="#22c55e" strokeWidth={2} />
                         </LineChart>
@@ -108,7 +108,12 @@ export function ExchangeRateChart({ data }: { data: Array<{ date: string; rate: 
                             domain={[minRate, maxRate]}
                             tickFormatter={(v) => `₩${v.toLocaleString()}`}
                         />
-                        <Tooltip formatter={(v: number) => [`₩${v.toLocaleString()}`, 'USD/KRW']} />
+                        <Tooltip
+                            formatter={(v: unknown) => [
+                                `₩${Number(v).toLocaleString()}`,
+                                'USD/KRW',
+                            ]}
+                        />
                         <Area
                             type="monotone"
                             dataKey="rate"

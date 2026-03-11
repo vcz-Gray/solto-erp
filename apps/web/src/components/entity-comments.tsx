@@ -38,10 +38,8 @@ interface Comment {
     user_id: string;
     content: string;
     parent_id: string | null;
-    mentions: string[];
-    pinned: boolean;
-    created_at: string;
-    user_profiles?: { full_name: string; avatar_url: string | null };
+    is_pinned: boolean | null;
+    created_at: string | null;
     replies?: Comment[];
 }
 
@@ -61,13 +59,13 @@ export function EntityComments({ entityType, entityId }: EntityCommentsProps) {
 
     const load = useCallback(async () => {
         const { data } = await supabase
-            .from('entity_comments')
-            .select('*, user_profiles(full_name, avatar_url)')
+            .from('comments')
+            .select('*')
             .eq('entity_type', entityType)
             .eq('entity_id', entityId)
             .is('deleted_at', null)
             .order('created_at', { ascending: true });
-        const all = (data || []) as unknown as Comment[];
+        const all = (data || []) as Comment[];
         // 스레드 구조화
         const roots = all.filter((c) => !c.parent_id);
         for (const root of roots) {
@@ -133,15 +131,14 @@ export function EntityComments({ entityType, entityId }: EntityCommentsProps) {
             setSubmitting(false);
             return;
         }
-        // @멘션 추출
-        const mentions = (newComment.match(/@(\w+)/g) || []).map((m) => m.slice(1));
-        const { error } = await supabase.from('entity_comments').insert({
+        // @멘션 추출 (향후 알림 기능에서 사용)
+        const _mentions = (newComment.match(/@(\w+)/g) || []).map((m) => m.slice(1));
+        const { error } = await supabase.from('comments').insert({
             entity_type: entityType,
             entity_id: entityId,
             user_id: user.id,
             content: newComment,
             parent_id: replyTo,
-            mentions,
         });
         if (error) toast.error('작성 실패');
         else {
@@ -155,15 +152,15 @@ export function EntityComments({ entityType, entityId }: EntityCommentsProps) {
     const handleDelete = async () => {
         if (!deleteId) return;
         await supabase
-            .from('entity_comments')
+            .from('comments')
             .update({ deleted_at: new Date().toISOString() })
             .eq('id', deleteId);
         setDeleteId(null);
         load();
     };
 
-    const togglePin = async (id: string, pinned: boolean) => {
-        await supabase.from('entity_comments').update({ pinned: !pinned }).eq('id', id);
+    const togglePin = async (id: string, pinned: boolean | null) => {
+        await supabase.from('comments').update({ is_pinned: !pinned }).eq('id', id);
         load();
     };
 
@@ -171,18 +168,16 @@ export function EntityComments({ entityType, entityId }: EntityCommentsProps) {
         <div key={c.id} className={`flex gap-3 ${isReply ? 'ml-10 mt-2' : 'mt-3'}`}>
             <Avatar className="h-8 w-8 shrink-0">
                 <AvatarFallback className="text-xs">
-                    {(c.user_profiles?.full_name || '?')[0]}
+                    {c.user_id.charAt(0).toUpperCase()}
                 </AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium">
-                        {c.user_profiles?.full_name || '알 수 없음'}
-                    </span>
+                    <span className="text-sm font-medium">{c.user_id.slice(0, 8)}</span>
                     <span className="text-[10px] text-muted-foreground">
-                        {new Date(c.created_at).toLocaleString('ko-KR')}
+                        {c.created_at ? new Date(c.created_at).toLocaleString('ko-KR') : ''}
                     </span>
-                    {c.pinned && (
+                    {c.is_pinned && (
                         <Badge variant="secondary" className="text-[10px]">
                             <Pin className="h-2 w-2 mr-0.5" />
                             고정
@@ -206,7 +201,7 @@ export function EntityComments({ entityType, entityId }: EntityCommentsProps) {
                         variant="ghost"
                         size="sm"
                         className="h-6 text-xs"
-                        onClick={() => togglePin(c.id, c.pinned)}
+                        onClick={() => togglePin(c.id, c.is_pinned)}
                     >
                         <Pin className="h-3 w-3" />
                     </Button>
@@ -232,21 +227,21 @@ export function EntityComments({ entityType, entityId }: EntityCommentsProps) {
             </h3>
 
             {/* SPEC-11 Task 9.4: 핀 고정 메모 (상단 표시) */}
-            {comments.filter((c) => c.pinned).length > 0 && (
+            {comments.filter((c) => c.is_pinned).length > 0 && (
                 <div className="border rounded-lg p-2 bg-yellow-50 dark:bg-yellow-950/20 space-y-2">
                     <div className="flex items-center gap-1 text-xs font-medium text-yellow-700 dark:text-yellow-400">
                         <Pin className="h-3 w-3" />
                         고정 메모
                     </div>
                     {comments
-                        .filter((c) => c.pinned)
+                        .filter((c) => c.is_pinned)
                         .map((c) => (
                             <div
                                 key={`pin-${c.id}`}
                                 className="text-sm pl-4 border-l-2 border-yellow-300"
                             >
                                 <span className="font-medium text-xs">
-                                    {c.user_profiles?.full_name || '알 수 없음'}:{' '}
+                                    {c.user_id.slice(0, 8)}:{' '}
                                 </span>
                                 {c.content}
                             </div>

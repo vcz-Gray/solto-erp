@@ -7,7 +7,22 @@ import {
     getColorComments,
     updateDevelopmentRecord,
 } from '@/actions/development';
-import type { DevelopmentRecord, ColorComment, DevStatus } from '@solto/shared';
+import type { ColorComment, DevStatus } from '@solto/shared';
+import type { ColumnDef } from '@tanstack/react-table';
+
+interface DevelopmentRecord {
+    id: string;
+    brand: string;
+    item_name: string | null;
+    t_code: string | null;
+    p_code: string | null;
+    design_code: string | null;
+    dev_status: string | null;
+    test_physical: string | null;
+    test_chemical: string | null;
+    fds_data: Record<string, unknown> | null;
+    notes: string | null;
+}
 import {
     Card,
     CardContent,
@@ -15,17 +30,12 @@ import {
     CardTitle,
     Button,
     Badge,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 
 const STATUS_LABELS: Record<DevStatus, string> = {
@@ -64,7 +74,7 @@ export default function DevDetailPage({ params }: { params: Promise<{ id: string
     async function loadData() {
         setLoading(true);
         const [rec, cmts] = await Promise.all([getDevelopmentRecord(id), getColorComments(id)]);
-        setRecord(rec);
+        setRecord(rec as DevelopmentRecord | null);
         setComments(cmts as ColorComment[]);
         setLoading(false);
     }
@@ -78,6 +88,43 @@ export default function DevDetailPage({ params }: { params: Promise<{ id: string
     if (loading) return <div className="p-4 text-sm text-gray-500">로딩 중...</div>;
     if (!record) return <div className="p-4 text-sm text-gray-500">레코드를 찾을 수 없습니다</div>;
 
+    const commentColumns: ColumnDef<ColorComment>[] = [
+        {
+            accessorKey: 'comment_type',
+            header: '유형',
+            cell: ({ row }) => (
+                <Badge variant="outline" className="text-[10px]">
+                    {COMMENT_TYPE_LABELS[row.original.comment_type] || row.original.comment_type}
+                </Badge>
+            ),
+        },
+        {
+            accessorKey: 'comment_date',
+            header: '날짜',
+            cell: ({ row }) => (
+                <span className="text-xs">
+                    {new Date(row.original.comment_date).toLocaleDateString('ko-KR')}
+                </span>
+            ),
+        },
+        {
+            id: 'content',
+            header: '내용',
+            cell: ({ row }) => (
+                <span className="text-xs max-w-xs truncate">
+                    {row.original.parsed_summary || row.original.raw_content || '-'}
+                </span>
+            ),
+        },
+        {
+            accessorKey: 'is_confirmed',
+            header: '확인',
+            cell: ({ row }) => (
+                <span className="text-xs">{row.original.is_confirmed ? '✓' : '-'}</span>
+            ),
+        },
+    ];
+
     return (
         <div className="space-y-4 p-4">
             <div className="flex items-center justify-between">
@@ -86,11 +133,14 @@ export default function DevDetailPage({ params }: { params: Promise<{ id: string
                         ← 목록
                     </Button>
                     <h1 className="text-lg font-semibold">{record.item_name || '(이름 없음)'}</h1>
-                    <Badge variant="outline" className={STATUS_COLORS[record.dev_status]}>
-                        {STATUS_LABELS[record.dev_status]}
+                    <Badge
+                        variant="outline"
+                        className={STATUS_COLORS[record.dev_status as DevStatus]}
+                    >
+                        {STATUS_LABELS[record.dev_status as DevStatus]}
                     </Badge>
                 </div>
-                <Select value={record.dev_status} onValueChange={handleStatusChange}>
+                <Select value={record.dev_status ?? ''} onValueChange={handleStatusChange}>
                     <SelectTrigger className="w-32">
                         <SelectValue />
                     </SelectTrigger>
@@ -178,48 +228,7 @@ export default function DevDetailPage({ params }: { params: Promise<{ id: string
                     <CardTitle className="text-sm">칼라 코멘트 ({comments.length})</CardTitle>
                 </CardHeader>
                 <CardContent className="p-0">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>유형</TableHead>
-                                <TableHead>날짜</TableHead>
-                                <TableHead>내용</TableHead>
-                                <TableHead>확인</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {comments.length === 0 ? (
-                                <TableRow>
-                                    <TableCell
-                                        colSpan={4}
-                                        className="py-4 text-center text-xs text-gray-500"
-                                    >
-                                        코멘트가 없습니다
-                                    </TableCell>
-                                </TableRow>
-                            ) : (
-                                comments.map((c) => (
-                                    <TableRow key={c.id}>
-                                        <TableCell>
-                                            <Badge variant="outline" className="text-[10px]">
-                                                {COMMENT_TYPE_LABELS[c.comment_type] ||
-                                                    c.comment_type}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {new Date(c.comment_date).toLocaleDateString('ko-KR')}
-                                        </TableCell>
-                                        <TableCell className="text-xs max-w-xs truncate">
-                                            {c.parsed_summary || c.raw_content || '-'}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {c.is_confirmed ? '✓' : '-'}
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
+                    <VirtualDataTable data={comments} columns={commentColumns} />
                 </CardContent>
             </Card>
 

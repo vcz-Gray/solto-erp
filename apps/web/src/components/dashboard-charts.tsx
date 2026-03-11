@@ -48,7 +48,7 @@ export default function DashboardCharts({
                             <CartesianGrid strokeDasharray="3 3" />
                             <XAxis dataKey="month" tick={{ fontSize: 10 }} />
                             <YAxis tick={{ fontSize: 10 }} tickFormatter={fmt} />
-                            <Tooltip formatter={(v: number) => v.toLocaleString()} />
+                            <Tooltip formatter={(v: unknown) => Number(v).toLocaleString()} />
                             <Legend wrapperStyle={{ fontSize: 11 }} />
                             <Bar dataKey="orders" name="수주" fill="#3b82f6" />
                             <Bar dataKey="shipped" name="출고" fill="#22c55e" />
@@ -68,7 +68,7 @@ export default function DashboardCharts({
                             <CartesianGrid strokeDasharray="3 3" />
                             <XAxis dataKey="month" tick={{ fontSize: 10 }} />
                             <YAxis tick={{ fontSize: 10 }} tickFormatter={fmt} />
-                            <Tooltip formatter={(v: number) => v.toLocaleString()} />
+                            <Tooltip formatter={(v: unknown) => Number(v).toLocaleString()} />
                             <Legend wrapperStyle={{ fontSize: 11 }} />
                             <Line
                                 type="monotone"
@@ -106,8 +106,8 @@ export default function DashboardCharts({
                                 cy="50%"
                                 outerRadius={80}
                                 dataKey="value"
-                                label={({ name, percent }) =>
-                                    `${name} ${(percent * 100).toFixed(0)}%`
+                                label={({ name, percent }: { name?: string; percent?: number }) =>
+                                    `${name || ''} ${((percent ?? 0) * 100).toFixed(0)}%`
                                 }
                             >
                                 {brandKpis.map((_, i) => (
@@ -136,7 +136,7 @@ export default function DashboardCharts({
                                 tick={{ fontSize: 10 }}
                                 width={80}
                             />
-                            <Tooltip formatter={(v: number) => v.toLocaleString()} />
+                            <Tooltip formatter={(v: unknown) => Number(v).toLocaleString()} />
                             <Legend wrapperStyle={{ fontSize: 11 }} />
                             <Bar dataKey="totalOrders" name="수주" fill="#3b82f6" />
                             <Bar dataKey="totalShipped" name="출고" fill="#22c55e" />

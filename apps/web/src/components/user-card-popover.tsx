@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Popover, PopoverTrigger, PopoverContent, Badge } from '@solto/ui';
 import { Mail, Phone } from 'lucide-react';
 import { createClient } from '@solto/supabase/client';
@@ -9,7 +9,7 @@ interface UserInfo {
     full_name: string;
     email: string;
     role: string;
-    department: string | null;
+    team: string | null;
     phone: string | null;
 }
 
@@ -28,13 +28,11 @@ export function UserCardPopover({ userId, userName, children }: UserCardPopoverP
         if (!userId && !userName) return;
         setLoading(true);
         const supabase = createClient();
-        let query = supabase
-            .from('user_profiles')
-            .select('full_name, email, role, department, phone');
+        let query = supabase.from('user_profiles').select('full_name, email, role, team, phone');
         if (userId) query = query.eq('id', userId);
         else if (userName) query = query.eq('full_name', userName);
         const { data } = await query.single();
-        if (data) setUser(data as unknown as UserInfo);
+        if (data) setUser(data);
         setLoading(false);
     }
 
@@ -59,8 +57,8 @@ export function UserCardPopover({ userId, userName, children }: UserCardPopoverP
                                 </Badge>
                             </div>
                         </div>
-                        {user.department && (
-                            <div className="text-xs text-muted-foreground">{user.department}</div>
+                        {user.team && (
+                            <div className="text-xs text-muted-foreground">{user.team}</div>
                         )}
                         <div className="space-y-1 text-xs">
                             <div className="flex items-center gap-1.5">

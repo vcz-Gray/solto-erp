@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { getPIDocuments } from '@/actions/pi';
 import type { PIDocument, PIFilters } from '@solto/shared';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import {
     Card,
     CardContent,
@@ -17,6 +16,7 @@ import {
     SelectTrigger,
     SelectValue,
     Badge,
+    VirtualDataTable,
 } from '@solto/ui';
 
 const STATUS_BADGE: Record<
@@ -42,9 +42,7 @@ const columns: ColumnDef<PIDocument>[] = [
         id: 'supplier',
         header: '업체',
         cell: ({ row }) => {
-            const pi = row.original as unknown as Record<string, unknown> & {
-                suppliers?: { name: string };
-            };
+            const pi = row.original as { suppliers?: { name: string } };
             return <span className="text-xs">{pi.suppliers?.name || '-'}</span>;
         },
     },
@@ -71,7 +69,7 @@ const columns: ColumnDef<PIDocument>[] = [
         accessorKey: 'total_amount',
         header: '총 금액',
         cell: ({ row }) => (
-            <span className="text-right text-xs block">${fmt(row.original.total_amount)}</span>
+            <span className="text-right text-xs block">${fmt(row.original.total_amount ?? 0)}</span>
         ),
     },
     {
@@ -83,8 +81,8 @@ const columns: ColumnDef<PIDocument>[] = [
         accessorKey: 'status',
         header: '상태',
         cell: ({ row }) => {
-            const badge = STATUS_BADGE[row.original.status] ?? {
-                label: row.original.status,
+            const badge = STATUS_BADGE[row.original.status ?? ''] ?? {
+                label: row.original.status ?? '',
                 variant: 'secondary' as const,
             };
             return (
@@ -118,7 +116,7 @@ export default function PIHistoryPage() {
     const totalPages = Math.ceil(total / (filters.pageSize || 20));
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">PI 이력</h1>
                 <Button variant="outline" size="sm" onClick={() => router.push('/pi')}>
@@ -176,12 +174,14 @@ export default function PIHistoryPage() {
                 </Select>
             </div>
 
-            <DataTable
-                columns={columns}
-                data={data}
-                loading={loading}
-                emptyMessage="PI 이력이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={data}
+                    loading={loading}
+                    emptyMessage="PI 이력이 없습니다"
+                />
+            </div>
 
             {totalPages > 1 && (
                 <div className="flex items-center justify-center gap-2">

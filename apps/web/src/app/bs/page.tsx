@@ -15,9 +15,9 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const STATUS_BADGE: Record<
     string,
@@ -39,7 +39,6 @@ export default function BSListPage() {
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
     const [filters, setFilters] = useState<BSFilters>({
-        record_type: tab,
         page: 1,
         pageSize: 20,
         sortField: 'processed_date',
@@ -48,8 +47,16 @@ export default function BSListPage() {
 
     const fetchData = useCallback(async () => {
         setLoading(true);
-        const result = await getBSRecords({ ...filters, record_type: tab });
-        setRecords(result.data);
+        const result = await getBSRecords({
+            region: filters.region,
+            brand: filters.brand,
+            approval_status: filters.approval_status,
+            date_from: filters.date_from,
+            date_to: filters.date_to,
+            page: filters.page,
+            pageSize: filters.pageSize,
+        });
+        setRecords(result.data as BSRecord[]);
         setTotal(result.total);
         setLoading(false);
     }, [filters, tab]);
@@ -60,7 +67,7 @@ export default function BSListPage() {
 
     function switchTab(t: RecordType) {
         setTab(t);
-        setFilters({ ...filters, record_type: t, page: 1 });
+        setFilters({ ...filters, page: 1 });
         router.replace(`/bs?tab=${t}`);
     }
 
@@ -145,7 +152,7 @@ export default function BSListPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">B&S 장부</h1>
             <div className="flex gap-2">
                 <Button
@@ -262,7 +269,9 @@ export default function BSListPage() {
                     </div>
                 </CardContent>
             </Card>
-            <DataTable columns={columns} data={records} loading={loading} />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={records} loading={loading} />
+            </div>
             <div className="flex items-center justify-between text-xs">
                 <div className="flex gap-4 text-gray-600">
                     <span>매입 합계: {fmt(sumBuying)}</span>

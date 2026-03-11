@@ -78,12 +78,12 @@ export default function NotificationsPage() {
     const filtered = notifications.filter((n) => {
         if (tab === 'unread' && n.is_read) return false;
         if (tab === 'read' && !n.is_read) return false;
-        if (eventFilter !== 'all' && n.event_type !== eventFilter) return false;
+        if (eventFilter !== 'all' && n.type !== eventFilter) return false;
         return true;
     });
 
     const unreadCount = notifications.filter((n) => !n.is_read).length;
-    const eventTypes = [...new Set(notifications.map((n) => n.event_type).filter(Boolean))];
+    const eventTypes = [...new Set(notifications.map((n) => n.type).filter(Boolean))];
 
     return (
         <div className="p-6 space-y-4">
@@ -153,7 +153,7 @@ export default function NotificationsPage() {
                                                 <span className="text-sm font-medium">
                                                     {n.title}
                                                 </span>
-                                                {n.event_type && (
+                                                {n.type && (
                                                     <Badge
                                                         variant={
                                                             (PRIORITY_COLORS[(n as any).priority] ||
@@ -161,7 +161,7 @@ export default function NotificationsPage() {
                                                         }
                                                         className="text-[10px]"
                                                     >
-                                                        {EVENT_LABELS[n.event_type] || n.event_type}
+                                                        {EVENT_LABELS[n.type] || n.type}
                                                     </Badge>
                                                 )}
                                             </div>
@@ -171,7 +171,9 @@ export default function NotificationsPage() {
                                                 </p>
                                             )}
                                             <span className="text-xs text-muted-foreground">
-                                                {new Date(n.created_at).toLocaleString('ko-KR')}
+                                                {n.created_at
+                                                    ? new Date(n.created_at).toLocaleString('ko-KR')
+                                                    : ''}
                                             </span>
                                         </div>
                                         <div className="flex items-center gap-1 shrink-0">

@@ -46,8 +46,8 @@ export function ProjectionComparisonChart({ data }: { data: ProjectionVsActual[]
                         <XAxis dataKey="label" tick={{ fontSize: 10 }} />
                         <YAxis tick={{ fontSize: 10 }} tickFormatter={fmt} />
                         <Tooltip
-                            formatter={(v: number, name: string) => [
-                                v.toLocaleString(),
+                            formatter={(v, name) => [
+                                Number(v).toLocaleString(),
                                 name === 'projected' ? '예측' : name === 'actual' ? '실적' : '차이',
                             ]}
                         />
@@ -78,7 +78,9 @@ export function ProjectionDiffChart({ data }: { data: ProjectionVsActual[] }) {
                         <CartesianGrid strokeDasharray="3 3" />
                         <XAxis dataKey="label" tick={{ fontSize: 10 }} />
                         <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `${v}%`} />
-                        <Tooltip formatter={(v: number) => [`${v.toFixed(1)}%`, '차이율']} />
+                        <Tooltip
+                            formatter={(v: unknown) => [`${Number(v).toFixed(1)}%`, '차이율']}
+                        />
                         <ReferenceLine y={0} stroke="#666" />
                         <ReferenceLine y={20} stroke="#ef4444" strokeDasharray="3 3" label="±20%" />
                         <ReferenceLine y={-20} stroke="#ef4444" strokeDasharray="3 3" />
@@ -88,7 +90,8 @@ export function ProjectionDiffChart({ data }: { data: ProjectionVsActual[] }) {
                             label={{
                                 position: 'top',
                                 fontSize: 9,
-                                formatter: (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(0)}%`,
+                                formatter: (v: unknown) =>
+                                    `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(0)}%`,
                             }}
                         />
                     </BarChart>
@@ -114,7 +117,9 @@ export function AccuracyTrendChart({ data }: { data: AccuracyTrend[] }) {
                             domain={[0, 100]}
                             tickFormatter={(v) => `${v}%`}
                         />
-                        <Tooltip formatter={(v: number) => [`${v.toFixed(1)}%`, '정확도']} />
+                        <Tooltip
+                            formatter={(v: unknown) => [`${Number(v).toFixed(1)}%`, '정확도']}
+                        />
                         <Line
                             type="monotone"
                             dataKey="accuracy"

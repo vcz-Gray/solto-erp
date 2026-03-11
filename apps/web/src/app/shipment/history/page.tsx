@@ -19,9 +19,9 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const STATUS_BADGE: Record<
     string,
@@ -52,9 +52,7 @@ const columns: ColumnDef<Shipment, unknown>[] = [
         id: 'factory',
         header: '공장',
         cell: ({ row }) => {
-            const f = (row.original as unknown as Record<string, unknown>).factories as {
-                name: string;
-            } | null;
+            const f = (row.original as { factories?: { name: string } | null }).factories;
             return f?.name || '-';
         },
     },
@@ -68,34 +66,36 @@ const columns: ColumnDef<Shipment, unknown>[] = [
         accessorKey: 'total_quantity',
         header: '수량',
         cell: ({ row }) => (
-            <span className="text-right block">{fmt(row.original.total_quantity)}</span>
+            <span className="text-right block">{fmt(row.original.total_quantity ?? 0)}</span>
         ),
     },
     {
         accessorKey: 'total_rolls',
         header: '롤',
-        cell: ({ row }) => <span className="text-right block">{row.original.total_rolls}</span>,
+        cell: ({ row }) => (
+            <span className="text-right block">{row.original.total_rolls ?? '-'}</span>
+        ),
     },
     {
         accessorKey: 'total_buying_amount',
         header: '매입액',
         cell: ({ row }) => (
-            <span className="text-right block">{fmt(row.original.total_buying_amount)}</span>
+            <span className="text-right block">{fmt(row.original.total_buying_amount ?? 0)}</span>
         ),
     },
     {
         accessorKey: 'total_selling_amount',
         header: '매출액',
         cell: ({ row }) => (
-            <span className="text-right block">{fmt(row.original.total_selling_amount)}</span>
+            <span className="text-right block">{fmt(row.original.total_selling_amount ?? 0)}</span>
         ),
     },
     {
         accessorKey: 'status',
         header: '상태',
         cell: ({ row }) => {
-            const b = STATUS_BADGE[row.original.status] ?? {
-                label: row.original.status,
+            const b = STATUS_BADGE[row.original.status ?? ''] ?? {
+                label: row.original.status ?? '',
                 variant: 'secondary' as const,
             };
             return <Badge variant={b.variant}>{b.label}</Badge>;
@@ -139,7 +139,7 @@ export default function ShipmentHistoryPage() {
     const totalPages = Math.ceil(total / (filters.pageSize || 20));
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">출고 이력</h1>
             <Card>
                 <CardHeader className="pb-2">
@@ -243,12 +243,14 @@ export default function ShipmentHistoryPage() {
                     </div>
                 </CardContent>
             </Card>
-            <DataTable
-                columns={columns}
-                data={shipments}
-                loading={loading}
-                emptyMessage="출고 이력이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={shipments}
+                    loading={loading}
+                    emptyMessage="출고 이력이 없습니다"
+                />
+            </div>
             {totalPages > 1 && (
                 <div className="flex items-center justify-between text-xs">
                     <span className="text-gray-500">총 {total}건</span>

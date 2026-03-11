@@ -13,7 +13,7 @@ export async function getParseTemplates(supplierId?: string): Promise<POParseTem
         .order('created_at', { ascending: false });
     if (supplierId) query = query.eq('supplier_id', supplierId);
     const { data } = await query;
-    return (data || []) as unknown as POParseTemplate[];
+    return (data || []) as POParseTemplate[];
 }
 
 export async function createParseTemplate(
@@ -45,7 +45,7 @@ export async function createParseTemplate(
     }
 
     revalidatePath('/po/templates');
-    return { success: true, data: data as unknown as POParseTemplate };
+    return { success: true, data: data as POParseTemplate };
 }
 
 export async function updateParseTemplate(
@@ -77,7 +77,7 @@ export async function updateParseTemplate(
     }
 
     revalidatePath('/po/templates');
-    return { success: true, data: data as unknown as POParseTemplate };
+    return { success: true, data: data as POParseTemplate };
 }
 
 export async function toggleTemplateActive(id: string): Promise<ActionResult> {

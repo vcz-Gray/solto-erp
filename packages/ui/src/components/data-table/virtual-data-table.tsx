@@ -25,6 +25,8 @@ export interface VirtualDataTableProps<T> {
     globalFilter?: string;
     onRowClick?: (row: T) => void;
     getRowClassName?: (row: T) => string;
+    loading?: boolean;
+    emptyMessage?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -39,6 +41,8 @@ export function VirtualDataTable<T>({
     globalFilter = '',
     onRowClick,
     getRowClassName,
+    loading = false,
+    emptyMessage = '데이터가 없습니다.',
 }: VirtualDataTableProps<T>) {
     const scrollRef = useRef<HTMLDivElement>(null);
     const [sorting, setSorting] = useState<SortingState>([]);
@@ -198,9 +202,11 @@ export function VirtualDataTable<T>({
             </div>
 
             {/* Footer: row count - sticky at bottom */}
-            {rows.length === 0 ? (
+            {loading ? (
+                <div className="py-8 text-center text-xs text-gray-400 border-t">로딩 중...</div>
+            ) : rows.length === 0 ? (
                 <div className="py-8 text-center text-xs text-gray-400 border-t">
-                    데이터가 없습니다.
+                    {emptyMessage}
                 </div>
             ) : (
                 <div className="shrink-0 border-t bg-gray-50 px-3 py-1.5 text-xs text-gray-500">

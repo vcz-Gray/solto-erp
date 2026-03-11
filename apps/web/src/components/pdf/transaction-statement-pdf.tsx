@@ -174,7 +174,7 @@ interface TransactionStatementPdfProps {
 
 export function TransactionStatementPdf({ shipment }: TransactionStatementPdfProps) {
     const lines = shipment.lines || [];
-    const supplyTotal = shipment.total_selling_amount;
+    const supplyTotal = shipment.total_selling_amount ?? 0;
     const vatTotal = Math.round(supplyTotal * 0.1);
     const grandTotal = supplyTotal + vatTotal;
 

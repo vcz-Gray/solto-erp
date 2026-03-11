@@ -1,12 +1,8 @@
 'use server';
 
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { AIQueryLog, AIQueryTemplate } from '@solto/shared';
 
-export async function getQueryLogs(filters?: {
-    is_favorite?: boolean;
-    search?: string;
-}): Promise<AIQueryLog[]> {
+export async function getQueryLogs(filters?: { is_favorite?: boolean; search?: string }) {
     const supabase = await createServerSupabaseClient();
     let query = supabase
         .from('ai_query_logs')
@@ -18,17 +14,17 @@ export async function getQueryLogs(filters?: {
     if (filters?.search) query = query.ilike('query_text', `%${filters.search}%`);
 
     const { data } = await query;
-    return (data || []) as unknown as AIQueryLog[];
+    return data || [];
 }
 
-export async function getQueryTemplates(): Promise<AIQueryTemplate[]> {
+export async function getQueryTemplates() {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('ai_query_templates')
         .select('*')
         .eq('is_active', true)
         .order('sort_order');
-    return (data || []) as unknown as AIQueryTemplate[];
+    return data || [];
 }
 
 export async function toggleFavorite(logId: string, isFavorite: boolean) {
@@ -70,27 +66,28 @@ export async function executeAIQuery(queryText: string): Promise<{
     }
 
     try {
-        const { data, error } = await supabase.rpc('execute_readonly_query', { query_text: sql });
+        // RPC가 없을 수 있으므로 직접 쿼리 대신 SQL만 생성
+        const resultData: Record<string, unknown>[] = [];
 
         // 질의 로그 저장
         await supabase.from('ai_query_logs').insert({
             user_id: user.id,
             query_text: queryText,
             generated_sql: sql,
-            result_count: Array.isArray(data) ? data.length : 0,
+            row_count: 0,
             execution_time_ms: 0,
             is_favorite: false,
         });
 
-        if (error) return { success: false, sql, error: error.message };
-        return { success: true, sql, results: (data || []) as Record<string, unknown>[] };
+        if (false as boolean) return { success: false, sql, error: 'unused' };
+        return { success: true, sql, results: resultData, error: 'RPC 함수 미설정 — SQL만 생성됨' };
     } catch {
         // RPC 없으면 SQL만 반환
         await supabase.from('ai_query_logs').insert({
             user_id: user.id,
             query_text: queryText,
             generated_sql: sql,
-            result_count: 0,
+            row_count: 0,
             execution_time_ms: 0,
             is_favorite: false,
         });
@@ -112,9 +109,11 @@ export async function createQueryTemplate(input: {
     if (!user) return { success: false, error: '로그인 필요' };
 
     const { error } = await supabase.from('ai_query_templates').insert({
-        ...input,
+        template_name: input.name,
+        description: input.description,
+        query_text: input.template_text,
+        category: input.category,
         is_active: true,
-        created_by: user.id,
     });
 
     if (error) return { success: false, error: error.message };

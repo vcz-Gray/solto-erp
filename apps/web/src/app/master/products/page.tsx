@@ -12,6 +12,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -21,7 +22,6 @@ import {
     updateProduct,
     type ProductFilters,
 } from '@/actions/products';
-import { DataTable } from '@/components/data-table';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ProductFormDialog } from './_components/product-form-dialog';
 import { ProductAliasDialog } from './_components/product-alias-dialog';
@@ -171,7 +171,7 @@ export default function ProductsPage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">제품 관리</h1>
                 <Button size="sm" onClick={openCreate}>
@@ -242,16 +242,14 @@ export default function ProductsPage() {
             </div>
 
             {/* Table */}
-            <DataTable
-                columns={columnsWithActions}
-                data={products}
-                searchKey="canonical_name"
-                searchPlaceholder="제품명, 코드, T코드 검색..."
-                loading={loading}
-                pageSize={pageSize}
-                emptyMessage="제품이 없습니다"
-                emptyDescription="새 제품을 등록해 주세요"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columnsWithActions}
+                    data={products}
+                    loading={loading}
+                    emptyMessage="제품이 없습니다"
+                />
+            </div>
 
             {/* Dialogs */}
             <ProductFormDialog

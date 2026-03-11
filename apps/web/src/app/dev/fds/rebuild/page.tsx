@@ -25,8 +25,10 @@ import {
     DialogHeader,
     DialogTitle,
     DialogFooter,
+    VirtualDataTable,
 } from '@solto/ui';
 import { FileText, Plus, Save, GitCompare } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
 
 interface FDSRecord {
     id: string;
@@ -65,16 +67,24 @@ export default function FDSRebuildPage() {
         const supabase = createClient();
         supabase
             .from('development_records')
-            .select('id, product_name, season_code, brand, fds_data, fds_version, created_at')
+            .select('id, item_name, brand, fds_data, created_at, seasons(code)')
             .not('fds_data', 'is', null)
             .order('created_at', { ascending: false })
             .then(({ data }) => {
                 setRecords(
-                    (data || []).map((r) => ({
-                        ...r,
-                        fds_data: (r.fds_data || {}) as Record<string, string | number>,
-                        version: r.fds_version || 1,
-                    })) as FDSRecord[],
+                    (data || []).map((r) => {
+                        const row = r as Record<string, unknown>;
+                        return {
+                            id: r.id,
+                            product_name: (r.item_name || '') as string,
+                            season_code: ((row.seasons as { code: string } | null)?.code ||
+                                '') as string,
+                            brand: r.brand,
+                            fds_data: (r.fds_data || {}) as Record<string, string | number>,
+                            version: 1,
+                            created_at: r.created_at || '',
+                        };
+                    }),
                 );
             });
     }, []);
@@ -89,7 +99,7 @@ export default function FDSRebuildPage() {
         const supabase = createClient();
         const { error } = await supabase
             .from('development_records')
-            .update({ fds_data: editData, fds_version: (selected.version || 1) + 1 })
+            .update({ fds_data: editData })
             .eq('id', selected.id);
         if (error) {
             toast.error('저장 실패');
@@ -98,6 +108,49 @@ export default function FDSRebuildPage() {
         toast.success('FDS가 업데이트되었습니다');
         setSelected({ ...selected, fds_data: editData, version: (selected.version || 1) + 1 });
     };
+
+    interface CompareRow {
+        key: string;
+        label: string;
+        current: string;
+        previous: string;
+        changed: string;
+    }
+
+    const compareColumns: ColumnDef<CompareRow>[] = [
+        {
+            accessorKey: 'label',
+            header: '항목',
+            cell: ({ row }) => <span className="font-medium">{row.original.label}</span>,
+        },
+        {
+            accessorKey: 'current',
+            header: () => <div className="text-center">현재 ({compareRecord?.season_code})</div>,
+            cell: ({ row }) => <div className="text-center">{row.original.current}</div>,
+        },
+        {
+            accessorKey: 'previous',
+            header: () => <div className="text-center">이전</div>,
+            cell: ({ row }) => (
+                <div className="text-center text-muted-foreground">{row.original.previous}</div>
+            ),
+        },
+        {
+            accessorKey: 'changed',
+            header: () => <div className="text-center">변경</div>,
+            cell: ({ row }) => <div className="text-center">{row.original.changed}</div>,
+        },
+    ];
+
+    const compareData: CompareRow[] = compareRecord
+        ? FDS_FIELDS.map((f) => ({
+              key: f.key,
+              label: f.label,
+              current: String(compareRecord.fds_data[f.key] || '-'),
+              previous: '-',
+              changed: '-',
+          }))
+        : [];
 
     const filtered = records.filter(
         (r) => !search || r.product_name?.toLowerCase().includes(search.toLowerCase()),
@@ -213,37 +266,7 @@ export default function FDSRebuildPage() {
                         같은 제품의 다른 시즌 FDS와 비교합니다.
                     </div>
                     {compareRecord && (
-                        <div className="border rounded-lg overflow-auto">
-                            <table className="w-full text-sm">
-                                <thead className="bg-muted/50">
-                                    <tr>
-                                        <th className="p-2 text-left">항목</th>
-                                        <th className="p-2 text-center">
-                                            현재 ({compareRecord.season_code})
-                                        </th>
-                                        <th className="p-2 text-center">이전</th>
-                                        <th className="p-2 text-center">변경</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {FDS_FIELDS.map((f) => {
-                                        const current = String(
-                                            compareRecord.fds_data[f.key] || '-',
-                                        );
-                                        return (
-                                            <tr key={f.key} className="border-t">
-                                                <td className="p-2 font-medium">{f.label}</td>
-                                                <td className="p-2 text-center">{current}</td>
-                                                <td className="p-2 text-center text-muted-foreground">
-                                                    -
-                                                </td>
-                                                <td className="p-2 text-center">-</td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
+                        <VirtualDataTable data={compareData} columns={compareColumns} />
                     )}
                 </DialogContent>
             </Dialog>

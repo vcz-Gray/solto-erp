@@ -1,9 +1,9 @@
 'use server';
 
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { Projection, ProjectionFilters } from '@solto/shared';
+import type { ProjectionFilters } from '@solto/shared';
 
-export async function getProjections(filters?: ProjectionFilters): Promise<Projection[]> {
+export async function getProjections(filters?: ProjectionFilters) {
     const supabase = await createServerSupabaseClient();
     let query = supabase
         .from('projections')
@@ -20,7 +20,7 @@ export async function getProjections(filters?: ProjectionFilters): Promise<Proje
     if (filters?.projection_type) query = query.eq('projection_type', filters.projection_type);
 
     const { data } = await query;
-    return (data || []) as unknown as Projection[];
+    return data || [];
 }
 
 export async function getProjectionComparison(brand: string, seasonId: string) {
@@ -44,20 +44,14 @@ export async function getProjectionComparison(brand: string, seasonId: string) {
         .is('deleted_at', null);
 
     const totalProjected = (projections || []).reduce(
-        (s: number, p: Record<string, unknown>) => s + ((p.projected_quantity as number) || 0),
+        (s: number, p) => s + (p.projected_quantity || 0),
         0,
     );
-    const totalOrdered = (orders || []).reduce(
-        (s: number, o: Record<string, unknown>) => s + ((o.quantity as number) || 0),
-        0,
-    );
-    const totalShipped = (orders || []).reduce(
-        (s: number, o: Record<string, unknown>) => s + ((o.shipped_quantity as number) || 0),
-        0,
-    );
+    const totalOrdered = (orders || []).reduce((s: number, o) => s + (o.quantity || 0), 0);
+    const totalShipped = (orders || []).reduce((s: number, o) => s + (o.shipped_quantity || 0), 0);
 
     return {
-        projections: (projections || []) as unknown as Projection[],
+        projections: projections || [],
         summary: { totalProjected, totalOrdered, totalShipped },
     };
 }
@@ -108,9 +102,8 @@ export async function getProjectionVsActual(
     >();
 
     for (const p of projections || []) {
-        const pr = p as Record<string, unknown>;
-        const product = pr.products as Record<string, string> | null;
-        const color = pr.colors as Record<string, string> | null;
+        const product = p.products as { canonical_name: string } | null;
+        const color = p.colors as { canonical_name: string } | null;
         const key = `${p.product_id}_${p.color_id}`;
         if (!map.has(key)) {
             map.set(key, {
@@ -136,8 +129,8 @@ export async function getProjectionVsActual(
             });
         }
         const s = map.get(key)!;
-        s.ordered += (o.quantity as number) || 0;
-        s.shipped += (o.shipped_quantity as number) || 0;
+        s.ordered += o.quantity || 0;
+        s.shipped += o.shipped_quantity || 0;
     }
 
     return Array.from(map.values()).map((v) => ({

@@ -7,9 +7,16 @@ import {
     confirmMonthlyClosing,
 } from '@/actions/accounts-payable';
 import type { MonthlyClosing } from '@solto/shared';
-import { Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@solto/ui';
+import {
+    Badge,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    VirtualDataTable,
+} from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const fmt = (n: number) => n.toLocaleString('ko-KR');
 
@@ -18,17 +25,15 @@ const columns: ColumnDef<MonthlyClosing, unknown>[] = [
         id: 'supplier',
         header: '업체명',
         cell: ({ row }) => {
-            const s = (row.original as unknown as Record<string, unknown>).suppliers as Record<
-                string,
-                string
-            > | null;
+            const s = (row.original as { suppliers?: { name?: string } | null }).suppliers;
             return <span className="font-medium">{s?.name || '-'}</span>;
         },
     },
     {
         accessorKey: 'entity_type',
         header: '법인',
-        cell: ({ row }) => (row.original.entity_type === 'CORPORATE' ? '법인' : '개인'),
+        cell: ({ row }) =>
+            (row.original.entity_type as string | null) === 'CORPORATE' ? '법인' : '개인',
     },
     {
         accessorKey: 'receivable_balance',
@@ -86,21 +91,23 @@ export default function APClosingPage() {
 
     async function loadData() {
         setLoading(true);
-        const data = await getMonthlyClosings(Number(year), Number(month));
-        setClosings(data);
+        const data = await getMonthlyClosings({ year: Number(year), month: Number(month) });
+        setClosings(data as MonthlyClosing[]);
         setLoading(false);
     }
 
     async function handleCreate() {
         setProcessing(true);
-        await createMonthlyClosing(Number(year), Number(month));
+        await createMonthlyClosing({ closing_month: `${year}-${month.padStart(2, '0')}` });
         await loadData();
         setProcessing(false);
     }
     async function handleConfirm() {
         if (!confirm('마감을 확정하시겠습니까? 확정 후 수정이 불가합니다.')) return;
         setProcessing(true);
-        await confirmMonthlyClosing(Number(year), Number(month));
+        for (const c of closings) {
+            await confirmMonthlyClosing(c.id);
+        }
         await loadData();
         setProcessing(false);
     }
@@ -110,7 +117,7 @@ export default function APClosingPage() {
     const months = Array.from({ length: 12 }, (_, i) => (i + 1).toString());
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">월말 마감</h1>
             <div className="flex items-center gap-2">
                 <Select value={year} onValueChange={setYear}>
@@ -162,12 +169,14 @@ export default function APClosingPage() {
                     </div>
                 )}
             </div>
-            <DataTable
-                columns={columns}
-                data={closings}
-                loading={loading}
-                emptyMessage="마감 데이터가 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={closings}
+                    loading={loading}
+                    emptyMessage="마감 데이터가 없습니다"
+                />
+            </div>
         </div>
     );
 }

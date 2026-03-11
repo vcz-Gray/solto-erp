@@ -12,29 +12,29 @@ export interface Shipment {
     factory_id: string | null;
     supplier_id: string | null;
     season_id: string | null;
-    brand: Brand;
+    brand: string;
     invoice_number: string | null;
     shipment_date: string | null;
-    ship_method: ShipMethod | null;
+    ship_method: string | null;
     destination: string | null;
     origin: string | null;
     payment_terms: string | null;
-    total_lines: number;
-    total_quantity: number;
-    total_rolls: number;
-    total_weight_kg: number;
-    total_buying_amount: number;
-    total_selling_amount: number;
-    currency: string;
-    shipment_type: ShipmentType;
-    document_type: DocumentType;
-    status: ShipmentStatus;
+    total_lines: number | null;
+    total_quantity: number | null;
+    total_rolls: number | null;
+    total_weight_kg: number | null;
+    total_buying_amount: number | null;
+    total_selling_amount: number | null;
+    currency: string | null;
+    shipment_type: string | null;
+    document_type: string | null;
+    status: string | null;
     confirmed_by: string | null;
     confirmed_at: string | null;
     cancel_reason: string | null;
     notes: string | null;
-    created_at: string;
-    updated_at: string;
+    created_at: string | null;
+    updated_at: string | null;
     created_by: string | null;
     updated_by: string | null;
     deleted_at: string | null;
@@ -48,9 +48,9 @@ export interface ShipmentLine {
     product_name: string | null;
     color_name: string | null;
     shipped_quantity: number;
-    unit: string;
-    roll_count: number;
-    weight_kg: number;
+    unit: string | null;
+    roll_count: number | null;
+    weight_kg: number | null;
     buying_unit_price: number | null;
     selling_unit_price: number | null;
     buying_amount: number | null;
@@ -58,8 +58,8 @@ export interface ShipmentLine {
     hs_code: string | null;
     po_number: string | null;
     notes: string | null;
-    created_at: string;
-    updated_at: string;
+    created_at: string | null;
+    updated_at: string | null;
 }
 
 export interface HSCode {
@@ -119,8 +119,8 @@ export interface ShipmentFilters {
 
 /** 출고 상세 (조인 데이터 포함) */
 export interface ShipmentDetail extends Shipment {
-    factory?: { name: string };
-    supplier?: { name: string; short_name: string };
-    season?: { code: string };
+    factory?: { name: string } | null;
+    supplier?: { name: string; short_name: string } | null;
+    season?: { code: string } | null;
     lines: ShipmentLine[];
 }

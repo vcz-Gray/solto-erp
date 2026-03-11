@@ -6,7 +6,6 @@ import { shipmentCreateSchema } from '@solto/shared';
 import type {
     ActionResult,
     Shipment,
-    ShipmentDetail,
     ShipmentTargetLine,
     ShipmentFilters,
     Brand,
@@ -44,25 +43,24 @@ export async function getShipmentTargets(filters?: {
     if (error || !data) return [];
 
     return data.map((row) => {
-        const r = row as Record<string, unknown>;
-        const products = r.products as { canonical_name: string } | null;
-        const colors = r.colors as { canonical_name: string } | null;
+        const products = row.products as { canonical_name: string } | null;
+        const colors = row.colors as { canonical_name: string } | null;
         return {
-            id: r.id as string,
-            po_number: r.po_number as string | null,
-            supplier_name: r.supplier_name as string | null,
+            id: row.id,
+            po_number: row.po_number,
+            supplier_name: row.supplier_name,
             product_name: products?.canonical_name || null,
             color_name: colors?.canonical_name || null,
-            quantity: Number(r.quantity) || 0,
-            shipped_quantity: Number(r.shipped_quantity) || 0,
-            open_quantity: Number(r.open_quantity) || 0,
-            unit: (r.unit as string) || 'YD',
-            buying_price: r.buying_price != null ? Number(r.buying_price) : null,
-            selling_price: r.selling_price != null ? Number(r.selling_price) : null,
-            supplier_requested_etd: r.supplier_requested_etd as string | null,
-            factory_id: r.factory_id as string | null,
-            season_id: r.season_id as string,
-            brand: r.brand as Brand,
+            quantity: Number(row.quantity) || 0,
+            shipped_quantity: Number(row.shipped_quantity) || 0,
+            open_quantity: Number(row.open_quantity) || 0,
+            unit: row.unit || 'YD',
+            buying_price: row.buying_price != null ? Number(row.buying_price) : null,
+            selling_price: row.selling_price != null ? Number(row.selling_price) : null,
+            supplier_requested_etd: row.supplier_requested_etd,
+            factory_id: row.factory_id,
+            season_id: row.season_id,
+            brand: row.brand as Brand,
         };
     });
 }
@@ -161,9 +159,10 @@ export async function createAndConfirmShipment(input: {
         totalSelling = 0;
     const shipLines = d.lines.map((line, idx) => {
         const ol = olMap.get(line.order_line_id);
-        const olRecord = ol as Record<string, unknown> | undefined;
-        const products = olRecord?.products as { canonical_name: string } | null;
-        const colors = olRecord?.colors as { canonical_name: string } | null;
+        const products =
+            (ol as { products: { canonical_name: string } | null } | undefined)?.products ?? null;
+        const colors =
+            (ol as { colors: { canonical_name: string } | null } | undefined)?.colors ?? null;
         const buyPrice = ol ? Number(ol.buying_price) || 0 : 0;
         const sellPrice = ol ? Number(ol.selling_price) || 0 : 0;
 
@@ -241,7 +240,7 @@ export async function createAndConfirmShipment(input: {
         const totalOlQty = Number(ol.quantity) || 0;
         const newRowColor = newShipped >= totalOlQty ? 'ORANGE' : undefined;
 
-        const updateData: Record<string, unknown> = {
+        const updateData: { shipped_quantity: number; updated_by: string; row_color?: string } = {
             shipped_quantity: newShipped,
             updated_by: user.id,
         };
@@ -410,13 +409,11 @@ export async function createAndConfirmShipment(input: {
     revalidatePath('/shipment');
     revalidatePath('/weekly');
     revalidatePath('/bs');
-    return { success: true, data: shipment as unknown as Shipment };
+    return { success: true, data: shipment as Shipment };
 }
 
 /** 출고 목록 조회 */
-export async function getShipments(
-    filters: ShipmentFilters,
-): Promise<{ data: Shipment[]; total: number }> {
+export async function getShipments(filters: ShipmentFilters) {
     const supabase = await createServerSupabaseClient();
     const page = filters.page || 1;
     const pageSize = filters.pageSize || 20;
@@ -443,11 +440,11 @@ export async function getShipments(
 
     const { data, count, error } = await query;
     if (error) return { data: [], total: 0 };
-    return { data: (data || []) as unknown as Shipment[], total: count || 0 };
+    return { data: data || [], total: count || 0 };
 }
 
 /** 출고 상세 조회 */
-export async function getShipment(shipmentId: string): Promise<ShipmentDetail | null> {
+export async function getShipment(shipmentId: string) {
     const supabase = await createServerSupabaseClient();
 
     const { data: shipment } = await supabase
@@ -465,11 +462,11 @@ export async function getShipment(shipmentId: string): Promise<ShipmentDetail | 
         .order('line_number');
 
     return {
-        ...(shipment as unknown as Shipment),
-        factory: shipment.factories as unknown as { name: string } | undefined,
-        supplier: shipment.suppliers as unknown as { name: string; short_name: string } | undefined,
-        season: shipment.seasons as unknown as { code: string } | undefined,
-        lines: (lines || []) as unknown as import('@solto/shared').ShipmentLine[],
+        ...shipment,
+        factory: shipment.factories,
+        supplier: shipment.suppliers,
+        season: shipment.seasons,
+        lines: lines || [],
     };
 }
 
@@ -502,7 +499,11 @@ export async function cancelShipment(shipmentId: string, reason: string): Promis
                     (Number(ol.shipped_quantity) || 0) - Number(line.shipped_quantity),
                 );
                 const totalQty = Number(ol.quantity) || 0;
-                const updateData: Record<string, unknown> = {
+                const updateData: {
+                    shipped_quantity: number;
+                    updated_by: string;
+                    row_color?: string;
+                } = {
                     shipped_quantity: newShipped,
                     updated_by: user.id,
                 };
@@ -535,17 +536,17 @@ export async function cancelShipment(shipmentId: string, reason: string): Promis
         .eq('shipment_id', shipmentId);
 
     // SPEC-04 Task 5.3: 취소 이력 기록 (audit_logs)
-    await supabase
-        .from('audit_logs')
-        .insert({
-            entity_type: 'SHIPMENT',
-            entity_id: shipmentId,
+    try {
+        await supabase.from('audit_logs').insert({
+            table_name: 'shipments',
+            record_id: shipmentId,
             action: 'CANCEL',
-            details: { reason, cancelled_by: user.id },
-            created_by: user.id,
-        })
-        .then(() => {})
-        .catch(() => {}); // audit_logs 테이블이 없어도 무시
+            changed_fields: ['status'],
+            user_id: user.id,
+        });
+    } catch {
+        // audit_logs 테이블이 없어도 무시
+    }
 
     revalidatePath('/shipment');
     return { success: true, data: undefined };
@@ -581,14 +582,7 @@ export async function getShipmentDashboardByFactory(filters?: {
     if (filters?.brand) query = query.eq('brand', filters.brand);
 
     const { data } = await query;
-    const rows = (data || []) as unknown as Array<{
-        factory_id: string;
-        total_quantity: number;
-        total_rolls: number;
-        total_buying_amount: number;
-        total_selling_amount: number;
-        factories: { name: string } | null;
-    }>;
+    const rows = data || [];
 
     const map = new Map<
         string,
@@ -604,9 +598,10 @@ export async function getShipmentDashboardByFactory(filters?: {
     >();
 
     for (const r of rows) {
-        if (!map.has(r.factory_id)) {
-            map.set(r.factory_id, {
-                factory_id: r.factory_id,
+        const fid = r.factory_id || '';
+        if (!map.has(fid)) {
+            map.set(fid, {
+                factory_id: fid,
                 factory_name: r.factories?.name || '-',
                 totalShipments: 0,
                 totalQuantity: 0,
@@ -615,7 +610,7 @@ export async function getShipmentDashboardByFactory(filters?: {
                 totalSelling: 0,
             });
         }
-        const s = map.get(r.factory_id)!;
+        const s = map.get(fid)!;
         s.totalShipments++;
         s.totalQuantity += r.total_quantity || 0;
         s.totalRolls += r.total_rolls || 0;
@@ -656,13 +651,7 @@ export async function getShipmentDashboardBySupplier(filters?: {
     if (filters?.brand) query = query.eq('brand', filters.brand);
 
     const { data } = await query;
-    const rows = (data || []) as unknown as Array<{
-        supplier_id: string;
-        total_quantity: number;
-        total_buying_amount: number;
-        total_selling_amount: number;
-        suppliers: { name: string } | null;
-    }>;
+    const rows = data || [];
 
     const map = new Map<
         string,
@@ -791,7 +780,7 @@ export async function getPendingFactoryShipments(factoryId?: string): Promise<
     if (factoryId) query = query.eq('factory_id', factoryId);
 
     const { data } = await query;
-    return ((data || []) as unknown as Array<Record<string, unknown>>).map((r) => ({
+    return (data || []).map((r) => ({
         id: r.id as string,
         factory_id: r.factory_id as string,
         factory_name: (r.factories as { name: string } | null)?.name || '-',

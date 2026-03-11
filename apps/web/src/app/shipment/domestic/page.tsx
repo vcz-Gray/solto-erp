@@ -20,17 +20,19 @@ import {
     DialogHeader,
     DialogTitle,
     DialogFooter,
+    VirtualDataTable,
 } from '@solto/ui';
-import { Plus, Truck, Loader2, Mail, User } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { Plus, Truck, Loader2, User } from 'lucide-react';
 import { createClient } from '@solto/supabase/client';
 import { createDomesticSimpleShipment, getShipmentTargets } from '@/actions/shipment';
 
 interface Supplier {
     id: string;
     name: string;
-    email: string | null;
-    contact_person: string | null;
-    is_domestic: boolean;
+    contact_email: string | null;
+    contact_name: string | null;
+    region: string | null;
 }
 
 export default function DomesticShipmentPage() {
@@ -48,8 +50,8 @@ export default function DomesticShipmentPage() {
         const supabase = createClient();
         supabase
             .from('suppliers')
-            .select('id, name, email, contact_person, is_domestic')
-            .eq('is_domestic', true)
+            .select('id, name, contact_email, contact_name, region')
+            .eq('region', 'DOMESTIC')
             .order('name')
             .then(({ data }) => {
                 setSuppliers((data || []) as Supplier[]);
@@ -111,11 +113,12 @@ export default function DomesticShipmentPage() {
             .from('suppliers')
             .insert({
                 name: newSupplier.name,
-                email: newSupplier.email || null,
-                contact_person: newSupplier.contact || null,
-                is_domestic: true,
+                short_name: newSupplier.name,
+                contact_email: newSupplier.email || null,
+                contact_name: newSupplier.contact || null,
+                region: 'DOMESTIC',
             })
-            .select('id, name, email, contact_person, is_domestic')
+            .select('id, name, contact_email, contact_name, region')
             .single();
         if (error) {
             toast.error('업체 등록 실패');
@@ -128,8 +131,52 @@ export default function DomesticShipmentPage() {
         toast.success('국내 업체가 등록되었습니다');
     };
 
+    type TargetLine = Awaited<ReturnType<typeof getShipmentTargets>>[number];
+
+    const targetColumns: ColumnDef<TargetLine>[] = [
+        {
+            id: 'select',
+            header: () => (
+                <input
+                    type="checkbox"
+                    onChange={(e) => {
+                        if (e.target.checked) setSelectedLines(new Set(targets.map((t) => t.id)));
+                        else setSelectedLines(new Set());
+                    }}
+                />
+            ),
+            cell: ({ row }) => (
+                <input type="checkbox" checked={selectedLines.has(row.original.id)} readOnly />
+            ),
+        },
+        {
+            accessorKey: 'po_number',
+            header: 'PO',
+            cell: ({ row }) => <>{row.original.po_number || '-'}</>,
+        },
+        {
+            accessorKey: 'product_name',
+            header: '제품',
+            cell: ({ row }) => <>{row.original.product_name || '-'}</>,
+        },
+        {
+            accessorKey: 'color_name',
+            header: '칼라',
+            cell: ({ row }) => <>{row.original.color_name || '-'}</>,
+        },
+        {
+            accessorKey: 'open_quantity',
+            header: '잔량',
+            cell: ({ row }) => (
+                <span className="text-right block">
+                    {row.original.open_quantity.toLocaleString()} {row.original.unit}
+                </span>
+            ),
+        },
+    ];
+
     return (
-        <div className="p-6 space-y-6">
+        <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <div>
                     <h1 className="text-2xl font-semibold">국내 소규모 거래선 출고</h1>
@@ -161,9 +208,9 @@ export default function DomesticShipmentPage() {
                                             <div className="flex items-center gap-2">
                                                 <User className="size-3" />
                                                 {s.name}
-                                                {s.email && (
+                                                {s.contact_email && (
                                                     <span className="text-xs text-muted-foreground">
-                                                        ({s.email})
+                                                        ({s.contact_email})
                                                     </span>
                                                 )}
                                             </div>
@@ -216,61 +263,17 @@ export default function DomesticShipmentPage() {
                                 <Badge className="ml-2">{selectedLines.size}건 선택</Badge>
                             </CardTitle>
                         </CardHeader>
-                        <CardContent>
+                        <CardContent className="p-0">
                             {targets.length === 0 ? (
                                 <p className="text-sm text-muted-foreground py-8 text-center">
                                     업체를 선택하면 출고 가능한 라인이 표시됩니다
                                 </p>
                             ) : (
-                                <div className="border rounded-lg overflow-auto max-h-[500px]">
-                                    <table className="w-full text-sm">
-                                        <thead className="bg-muted/50 sticky top-0">
-                                            <tr>
-                                                <th className="p-2 w-8">
-                                                    <input
-                                                        type="checkbox"
-                                                        onChange={(e) => {
-                                                            if (e.target.checked)
-                                                                setSelectedLines(
-                                                                    new Set(
-                                                                        targets.map((t) => t.id),
-                                                                    ),
-                                                                );
-                                                            else setSelectedLines(new Set());
-                                                        }}
-                                                    />
-                                                </th>
-                                                <th className="p-2 text-left">PO</th>
-                                                <th className="p-2 text-left">제품</th>
-                                                <th className="p-2 text-left">칼라</th>
-                                                <th className="p-2 text-right">잔량</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {targets.map((t) => (
-                                                <tr
-                                                    key={t.id}
-                                                    className="border-t cursor-pointer hover:bg-muted/30"
-                                                    onClick={() => toggleLine(t.id)}
-                                                >
-                                                    <td className="p-2">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={selectedLines.has(t.id)}
-                                                            readOnly
-                                                        />
-                                                    </td>
-                                                    <td className="p-2">{t.po_number || '-'}</td>
-                                                    <td className="p-2">{t.product_name || '-'}</td>
-                                                    <td className="p-2">{t.color_name || '-'}</td>
-                                                    <td className="p-2 text-right">
-                                                        {t.open_quantity.toLocaleString()} {t.unit}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                <VirtualDataTable
+                                    data={targets}
+                                    columns={targetColumns}
+                                    onRowClick={(row) => toggleLine(row.id)}
+                                />
                             )}
                         </CardContent>
                     </Card>

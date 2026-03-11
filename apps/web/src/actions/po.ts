@@ -7,11 +7,9 @@ import type {
     ActionResult,
     PurchaseOrder,
     POParseLine,
-    POParseHistory,
     POFilters,
-    PurchaseOrderDetail,
-    FileAttachment,
-    POParseTemplate,
+    FieldMapping,
+    SpecialRules,
 } from '@solto/shared';
 
 export async function uploadPO(formData: FormData): Promise<ActionResult<PurchaseOrder>> {
@@ -134,10 +132,10 @@ export async function getPurchaseOrders(
 
     const { data, count, error } = await query;
     if (error) return { data: [], total: 0 };
-    return { data: (data || []) as unknown as PurchaseOrder[], total: count || 0 };
+    return { data: (data || []) as PurchaseOrder[], total: count || 0 };
 }
 
-export async function getPurchaseOrder(poId: string): Promise<PurchaseOrderDetail | null> {
+export async function getPurchaseOrder(poId: string) {
     const supabase = await createServerSupabaseClient();
 
     const { data: po } = await supabase
@@ -168,12 +166,12 @@ export async function getPurchaseOrder(poId: string): Promise<PurchaseOrderDetai
     ]);
 
     return {
-        ...(po as unknown as PurchaseOrder),
-        supplier: po.suppliers as unknown as { name: string; short_name: string } | undefined,
-        season: po.seasons as unknown as { code: string } | undefined,
-        parse_lines: (linesRes.data || []) as unknown as POParseLine[],
-        parse_history: (historyRes.data || []) as unknown as POParseHistory[],
-        files: (filesRes.data || []) as unknown as FileAttachment[],
+        ...po,
+        supplier: po.suppliers,
+        season: po.seasons,
+        parse_lines: linesRes.data || [],
+        parse_history: historyRes.data || [],
+        files: filesRes.data || [],
     };
 }
 
@@ -212,7 +210,7 @@ export async function updateParseLine(
         return { success: false, error: 'INTERNAL_ERROR', message: '라인 수정에 실패했습니다' };
     }
 
-    return { success: true, data: line as unknown as POParseLine };
+    return { success: true, data: line as POParseLine };
 }
 
 export async function approveAllLines(
@@ -345,14 +343,14 @@ export async function rejectAndReparse(poId: string): Promise<ActionResult> {
     return { success: true, data: undefined };
 }
 
-export async function getPOParseHistory(poId: string): Promise<POParseHistory[]> {
+export async function getPOParseHistory(poId: string) {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('po_parse_history')
         .select('*')
         .eq('purchase_order_id', poId)
         .order('performed_at', { ascending: false });
-    return (data || []) as unknown as POParseHistory[];
+    return data || [];
 }
 
 /** 템플릿 기반 PO 파싱 실행 */
@@ -395,7 +393,7 @@ export async function parsePOWithTemplate(
         return { success: false, error: 'NOT_FOUND', message: '첨부 파일이 없습니다' };
     }
 
-    const fileRecord = files[0] as unknown as FileAttachment;
+    const fileRecord = files[0]!;
 
     // 파일 다운로드
     const { data: fileData, error: dlError } = await supabase.storage
@@ -418,8 +416,8 @@ export async function parsePOWithTemplate(
         const arrayBuffer = await fileData.arrayBuffer();
         const workbook = read(arrayBuffer, { type: 'array' });
 
-        const tpl = template as unknown as POParseTemplate;
-        const specialRules = tpl.special_rules || {};
+        const tpl = template;
+        const specialRules = (tpl.special_rules || {}) as SpecialRules;
 
         // 시트 선택
         let sheetNames = workbook.SheetNames;
@@ -446,7 +444,7 @@ export async function parsePOWithTemplate(
 
             const result = parseSheetWithTemplate(
                 sheetData,
-                tpl.field_mapping,
+                tpl.field_mapping as FieldMapping,
                 tpl.data_start_row,
                 tpl.header_row,
                 specialRules,
@@ -727,10 +725,9 @@ export async function importFromCoachRMS(input: {
                     .insert({
                         po_number: row.rms_po_number,
                         supplier_id: coachSupplier?.id || null,
-                        supplier_name: 'COACH',
                         brand: 'COACH',
                         season_id: input.season_id,
-                        source: 'RMS',
+                        source_type: 'RMS',
                         status: 'PARSED',
                         total_lines: 0,
                         created_by: user.id,
@@ -746,8 +743,14 @@ export async function importFromCoachRMS(input: {
             }
 
             // 파싱 라인 생성
+            const { count: existingCount } = await supabase
+                .from('po_parse_lines')
+                .select('*', { count: 'exact', head: true })
+                .eq('purchase_order_id', poId);
+
             await supabase.from('po_parse_lines').insert({
                 purchase_order_id: poId,
+                line_number: (existingCount || 0) + 1,
                 raw_description: `${row.style_number} / ${row.color_name}`,
                 matched_product_id: product?.id || null,
                 matched_color_id: color?.id || null,
@@ -755,8 +758,7 @@ export async function importFromCoachRMS(input: {
                 parsed_unit: row.unit,
                 parsed_unit_price: row.unit_price,
                 parsed_delivery_date: row.delivery_date,
-                parse_confidence: product && color ? 0.95 : 0.5,
-                status: product && color ? 'MATCHED' : 'REVIEW',
+                line_status: product && color ? 'MATCHED' : 'REVIEW',
             });
 
             // PO total_lines 업데이트
@@ -790,7 +792,7 @@ export async function collectPOFromEmail(emailId: string): Promise<ActionResult<
     // 이메일 로그에서 첨부파일 정보 조회
     const { data: email } = await supabase
         .from('email_logs')
-        .select('id, subject, from_address, attachments')
+        .select('id, subject, from_address')
         .eq('id', emailId)
         .single();
 
@@ -801,7 +803,7 @@ export async function collectPOFromEmail(emailId: string): Promise<ActionResult<
     const { data: supplier } = await supabase
         .from('suppliers')
         .select('id, name')
-        .ilike('email', `%${fromAddr.split('@')[1] || ''}%`)
+        .ilike('contact_email', `%${fromAddr.split('@')[1] || ''}%`)
         .limit(1)
         .single();
 
@@ -811,10 +813,9 @@ export async function collectPOFromEmail(emailId: string): Promise<ActionResult<
         .insert({
             po_number: `EMAIL-${Date.now()}`,
             supplier_id: supplier?.id || null,
-            supplier_name: supplier?.name || fromAddr,
             brand: 'MK',
-            source: 'EMAIL',
-            status: 'UPLOADED',
+            source_type: 'EMAIL',
+            status: 'RECEIVED',
             total_lines: 0,
             notes: `이메일 수집: ${email.subject || ''}`,
             created_by: user.id,
@@ -827,7 +828,12 @@ export async function collectPOFromEmail(emailId: string): Promise<ActionResult<
     // 이메일 처리 완료 표시
     await supabase
         .from('email_logs')
-        .update({ is_processed: true, category: 'PO', reference_id: po.id })
+        .update({
+            is_processed: true,
+            category: 'PO',
+            linked_entity_type: 'purchase_order',
+            linked_entity_id: po.id,
+        })
         .eq('id', emailId);
 
     revalidatePath('/po');

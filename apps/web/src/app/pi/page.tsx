@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { getPITargets, createPI } from '@/actions/pi';
 import { getActiveSeasons } from '@/actions/master-data';
-import type { PITargetGroup, Brand, Season } from '@solto/shared';
+import type { PITargetGroup, Brand, Season, PITargetLine } from '@solto/shared';
 import {
     Card,
     CardContent,
@@ -17,14 +17,10 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
+    VirtualDataTable,
     Badge,
 } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
 export default function PITargetsPage() {
@@ -37,7 +33,6 @@ export default function PITargetsPage() {
     const [seasonFilter, setSeasonFilter] = useState<string>('ALL');
     const [search, setSearch] = useState('');
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
-    const [selected, setSelected] = useState<Map<string, Set<string>>>(new Map());
 
     useEffect(() => {
         loadData();
@@ -71,38 +66,9 @@ export default function PITargetsPage() {
         });
     }
 
-    function toggleSelectAll(key: string, group: PITargetGroup) {
-        setSelected((prev) => {
-            const next = new Map(prev);
-            const current = next.get(key) || new Set<string>();
-            if (current.size === group.order_lines.length) {
-                next.delete(key);
-            } else {
-                next.set(key, new Set(group.order_lines.map((l) => l.id)));
-            }
-            return next;
-        });
-    }
-
-    function toggleSelectLine(key: string, lineId: string) {
-        setSelected((prev) => {
-            const next = new Map(prev);
-            const current = new Set(next.get(key) || []);
-            if (current.has(lineId)) current.delete(lineId);
-            else current.add(lineId);
-            if (current.size === 0) next.delete(key);
-            else next.set(key, current);
-            return next;
-        });
-    }
-
     async function handleCreatePI(group: PITargetGroup) {
         const key = `${group.supplier_name}__${group.brand}`;
-        const selectedIds = selected.get(key);
-        const ids =
-            selectedIds && selectedIds.size > 0
-                ? [...selectedIds]
-                : group.order_lines.map((l) => l.id);
+        const ids = group.order_lines.map((l) => l.id);
 
         if (!group.supplier_id) {
             toast.error('업체 정보가 없습니다');
@@ -136,8 +102,53 @@ export default function PITargetsPage() {
     const fmt = (n: number) =>
         n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+    const piLineColumns: ColumnDef<PITargetLine>[] = [
+        {
+            accessorKey: 'po_number',
+            header: 'PO번호',
+            cell: ({ row }) => row.original.po_number || '-',
+        },
+        {
+            accessorKey: 'product_name',
+            header: '제품명',
+            cell: ({ row }) => row.original.product_name || '-',
+        },
+        {
+            accessorKey: 'color_name',
+            header: '칼라',
+            cell: ({ row }) => row.original.color_name || '-',
+        },
+        {
+            accessorKey: 'quantity',
+            header: '수량',
+            meta: { className: 'text-right' },
+            cell: ({ row }) => fmt(row.original.quantity),
+        },
+        { accessorKey: 'unit', header: '단위' },
+        {
+            accessorKey: 'selling_price',
+            header: '단가',
+            meta: { className: 'text-right' },
+            cell: ({ row }) =>
+                row.original.selling_price != null
+                    ? `$${row.original.selling_price.toFixed(4)}`
+                    : '-',
+        },
+        {
+            accessorKey: 'line_total',
+            header: '합계',
+            meta: { className: 'text-right' },
+            cell: ({ row }) => `$${fmt(row.original.line_total)}`,
+        },
+        {
+            accessorKey: 'supplier_requested_etd',
+            header: '납기일',
+            cell: ({ row }) => row.original.supplier_requested_etd || '-',
+        },
+    ];
+
     return (
-        <div className="space-y-4 p-4">
+        <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">PI 대상 목록</h1>
                 <Button variant="outline" size="sm" onClick={() => router.push('/pi/history')}>
@@ -192,8 +203,6 @@ export default function PITargetsPage() {
                     {groups.map((group) => {
                         const key = `${group.supplier_name}__${group.brand}`;
                         const isExpanded = expanded.has(key);
-                        const selectedLines = selected.get(key) || new Set<string>();
-                        const allSelected = selectedLines.size === group.order_lines.length;
 
                         return (
                             <Card key={key}>
@@ -236,75 +245,11 @@ export default function PITargetsPage() {
                                     </div>
                                 </CardHeader>
                                 {isExpanded && (
-                                    <CardContent className="pt-0">
-                                        <Table>
-                                            <TableHeader>
-                                                <TableRow>
-                                                    <TableHead className="w-8">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={allSelected}
-                                                            onChange={() =>
-                                                                toggleSelectAll(key, group)
-                                                            }
-                                                        />
-                                                    </TableHead>
-                                                    <TableHead>PO번호</TableHead>
-                                                    <TableHead>제품명</TableHead>
-                                                    <TableHead>칼라</TableHead>
-                                                    <TableHead className="text-right">
-                                                        수량
-                                                    </TableHead>
-                                                    <TableHead>단위</TableHead>
-                                                    <TableHead className="text-right">
-                                                        단가
-                                                    </TableHead>
-                                                    <TableHead className="text-right">
-                                                        합계
-                                                    </TableHead>
-                                                    <TableHead>납기일</TableHead>
-                                                </TableRow>
-                                            </TableHeader>
-                                            <TableBody>
-                                                {group.order_lines.map((line) => (
-                                                    <TableRow key={line.id}>
-                                                        <TableCell>
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={selectedLines.has(line.id)}
-                                                                onChange={() =>
-                                                                    toggleSelectLine(key, line.id)
-                                                                }
-                                                            />
-                                                        </TableCell>
-                                                        <TableCell className="text-xs">
-                                                            {line.po_number || '-'}
-                                                        </TableCell>
-                                                        <TableCell className="text-xs">
-                                                            {line.product_name || '-'}
-                                                        </TableCell>
-                                                        <TableCell className="text-xs">
-                                                            {line.color_name || '-'}
-                                                        </TableCell>
-                                                        <TableCell className="text-right text-xs">
-                                                            {fmt(line.quantity)}
-                                                        </TableCell>
-                                                        <TableCell className="text-xs">
-                                                            {line.unit}
-                                                        </TableCell>
-                                                        <TableCell className="text-right text-xs">
-                                                            ${line.selling_price?.toFixed(4) || '-'}
-                                                        </TableCell>
-                                                        <TableCell className="text-right text-xs">
-                                                            ${fmt(line.line_total)}
-                                                        </TableCell>
-                                                        <TableCell className="text-xs">
-                                                            {line.supplier_requested_etd || '-'}
-                                                        </TableCell>
-                                                    </TableRow>
-                                                ))}
-                                            </TableBody>
-                                        </Table>
+                                    <CardContent className="p-0 pt-0">
+                                        <VirtualDataTable
+                                            data={group.order_lines}
+                                            columns={piLineColumns}
+                                        />
                                     </CardContent>
                                 )}
                             </Card>

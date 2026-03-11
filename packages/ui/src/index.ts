@@ -152,3 +152,9 @@ export {
 
 // Toast (Sonner)
 export { Toaster } from './components/ui/sonner';
+
+// Additional components
+export { Progress } from './components/ui/progress';
+export { Switch } from './components/ui/switch';
+export { Textarea } from './components/ui/textarea';
+export { Checkbox } from './components/ui/checkbox';

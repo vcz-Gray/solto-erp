@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@solto/supabase/client';
-import { Card, CardContent, Badge, Button } from '@solto/ui';
+import { Card, CardContent, Badge, Button, VirtualDataTable } from '@solto/ui';
 import { LayoutGrid, Table2 } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 interface ProductionItem {
     id: string;
@@ -73,23 +72,22 @@ export default function ProductionTogglePage() {
         supabase
             .from('production_tracking')
             .select(
-                'id, product_name, color_name, current_stage, batch_number, quantity, factory_id, updated_at, factories(name)',
+                'id, batch_number, batch_qty, current_stage_id, factory_id, updated_at, factories(name), order_lines(product_id, color_id)',
             )
-            .is('deleted_at', null)
             .order('updated_at', { ascending: false })
             .then(({ data }) => {
                 setItems(
                     (data || []).map((r) => {
                         const row = r as Record<string, unknown>;
                         return {
-                            id: row.id as string,
-                            product_name: row.product_name as string,
-                            color_name: row.color_name as string,
-                            stage: row.current_stage as string,
-                            batch_number: row.batch_number as number,
-                            quantity: row.quantity as number,
+                            id: r.id,
+                            product_name: '',
+                            color_name: '',
+                            stage: (r.current_stage_id || '') as string,
+                            batch_number: r.batch_number,
+                            quantity: r.batch_qty ?? 0,
                             factory_name: (row.factories as { name: string } | null)?.name || null,
-                            updated_at: row.updated_at as string,
+                            updated_at: (r.updated_at || '') as string,
                         };
                     }),
                 );
@@ -98,7 +96,7 @@ export default function ProductionTogglePage() {
     }, []);
 
     return (
-        <div className="p-6 space-y-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">공정 현황</h1>
                 <div className="flex items-center gap-2">
@@ -164,14 +162,9 @@ export default function ProductionTogglePage() {
                     })}
                 </div>
             ) : (
-                <DataTable
-                    columns={columns}
-                    data={items}
-                    loading={loading}
-                    searchKey="product_name"
-                    searchPlaceholder="제품명 검색..."
-                    pageSize={20}
-                />
+                <div className="flex-1 min-h-0">
+                    <VirtualDataTable columns={columns} data={items} loading={loading} />
+                </div>
             )}
         </div>
     );

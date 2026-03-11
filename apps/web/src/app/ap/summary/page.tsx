@@ -2,8 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
-import { Card, CardContent, CardHeader, CardTitle, Input } from '@solto/ui';
+import { Card, CardContent, CardHeader, CardTitle, Input, VirtualDataTable } from '@solto/ui';
 import { toast } from 'sonner';
 import { getAPMonthlySummary, getAPExportData } from '@/actions/accounts-payable';
 import { LoadingButton } from '@/components/loading-button';
@@ -85,11 +84,11 @@ export default function APSummaryPage() {
             const data = await getAPExportData();
             const { utils, writeFile } = await import('xlsx');
             const rows = data.map((r) => ({
-                업체: (r.suppliers as { name: string } | null)?.name || r.supplier_name || '',
+                업체: '',
                 유형: r.transaction_type === 'RECEIVABLE' ? '미수금' : '미지급금',
                 금액: r.amount,
-                결제액: r.paid_amount,
-                잔액: r.remaining_amount,
+                결제액: r.paid_amount ?? 0,
+                잔액: r.amount - (r.paid_amount ?? 0),
                 통화: r.currency,
                 만기일: r.due_date,
                 상태: r.status,
@@ -106,7 +105,7 @@ export default function APSummaryPage() {
     }
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">물품대 요약 리포트</h1>
                 <div className="flex gap-2">
@@ -180,14 +179,10 @@ export default function APSummaryPage() {
                         </Card>
                     </div>
 
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>업체별 현황</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <DataTable columns={supplierColumns} data={summary.bySupplier} />
-                        </CardContent>
-                    </Card>
+                    <h3 className="text-lg font-medium">업체별 현황</h3>
+                    <div className="flex-1 min-h-0">
+                        <VirtualDataTable columns={supplierColumns} data={summary.bySupplier} />
+                    </div>
                 </>
             ) : null}
         </div>

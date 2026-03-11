@@ -2,8 +2,17 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@solto/supabase/client';
-import { Card, CardContent, CardHeader, CardTitle, Badge, Progress } from '@solto/ui';
-import { AlertTriangle, Building2, DollarSign, Clock } from 'lucide-react';
+import {
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+    Badge,
+    Progress,
+    VirtualDataTable,
+} from '@solto/ui';
+import { AlertTriangle, Building2, DollarSign } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
 
 interface SupplierOverdue {
     supplier_id: string;
@@ -17,7 +26,7 @@ interface SupplierOverdue {
 
 export default function OverdueDashboardPage() {
     const [data, setData] = useState<SupplierOverdue[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [_loading, setLoading] = useState(true);
     const [totalOverdue, setTotalOverdue] = useState(0);
     const [totalCount, setTotalCount] = useState(0);
 
@@ -75,8 +84,60 @@ export default function OverdueDashboardPage() {
         return 'outline';
     };
 
+    const overdueColumns: ColumnDef<SupplierOverdue>[] = [
+        {
+            accessorKey: 'supplier_name',
+            header: '업체명',
+            cell: ({ row }) => <span className="font-medium">{row.original.supplier_name}</span>,
+        },
+        {
+            accessorKey: 'total_overdue',
+            header: () => <div className="text-right">연체 금액</div>,
+            cell: ({ row }) => (
+                <div className="text-right font-mono">
+                    {row.original.currency} {row.original.total_overdue.toLocaleString()}
+                </div>
+            ),
+        },
+        {
+            accessorKey: 'overdue_count',
+            header: () => <div className="text-center">건수</div>,
+            cell: ({ row }) => <div className="text-center">{row.original.overdue_count}</div>,
+        },
+        {
+            accessorKey: 'days_overdue_max',
+            header: () => <div className="text-center">최대 연체일</div>,
+            cell: ({ row }) => (
+                <div className="text-center">
+                    <Badge variant={severityColor(row.original.days_overdue_max)}>
+                        {row.original.days_overdue_max}일
+                    </Badge>
+                </div>
+            ),
+        },
+        {
+            accessorKey: 'oldest_due_date',
+            header: '최초 만기일',
+            cell: ({ row }) => <span className="text-xs">{row.original.oldest_due_date}</span>,
+        },
+        {
+            id: 'severity',
+            header: () => <div className="text-center">심각도</div>,
+            cell: ({ row }) => (
+                <div className="text-center">
+                    <div className="w-20 mx-auto">
+                        <Progress
+                            value={Math.min(100, row.original.days_overdue_max * 3)}
+                            className="h-2"
+                        />
+                    </div>
+                </div>
+            ),
+        },
+    ];
+
     return (
-        <div className="p-6 space-y-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-2xl font-semibold">업체별 연체 현황 대시보드</h1>
 
             <div className="grid gap-4 sm:grid-cols-3">
@@ -115,55 +176,9 @@ export default function OverdueDashboardPage() {
                 </Card>
             </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-sm">업체별 연체 현황</CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                    <table className="w-full text-sm">
-                        <thead className="bg-muted/50">
-                            <tr>
-                                <th className="p-3 text-left">업체명</th>
-                                <th className="p-3 text-right">연체 금액</th>
-                                <th className="p-3 text-center">건수</th>
-                                <th className="p-3 text-center">최대 연체일</th>
-                                <th className="p-3 text-left">최초 만기일</th>
-                                <th className="p-3 text-center">심각도</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {data.map((d) => (
-                                <tr key={d.supplier_id} className="border-t">
-                                    <td className="p-3 font-medium">{d.supplier_name}</td>
-                                    <td className="p-3 text-right font-mono">
-                                        {d.currency} {d.total_overdue.toLocaleString()}
-                                    </td>
-                                    <td className="p-3 text-center">{d.overdue_count}</td>
-                                    <td className="p-3 text-center">
-                                        <Badge variant={severityColor(d.days_overdue_max)}>
-                                            {d.days_overdue_max}일
-                                        </Badge>
-                                    </td>
-                                    <td className="p-3 text-xs">{d.oldest_due_date}</td>
-                                    <td className="p-3 text-center">
-                                        <div className="w-20 mx-auto">
-                                            <Progress
-                                                value={Math.min(100, d.days_overdue_max * 3)}
-                                                className="h-2"
-                                            />
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                    {data.length === 0 && !loading && (
-                        <p className="text-center text-muted-foreground py-8">
-                            연체 업체가 없습니다
-                        </p>
-                    )}
-                </CardContent>
-            </Card>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable data={data} columns={overdueColumns} />
+            </div>
         </div>
     );
 }

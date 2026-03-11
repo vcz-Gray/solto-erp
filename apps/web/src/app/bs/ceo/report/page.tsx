@@ -32,7 +32,10 @@ export default function CEOBSReportPage() {
         setGenerating(true);
         try {
             // Generate report data
-            const data = await getCEOBSSummary(month + '-01', month + '-31');
+            const data = await getCEOBSSummary({
+                date_from: month + '-01',
+                date_to: month + '-31',
+            });
             // In production, this would call an Edge Function to generate PDF/Excel
             setReportUrl(`/api/reports/ceo-bs?month=${month}&format=${format}`);
             toast.success(`CEO B&S 리포트 (${format}) 생성 완료`);

@@ -3,17 +3,8 @@
 import { useEffect, useState } from 'react';
 import { getParseTemplates, toggleTemplateActive } from '@/actions/po-templates';
 import type { POParseTemplate } from '@solto/shared';
-import {
-    Badge,
-    Button,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-    Skeleton,
-} from '@solto/ui';
+import { Badge, Button, VirtualDataTable, Skeleton } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
 export default function TemplatesPage() {
@@ -41,8 +32,44 @@ export default function TemplatesPage() {
         }
     };
 
+    const columns: ColumnDef<POParseTemplate>[] = [
+        { accessorKey: 'template_name', header: '템플릿명' },
+        {
+            accessorKey: 'file_format',
+            header: '파일 형식',
+            cell: ({ row }) => <Badge variant="outline">{row.original.file_format}</Badge>,
+        },
+        { accessorKey: 'header_row', header: '헤더 행' },
+        { accessorKey: 'data_start_row', header: '데이터 시작 행' },
+        { accessorKey: 'version', header: '버전', cell: ({ row }) => `v${row.original.version}` },
+        {
+            accessorKey: 'is_active',
+            header: '상태',
+            cell: ({ row }) => (
+                <Badge
+                    className={
+                        row.original.is_active
+                            ? 'bg-green-100 text-green-700'
+                            : 'bg-gray-100 text-gray-500'
+                    }
+                >
+                    {row.original.is_active ? '활성' : '비활성'}
+                </Badge>
+            ),
+        },
+        {
+            id: 'actions',
+            header: '액션',
+            cell: ({ row }) => (
+                <Button size="sm" variant="ghost" onClick={() => handleToggle(row.original.id)}>
+                    {row.original.is_active ? '비활성화' : '활성화'}
+                </Button>
+            ),
+        },
+    ];
+
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">파싱 템플릿 관리</h1>
                 <Button size="sm" disabled>
@@ -61,52 +88,9 @@ export default function TemplatesPage() {
                     등록된 파싱 템플릿이 없습니다.
                 </div>
             ) : (
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>템플릿명</TableHead>
-                            <TableHead>파일 형식</TableHead>
-                            <TableHead>헤더 행</TableHead>
-                            <TableHead>데이터 시작 행</TableHead>
-                            <TableHead>버전</TableHead>
-                            <TableHead>상태</TableHead>
-                            <TableHead>액션</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {templates.map((t) => (
-                            <TableRow key={t.id}>
-                                <TableCell className="font-medium">{t.template_name}</TableCell>
-                                <TableCell>
-                                    <Badge variant="outline">{t.file_format}</Badge>
-                                </TableCell>
-                                <TableCell>{t.header_row}</TableCell>
-                                <TableCell>{t.data_start_row}</TableCell>
-                                <TableCell>v{t.version}</TableCell>
-                                <TableCell>
-                                    <Badge
-                                        className={
-                                            t.is_active
-                                                ? 'bg-green-100 text-green-700'
-                                                : 'bg-gray-100 text-gray-500'
-                                        }
-                                    >
-                                        {t.is_active ? '활성' : '비활성'}
-                                    </Badge>
-                                </TableCell>
-                                <TableCell>
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() => handleToggle(t.id)}
-                                    >
-                                        {t.is_active ? '비활성화' : '활성화'}
-                                    </Button>
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+                <div className="flex-1 min-h-0">
+                    <VirtualDataTable data={templates} columns={columns} />
+                </div>
             )}
         </div>
     );

@@ -11,20 +11,20 @@ export interface PIDocument {
     pi_number: string;
     supplier_id: string | null;
     season_id: string | null;
-    brand: Brand;
-    document_format: PIDocumentFormat;
+    brand: string;
+    document_format: string | null;
     file_path: string | null;
-    total_lines: number;
-    total_quantity: number;
-    total_amount: number;
-    currency: string;
+    total_lines: number | null;
+    total_quantity: number | null;
+    total_amount: number | null;
+    currency: string | null;
     payment_terms: string | null;
-    status: PIStatus;
+    status: string | null;
     confirmed_by: string | null;
     confirmed_at: string | null;
     notes: string | null;
-    created_at: string;
-    updated_at: string;
+    created_at: string | null;
+    updated_at: string | null;
     created_by: string | null;
     updated_by: string | null;
     deleted_at: string | null;
@@ -38,12 +38,12 @@ export interface PIDocumentLine {
     product_name: string | null;
     color_name: string | null;
     quantity: number;
-    unit: string;
+    unit: string | null;
     unit_price: number | null;
     line_total: number | null;
     po_number: string | null;
     delivery_date: string | null;
-    created_at: string;
+    created_at: string | null;
 }
 
 export interface PISendLog {
@@ -51,13 +51,13 @@ export interface PISendLog {
     pi_document_id: string;
     recipient_email: string | null;
     email_subject: string | null;
-    email_body_template: string;
+    email_body_template: string | null;
     gmail_message_id: string | null;
-    send_status: PISendStatus;
+    send_status: string | null;
     error_message: string | null;
     sent_at: string | null;
     sent_by: string | null;
-    created_at: string;
+    created_at: string | null;
 }
 
 /** PI 대상 그룹 (업체별 그룹핑 결과) */
@@ -112,8 +112,8 @@ export interface PISendLogFilters {
 
 /** PI 상세 (조인 데이터 포함) */
 export interface PIDocumentDetail extends PIDocument {
-    supplier?: { name: string; short_name: string; contact_email: string | null };
-    season?: { code: string };
+    supplier?: { name: string; short_name: string; contact_email: string | null } | null;
+    season?: { code: string } | null;
     lines: PIDocumentLine[];
     send_logs: PISendLog[];
 }

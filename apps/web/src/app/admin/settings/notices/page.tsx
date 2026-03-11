@@ -13,10 +13,10 @@ import {
     DialogFooter,
     Input,
     Label,
+    VirtualDataTable,
 } from '@solto/ui';
 import { Megaphone, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { DataTable } from '@/components/data-table';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LoadingButton } from '@/components/loading-button';
 
@@ -47,7 +47,7 @@ export default function NoticesPage() {
             .select('*')
             .order('priority', { ascending: false })
             .order('created_at', { ascending: false });
-        setNotices((data ?? []) as unknown as Notice[]);
+        setNotices((data ?? []) as Notice[]);
         setLoading(false);
     }, []);
 
@@ -154,7 +154,7 @@ export default function NoticesPage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                     <Megaphone className="size-5 text-muted-foreground" />
@@ -165,15 +165,14 @@ export default function NoticesPage() {
                     공지 등록
                 </Button>
             </div>
-            <DataTable
-                columns={columns}
-                data={notices}
-                searchKey="title"
-                searchPlaceholder="제목 검색..."
-                loading={loading}
-                pageSize={20}
-                emptyMessage="공지사항이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={notices}
+                    loading={loading}
+                    emptyMessage="공지사항이 없습니다"
+                />
+            </div>
             <Dialog
                 open={formOpen}
                 onOpenChange={(v) => {

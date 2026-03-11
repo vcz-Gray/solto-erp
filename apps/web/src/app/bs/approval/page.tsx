@@ -5,8 +5,7 @@ import { useRouter } from 'next/navigation';
 import { getBSRecords } from '@/actions/bs';
 import type { BSRecord } from '@solto/shared';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
-import { Card, CardContent, Button, Badge } from '@solto/ui';
+import { Card, CardContent, Button, Badge, VirtualDataTable } from '@solto/ui';
 
 const fmt = (n: number | null) =>
     n != null ? '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2 }) : '-';
@@ -24,8 +23,8 @@ export default function BSApprovalPage() {
                 getBSRecords({ approval_status: 'SUBMITTED', pageSize: 50 }),
                 getBSRecords({ approval_status: 'MANAGER_APPROVED', pageSize: 50 }),
             ]);
-            setSubmitted(s.data);
-            setManagerApproved(m.data);
+            setSubmitted(s.data as BSRecord[]);
+            setManagerApproved(m.data as BSRecord[]);
             setLoading(false);
         }
         fetch();
@@ -90,34 +89,28 @@ export default function BSApprovalPage() {
     if (loading) return <div className="p-4 text-sm text-gray-500">로딩 중...</div>;
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">결재 대기</h1>
 
-            <Card>
-                <CardContent className="pt-4">
-                    <div className="mb-2 flex items-center gap-2">
-                        <span className="text-sm font-semibold">차장 결재 대기 (SUBMITTED)</span>
-                        <Badge variant="outline">{submitted.length}건</Badge>
-                    </div>
-                    <DataTable columns={columns} data={submitted} emptyMessage="대기 건 없음" />
-                </CardContent>
-            </Card>
+            <div className="mb-2 flex items-center gap-2">
+                <span className="text-sm font-semibold">차장 결재 대기 (SUBMITTED)</span>
+                <Badge variant="outline">{submitted.length}건</Badge>
+            </div>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={submitted} emptyMessage="대기 건 없음" />
+            </div>
 
-            <Card>
-                <CardContent className="pt-4">
-                    <div className="mb-2 flex items-center gap-2">
-                        <span className="text-sm font-semibold">
-                            사장 결재 대기 (MANAGER_APPROVED)
-                        </span>
-                        <Badge variant="outline">{managerApproved.length}건</Badge>
-                    </div>
-                    <DataTable
-                        columns={columns}
-                        data={managerApproved}
-                        emptyMessage="대기 건 없음"
-                    />
-                </CardContent>
-            </Card>
+            <div className="mb-2 flex items-center gap-2">
+                <span className="text-sm font-semibold">사장 결재 대기 (MANAGER_APPROVED)</span>
+                <Badge variant="outline">{managerApproved.length}건</Badge>
+            </div>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={managerApproved}
+                    emptyMessage="대기 건 없음"
+                />
+            </div>
         </div>
     );
 }

@@ -2,10 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import {
-    Card,
-    CardContent,
     Badge,
     Button,
     Select,
@@ -13,6 +10,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
@@ -73,7 +71,19 @@ export default function EmailClassifyPage() {
         if (categoryFilter !== 'all') query = query.eq('category', categoryFilter);
 
         const { data } = await query;
-        setEmails((data || []) as unknown as ClassifiedEmail[]);
+        setEmails(
+            (data || []).map((row) => ({
+                id: row.id,
+                subject: row.subject ?? '',
+                from_address: row.from_address ?? '',
+                category: row.category ?? 'OTHER',
+                auto_classified: row.classification_method === 'auto',
+                confidence: row.classification_confidence ?? 0,
+                received_at: row.received_at ?? '',
+                is_processed: row.is_processed ?? false,
+                reference_id: row.linked_entity_id ?? null,
+            })),
+        );
         setLoading(false);
     }
 
@@ -163,7 +173,7 @@ export default function EmailClassifyPage() {
     ];
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold flex items-center gap-2">
                     <Tag className="h-6 w-6" />
@@ -190,17 +200,14 @@ export default function EmailClassifyPage() {
                 </div>
             </div>
 
-            <Card>
-                <CardContent className="pt-6">
-                    <DataTable
-                        columns={columns}
-                        data={emails}
-                        loading={loading}
-                        emptyMessage="이메일 없음"
-                        emptyDescription="분류된 이메일이 없습니다"
-                    />
-                </CardContent>
-            </Card>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={emails}
+                    loading={loading}
+                    emptyMessage="이메일 없음"
+                />
+            </div>
         </div>
     );
 }

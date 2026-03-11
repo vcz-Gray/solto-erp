@@ -8,23 +8,29 @@ import {
     CardHeader,
     CardTitle,
     Badge,
-    Button,
     Tabs,
     TabsContent,
     TabsList,
     TabsTrigger,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
+    VirtualDataTable,
     Skeleton,
 } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 import { normalizePoDescriptions, classifyPoProducts } from '@/actions/po';
 import { LoadingButton } from '@/components/loading-button';
 import { CheckCircle, AlertTriangle, HelpCircle, RefreshCw } from 'lucide-react';
+
+interface ExistingProduct {
+    lineId: string;
+    productName: string;
+    productId: string;
+}
+
+interface NewProduct {
+    lineId: string;
+    rawDescription: string;
+}
 
 /** SPEC-02 Task 8.1-8.2: PO Description 정규화 자동 연동 + 결과 통합 표시 */
 export default function PONormalizationPage() {
@@ -37,8 +43,8 @@ export default function PONormalizationPage() {
         unmatched: number;
     } | null>(null);
     const [classifyResult, setClassifyResult] = useState<{
-        existing: Array<{ lineId: string; productName: string; productId: string }>;
-        newProducts: Array<{ lineId: string; rawDescription: string }>;
+        existing: ExistingProduct[];
+        newProducts: NewProduct[];
     } | null>(null);
     const [classifyLoading, setClassifyLoading] = useState(true);
 
@@ -62,14 +68,38 @@ export default function PONormalizationPage() {
                 `정규화 완료: ${res.data.matched}건 매칭, ${res.data.unmatched}건 미매칭`,
             );
             loadClassification();
-        } else {
+        } else if (!res.success) {
             toast.error(res.message || '정규화 실패');
         }
         setLoading(false);
     }
 
+    const existingColumns: ColumnDef<ExistingProduct>[] = [
+        {
+            accessorKey: 'lineId',
+            header: '라인 ID',
+            cell: ({ row }) => (
+                <span className="font-mono text-xs">{row.original.lineId.slice(0, 8)}</span>
+            ),
+        },
+        { accessorKey: 'productName', header: '제품명' },
+        { id: 'status', header: '상태', cell: () => <Badge variant="secondary">기존</Badge> },
+    ];
+
+    const newProductColumns: ColumnDef<NewProduct>[] = [
+        {
+            accessorKey: 'lineId',
+            header: '라인 ID',
+            cell: ({ row }) => (
+                <span className="font-mono text-xs">{row.original.lineId.slice(0, 8)}</span>
+            ),
+        },
+        { accessorKey: 'rawDescription', header: 'Raw Description' },
+        { id: 'status', header: '상태', cell: () => <Badge variant="destructive">신규</Badge> },
+    ];
+
     return (
-        <div className="space-y-6 p-6">
+        <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">PO Description 정규화</h1>
                 <LoadingButton onClick={handleNormalize} loading={loading}>
@@ -125,39 +155,11 @@ export default function PONormalizationPage() {
                                         기존 제품 ({classifyResult.existing.length}건)
                                     </CardTitle>
                                 </CardHeader>
-                                <CardContent>
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead>라인 ID</TableHead>
-                                                <TableHead>제품명</TableHead>
-                                                <TableHead>상태</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {classifyResult.existing.map((item) => (
-                                                <TableRow key={item.lineId}>
-                                                    <TableCell className="font-mono text-xs">
-                                                        {item.lineId.slice(0, 8)}
-                                                    </TableCell>
-                                                    <TableCell>{item.productName}</TableCell>
-                                                    <TableCell>
-                                                        <Badge variant="secondary">기존</Badge>
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))}
-                                            {classifyResult.existing.length === 0 && (
-                                                <TableRow>
-                                                    <TableCell
-                                                        colSpan={3}
-                                                        className="text-center text-muted-foreground"
-                                                    >
-                                                        기존 제품 매칭 없음
-                                                    </TableCell>
-                                                </TableRow>
-                                            )}
-                                        </TableBody>
-                                    </Table>
+                                <CardContent className="p-0">
+                                    <VirtualDataTable
+                                        data={classifyResult.existing}
+                                        columns={existingColumns}
+                                    />
                                 </CardContent>
                             </Card>
                             <Card>
@@ -167,39 +169,11 @@ export default function PONormalizationPage() {
                                         신규 제품 ({classifyResult.newProducts.length}건)
                                     </CardTitle>
                                 </CardHeader>
-                                <CardContent>
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead>라인 ID</TableHead>
-                                                <TableHead>Raw Description</TableHead>
-                                                <TableHead>상태</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {classifyResult.newProducts.map((item) => (
-                                                <TableRow key={item.lineId}>
-                                                    <TableCell className="font-mono text-xs">
-                                                        {item.lineId.slice(0, 8)}
-                                                    </TableCell>
-                                                    <TableCell>{item.rawDescription}</TableCell>
-                                                    <TableCell>
-                                                        <Badge variant="destructive">신규</Badge>
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))}
-                                            {classifyResult.newProducts.length === 0 && (
-                                                <TableRow>
-                                                    <TableCell
-                                                        colSpan={3}
-                                                        className="text-center text-muted-foreground"
-                                                    >
-                                                        신규 제품 없음
-                                                    </TableCell>
-                                                </TableRow>
-                                            )}
-                                        </TableBody>
-                                    </Table>
+                                <CardContent className="p-0">
+                                    <VirtualDataTable
+                                        data={classifyResult.newProducts}
+                                        columns={newProductColumns}
+                                    />
                                 </CardContent>
                             </Card>
                         </div>

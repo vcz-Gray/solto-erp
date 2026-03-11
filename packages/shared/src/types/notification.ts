@@ -8,13 +8,13 @@ export interface Notification {
     type: string;
     title: string;
     message: string | null;
-    channel: NotificationChannel;
+    channel: string | null;
     entity_type: string | null;
     entity_id: string | null;
     deep_link: string | null;
-    is_read: boolean;
+    is_read: boolean | null;
     read_at: string | null;
-    created_at: string;
+    created_at: string | null;
 }
 
 export interface Comment {

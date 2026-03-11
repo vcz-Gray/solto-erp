@@ -148,6 +148,11 @@ const NAV_GROUPS: NavGroup[] = [
         children: [{ label: '대시보드', href: '/' }],
     },
     {
+        label: 'AI 어시스턴트',
+        icon: Bot,
+        children: [{ label: 'AI 어시스턴트', href: '/ai' }],
+    },
+    {
         label: '오더 관리',
         icon: ShoppingCart,
         children: [
@@ -287,11 +292,6 @@ const NAV_GROUPS: NavGroup[] = [
             { label: '이상 관리', href: '/anomaly/detail' },
             { label: 'AI 단가 추천', href: '/anomaly/price' },
         ],
-    },
-    {
-        label: 'AI 어시스턴트',
-        icon: Bot,
-        children: [{ label: 'AI 어시스턴트', href: '/ai' }],
     },
     {
         label: '관리자',
@@ -532,7 +532,7 @@ export function AppSidebar() {
                                 <div className="grid flex-1 text-left text-sm leading-tight">
                                     <span className="truncate font-semibold">SOLTO ERP</span>
                                     <span className="truncate text-xs text-muted-foreground">
-                                        솔토 산업
+                                        Solto Industries Co.,Ltd.
                                     </span>
                                 </div>
                             </Link>

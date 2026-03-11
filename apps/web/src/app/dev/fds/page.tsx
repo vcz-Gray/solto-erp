@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { getDevelopmentRecords, updateDevField } from '@/actions/development';
+import { VirtualDataTable } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 
 interface FDSRecord {
     id: string;
@@ -41,7 +43,7 @@ export default function FDSPage() {
             page: 1,
             pageSize: 100,
         });
-        setRecords((data as unknown as { records: FDSRecord[] }).records || []);
+        setRecords((data.data || []) as FDSRecord[]);
         setLoading(false);
     }, [brand]);
 
@@ -65,8 +67,80 @@ export default function FDSPage() {
         load();
     }
 
+    const fdsColumns: ColumnDef<FDSRecord>[] = [
+        {
+            accessorKey: 'item_name',
+            header: '아이템',
+            cell: ({ row }) =>
+                row.original.item_name || row.original.products?.canonical_name || '-',
+        },
+        {
+            id: 'season',
+            header: '시즌',
+            cell: ({ row }) => row.original.seasons?.code || '-',
+        },
+        ...FDS_FIELDS.map(
+            (f): ColumnDef<FDSRecord> => ({
+                id: f,
+                header: f,
+                cell: ({ row }) => {
+                    const fds = (row.original.fds_data || {}) as Record<string, string>;
+                    const isEditing = editingId === row.original.id;
+                    if (isEditing) {
+                        return (
+                            <input
+                                value={editData[f] || ''}
+                                onChange={(e) =>
+                                    setEditData((prev) => ({
+                                        ...prev,
+                                        [f]: e.target.value,
+                                    }))
+                                }
+                                className="w-20 border rounded px-1 py-0.5 text-xs"
+                            />
+                        );
+                    }
+                    return fds[f] || '-';
+                },
+            }),
+        ),
+        {
+            id: 'actions',
+            header: '작업',
+            cell: ({ row }) => {
+                const isEditing = editingId === row.original.id;
+                if (isEditing) {
+                    return (
+                        <div className="flex gap-1 justify-center">
+                            <button
+                                onClick={() => saveEdit(row.original.id)}
+                                className="text-blue-600 hover:underline"
+                            >
+                                저장
+                            </button>
+                            <button
+                                onClick={() => setEditingId(null)}
+                                className="text-gray-500 hover:underline"
+                            >
+                                취소
+                            </button>
+                        </div>
+                    );
+                }
+                return (
+                    <button
+                        onClick={() => startEdit(row.original)}
+                        className="text-blue-600 hover:underline"
+                    >
+                        편집
+                    </button>
+                );
+            },
+        },
+    ];
+
     return (
-        <div className="p-6 space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-bold">FDS 관리 (Fact Data Sheet)</h1>
                 <div className="flex gap-2">
@@ -85,88 +159,8 @@ export default function FDSPage() {
             {loading ? (
                 <p className="text-sm text-gray-500">로딩 중...</p>
             ) : (
-                <div className="overflow-x-auto border rounded">
-                    <table className="w-full text-xs">
-                        <thead className="bg-gray-50">
-                            <tr>
-                                <th className="px-2 py-2 text-left">아이템</th>
-                                <th className="px-2 py-2 text-left">시즌</th>
-                                {FDS_FIELDS.map((f) => (
-                                    <th key={f} className="px-2 py-2 text-left whitespace-nowrap">
-                                        {f}
-                                    </th>
-                                ))}
-                                <th className="px-2 py-2">작업</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {records.map((r) => {
-                                const fds = (r.fds_data || {}) as Record<string, string>;
-                                const isEditing = editingId === r.id;
-                                return (
-                                    <tr key={r.id} className="border-t hover:bg-gray-50">
-                                        <td className="px-2 py-1.5">
-                                            {r.item_name || r.products?.canonical_name || '-'}
-                                        </td>
-                                        <td className="px-2 py-1.5">{r.seasons?.code || '-'}</td>
-                                        {FDS_FIELDS.map((f) => (
-                                            <td key={f} className="px-2 py-1.5">
-                                                {isEditing ? (
-                                                    <input
-                                                        value={editData[f] || ''}
-                                                        onChange={(e) =>
-                                                            setEditData((prev) => ({
-                                                                ...prev,
-                                                                [f]: e.target.value,
-                                                            }))
-                                                        }
-                                                        className="w-20 border rounded px-1 py-0.5 text-xs"
-                                                    />
-                                                ) : (
-                                                    fds[f] || '-'
-                                                )}
-                                            </td>
-                                        ))}
-                                        <td className="px-2 py-1.5 text-center">
-                                            {isEditing ? (
-                                                <div className="flex gap-1 justify-center">
-                                                    <button
-                                                        onClick={() => saveEdit(r.id)}
-                                                        className="text-blue-600 hover:underline"
-                                                    >
-                                                        저장
-                                                    </button>
-                                                    <button
-                                                        onClick={() => setEditingId(null)}
-                                                        className="text-gray-500 hover:underline"
-                                                    >
-                                                        취소
-                                                    </button>
-                                                </div>
-                                            ) : (
-                                                <button
-                                                    onClick={() => startEdit(r)}
-                                                    className="text-blue-600 hover:underline"
-                                                >
-                                                    편집
-                                                </button>
-                                            )}
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                            {records.length === 0 && (
-                                <tr>
-                                    <td
-                                        colSpan={FDS_FIELDS.length + 3}
-                                        className="px-4 py-8 text-center text-gray-400"
-                                    >
-                                        데이터 없음
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
+                <div className="flex-1 min-h-0">
+                    <VirtualDataTable data={records} columns={fdsColumns} />
                 </div>
             )}
         </div>

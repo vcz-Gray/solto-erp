@@ -2,8 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
-import { Card, CardContent, CardHeader, CardTitle, Switch, Badge } from '@solto/ui';
+import { Switch, Badge, VirtualDataTable } from '@solto/ui';
 import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
 import { LoadingButton } from '@/components/loading-button';
@@ -52,14 +51,14 @@ export default function NotificationSettingsPage() {
 
         const { data } = await supabase
             .from('notification_settings')
-            .select('event_type, channels, enabled')
+            .select('event_type, channel_in_app, channel_email')
             .eq('user_id', user.id);
 
         if (data && data.length > 0) {
             const dbMap = new Map(
-                (data as Array<Record<string, unknown>>).map((r) => [
-                    r.event_type as string,
-                    r.channels as { inApp?: boolean; email?: boolean },
+                data.map((r) => [
+                    r.event_type,
+                    { inApp: r.channel_in_app, email: r.channel_email },
                 ]),
             );
             setSettings(
@@ -97,8 +96,8 @@ export default function NotificationSettingsPage() {
                 {
                     user_id: user.id,
                     event_type: s.event_type,
-                    channels: { inApp: s.inApp, email: s.email },
-                    enabled: s.inApp || s.email,
+                    channel_in_app: s.inApp,
+                    channel_email: s.email,
                 },
                 { onConflict: 'user_id,event_type' },
             );
@@ -158,7 +157,7 @@ export default function NotificationSettingsPage() {
     ];
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold flex items-center gap-2">
                     <Bell className="h-6 w-6" />
@@ -170,14 +169,9 @@ export default function NotificationSettingsPage() {
                 </LoadingButton>
             </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>이벤트별 알림 채널 설정</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <DataTable columns={columns} data={settings} loading={loading} />
-                </CardContent>
-            </Card>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={settings} loading={loading} />
+            </div>
         </div>
     );
 }

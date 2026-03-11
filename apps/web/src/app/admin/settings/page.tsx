@@ -21,10 +21,10 @@ import {
     TabsList,
     TabsTrigger,
     TabsContent,
+    VirtualDataTable,
 } from '@solto/ui';
 import { Settings, Globe, Save } from 'lucide-react';
 import { toast } from 'sonner';
-import { DataTable } from '@/components/data-table';
 import { LoadingButton } from '@/components/loading-button';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -60,7 +60,7 @@ function SystemSettingsTab() {
             .from('system_settings')
             .select('key, value, description')
             .order('key');
-        setSettings((data ?? []) as unknown as SystemSetting[]);
+        setSettings((data ?? []) as SystemSetting[]);
         setLoading(false);
     }, []);
 
@@ -128,15 +128,14 @@ function SystemSettingsTab() {
 
     return (
         <>
-            <DataTable
-                columns={columns}
-                data={settings}
-                searchKey="key"
-                searchPlaceholder="설정 키 검색..."
-                loading={loading}
-                pageSize={20}
-                emptyMessage="시스템 설정이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={settings}
+                    loading={loading}
+                    emptyMessage="시스템 설정이 없습니다"
+                />
+            </div>
             <Dialog
                 open={!!editSetting}
                 onOpenChange={(v) => {
@@ -189,7 +188,7 @@ function I18nTermsTab() {
         setLoading(true);
         const supabase = createClient();
         const { data } = await supabase.from('i18n_terms').select('*').order('term_key');
-        setTerms((data ?? []) as unknown as I18nTerm[]);
+        setTerms((data ?? []) as I18nTerm[]);
         setLoading(false);
     }, []);
 
@@ -249,15 +248,14 @@ function I18nTermsTab() {
 
     return (
         <>
-            <DataTable
-                columns={columns}
-                data={terms}
-                searchKey="term_key"
-                searchPlaceholder="용어 키 검색..."
-                loading={loading}
-                pageSize={20}
-                emptyMessage="용어가 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={terms}
+                    loading={loading}
+                    emptyMessage="용어가 없습니다"
+                />
+            </div>
             <Dialog
                 open={!!editTerm}
                 onOpenChange={(v) => {
@@ -315,7 +313,7 @@ function I18nTermsTab() {
 
 export default function SettingsPage() {
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center gap-2">
                 <Settings className="size-5 text-muted-foreground" />
                 <h1 className="text-lg font-semibold">시스템 설정</h1>

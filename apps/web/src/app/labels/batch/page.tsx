@@ -3,10 +3,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
-import { Button, Badge } from '@solto/ui';
+import { Button, Badge, VirtualDataTable } from '@solto/ui';
 import { Printer, Download, FileText, Loader2 } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 interface LabelTarget {
     id: string;
@@ -145,7 +144,7 @@ export default function LabelBatchPage() {
     };
 
     return (
-        <div className="p-6 space-y-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">라벨 일괄 생성</h1>
                 <div className="flex gap-2">
@@ -177,13 +176,14 @@ export default function LabelBatchPage() {
                 </div>
             </div>
 
-            <DataTable
-                columns={columns}
-                data={targets}
-                loading={loading}
-                emptyMessage="라벨 생성 대상이 없습니다"
-                pageSize={50}
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={targets}
+                    loading={loading}
+                    emptyMessage="라벨 생성 대상이 없습니다"
+                />
+            </div>
         </div>
     );
 }

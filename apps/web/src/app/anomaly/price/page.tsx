@@ -2,8 +2,7 @@
 
 import { useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
-import { Card, CardContent, CardHeader, CardTitle, Badge, Input } from '@solto/ui';
+import { Card, CardContent, Badge, Input, VirtualDataTable } from '@solto/ui';
 import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
 import { LoadingButton } from '@/components/loading-button';
@@ -125,7 +124,7 @@ export default function PriceRecommendationPage() {
     }
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-2xl font-semibold flex items-center gap-2">
                 <Sparkles className="h-6 w-6" />
                 AI 단가 추천
@@ -150,14 +149,9 @@ export default function PriceRecommendationPage() {
             </Card>
 
             {recommendations.length > 0 && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>추천 결과</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <DataTable columns={columns} data={recommendations} />
-                    </CardContent>
-                </Card>
+                <div className="flex-1 min-h-0">
+                    <VirtualDataTable columns={columns} data={recommendations} />
+                </div>
             )}
         </div>
     );

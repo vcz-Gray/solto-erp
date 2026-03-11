@@ -12,9 +12,9 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const fmt = (n: number) =>
     n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -94,7 +94,7 @@ export default function ShipmentTargetsPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">출고 예정</h1>
                 <div className="flex gap-2">
@@ -129,12 +129,14 @@ export default function ShipmentTargetsPage() {
                     </SelectContent>
                 </Select>
             </div>
-            <DataTable
-                columns={columns}
-                data={lines}
-                loading={loading}
-                emptyMessage="미출고 건이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={lines}
+                    loading={loading}
+                    emptyMessage="미출고 건이 없습니다"
+                />
+            </div>
         </div>
     );
 }

@@ -94,29 +94,35 @@ export default function OrganizationPage() {
         const supabase = createClient();
 
         const [usersRes, suppliersRes] = await Promise.all([
-            supabase
-                .from('user_profiles')
-                .select(
-                    'id, full_name, email, role, department, phone, profile_image_url, is_active',
-                )
-                .eq('is_active', true)
-                .order('full_name'),
-            supabase
-                .from('suppliers')
-                .select('id, name, contacts')
-                .is('deleted_at', null)
-                .not('contacts', 'is', null)
-                .order('name'),
+            supabase.from('user_profiles').select('*').eq('is_active', true).order('full_name'),
+            supabase.from('suppliers').select('*').is('deleted_at', null).order('name'),
         ]);
 
-        setUsers((usersRes.data ?? []) as unknown as UserProfile[]);
+        setUsers(
+            (usersRes.data ?? []).map((u) => {
+                const row = u as Record<string, unknown>;
+                return {
+                    id: u.id,
+                    full_name: u.full_name ?? '',
+                    email: u.email ?? '',
+                    role: u.role ?? '',
+                    department: (row.department as string | null) ?? null,
+                    phone: u.phone ?? null,
+                    profile_image_url: (row.profile_image_url as string | null) ?? null,
+                    is_active: u.is_active ?? true,
+                };
+            }),
+        );
         setExternalContacts(
             (suppliersRes.data ?? [])
-                .map((s: Record<string, unknown>) => ({
-                    supplier_id: s.id as string,
-                    supplier_name: s.name as string,
-                    contacts: (s.contacts as ExternalContact['contacts']) ?? [],
-                }))
+                .map((s) => {
+                    const row = s as Record<string, unknown>;
+                    return {
+                        supplier_id: s.id,
+                        supplier_name: s.name ?? '',
+                        contacts: (row.contacts as ExternalContact['contacts']) ?? [],
+                    };
+                })
                 .filter((s) => s.contacts.length > 0),
         );
         setLoading(false);

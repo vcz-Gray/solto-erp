@@ -2,9 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { Notification } from '@solto/shared';
-
-export async function getNotifications(unreadOnly = false): Promise<Notification[]> {
+export async function getNotifications(unreadOnly = false) {
     const supabase = await createServerSupabaseClient();
     const {
         data: { user },
@@ -21,7 +19,7 @@ export async function getNotifications(unreadOnly = false): Promise<Notification
     if (unreadOnly) query = query.eq('is_read', false);
 
     const { data } = await query;
-    return (data || []) as unknown as Notification[];
+    return data || [];
 }
 
 export async function markAsRead(id: string): Promise<void> {
@@ -117,14 +115,7 @@ export async function generateOverdueNotifications(): Promise<{ created: number 
     const adminIds = (admins || []).map((a) => a.id);
     let created = 0;
 
-    for (const ap of (overdue || []) as unknown as Array<{
-        id: string;
-        amount: number;
-        currency: string;
-        due_date: string;
-        transaction_type: string;
-        suppliers: { name: string } | null;
-    }>) {
+    for (const ap of overdue || []) {
         const type = ap.transaction_type === 'RECEIVABLE' ? '미수금' : '미지급금';
         for (const adminId of adminIds) {
             // 중복 알림 방지
@@ -152,14 +143,7 @@ export async function generateOverdueNotifications(): Promise<{ created: number 
         }
     }
 
-    for (const ap of (dueSoon || []) as unknown as Array<{
-        id: string;
-        amount: number;
-        currency: string;
-        due_date: string;
-        transaction_type: string;
-        suppliers: { name: string } | null;
-    }>) {
+    for (const ap of dueSoon || []) {
         const type = ap.transaction_type === 'RECEIVABLE' ? '미수금' : '미지급금';
         for (const adminId of adminIds) {
             const { data: existing } = await supabase
@@ -211,14 +195,7 @@ export async function generateDeliveryAlerts(): Promise<{ created: number }> {
     const adminIds = (admins || []).map((a) => a.id);
     let created = 0;
 
-    for (const line of (urgentLines || []) as unknown as Array<{
-        id: string;
-        po_number: string | null;
-        supplier_name: string | null;
-        supplier_requested_etd: string;
-        open_quantity: number;
-        brand: string;
-    }>) {
+    for (const line of urgentLines || []) {
         for (const adminId of adminIds) {
             const { data: existing } = await supabase
                 .from('notifications')

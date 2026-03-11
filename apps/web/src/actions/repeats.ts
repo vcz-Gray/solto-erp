@@ -1,13 +1,12 @@
 'use server';
 
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { RepeatPattern } from '@solto/shared';
 
 export async function getRepeatPatterns(filters?: {
     status?: string;
     generation_type?: string;
     search?: string;
-}): Promise<RepeatPattern[]> {
+}) {
     const supabase = await createServerSupabaseClient();
     let query = supabase
         .from('repeat_patterns')
@@ -19,7 +18,7 @@ export async function getRepeatPatterns(filters?: {
     if (filters?.generation_type) query = query.eq('generation_type', filters.generation_type);
 
     const { data } = await query;
-    return (data || []) as unknown as RepeatPattern[];
+    return data || [];
 }
 
 /** AA: 리핏 패턴 생성 */

@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@solto/ui/components/ui/card';
 import { Button } from '@solto/ui/components/ui/button';
 import { Badge } from '@solto/ui/components/ui/badge';
+import { VirtualDataTable } from '@solto/ui';
 
 function Switch({
     checked,
@@ -25,7 +25,6 @@ function Switch({
         </button>
     );
 }
-import { DataTable } from '@/components/data-table';
 import { toast } from 'sonner';
 import { Clock, Play, RefreshCw } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -210,18 +209,14 @@ export default function SchedulersPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
-            <Card>
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                        <Clock className="h-5 w-5" />
-                        스케줄러 관리
-                    </CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <DataTable columns={columns} data={jobs} />
-                </CardContent>
-            </Card>
+        <div className="h-full overflow-hidden flex flex-col gap-4">
+            <div className="flex items-center gap-2">
+                <Clock className="h-5 w-5" />
+                <h1 className="text-lg font-semibold">스케줄러 관리</h1>
+            </div>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={jobs} />
+            </div>
         </div>
     );
 }

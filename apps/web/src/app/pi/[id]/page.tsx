@@ -11,17 +11,14 @@ import {
     CardTitle,
     Button,
     Badge,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
+    VirtualDataTable,
     Tabs,
     TabsContent,
     TabsList,
     TabsTrigger,
 } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
+import type { PIDocumentLine, PISendLog } from '@solto/shared';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PIPdfButton } from '@/components/pdf/pi-pdf-button';
@@ -98,10 +95,102 @@ export default function PIDetailPage({ params }: { params: Promise<{ id: string 
     if (loading) return <div className="p-4 text-sm text-gray-500">로딩 중...</div>;
     if (!pi) return <div className="p-4 text-sm text-gray-500">PI를 찾을 수 없습니다</div>;
 
-    const badge = STATUS_BADGE[pi.status] ?? { label: pi.status, variant: 'secondary' as const };
+    const badge = STATUS_BADGE[pi.status ?? ''] ?? {
+        label: pi.status ?? '',
+        variant: 'secondary' as const,
+    };
+
+    const lineColumns: ColumnDef<PIDocumentLine>[] = [
+        { accessorKey: 'line_number', header: 'No.' },
+        {
+            accessorKey: 'po_number',
+            header: 'PO번호',
+            cell: ({ row }) => row.original.po_number || '-',
+        },
+        {
+            accessorKey: 'product_name',
+            header: '제품명',
+            cell: ({ row }) => row.original.product_name || '-',
+        },
+        {
+            accessorKey: 'color_name',
+            header: '칼라',
+            cell: ({ row }) => row.original.color_name || '-',
+        },
+        {
+            accessorKey: 'quantity',
+            header: '수량',
+            meta: { className: 'text-right' },
+            cell: ({ row }) => fmt(row.original.quantity),
+        },
+        { accessorKey: 'unit', header: '단위' },
+        {
+            accessorKey: 'unit_price',
+            header: '단가',
+            meta: { className: 'text-right' },
+            cell: ({ row }) =>
+                row.original.unit_price != null ? `$${row.original.unit_price.toFixed(4)}` : '-',
+        },
+        {
+            accessorKey: 'line_total',
+            header: '합계',
+            meta: { className: 'text-right' },
+            cell: ({ row }) => (row.original.line_total ? `$${fmt(row.original.line_total)}` : '-'),
+        },
+        {
+            accessorKey: 'delivery_date',
+            header: '납기일',
+            cell: ({ row }) => row.original.delivery_date || '-',
+        },
+    ];
+
+    const logColumns: ColumnDef<PISendLog>[] = [
+        {
+            accessorKey: 'recipient_email',
+            header: '수신자',
+            cell: ({ row }) => row.original.recipient_email || '-',
+        },
+        {
+            accessorKey: 'email_subject',
+            header: '제목',
+            cell: ({ row }) => (
+                <span className="max-w-[200px] truncate block">
+                    {row.original.email_subject || '-'}
+                </span>
+            ),
+        },
+        {
+            accessorKey: 'send_status',
+            header: '상태',
+            cell: ({ row }) => {
+                const sb = SEND_STATUS_BADGE[row.original.send_status ?? ''] ?? {
+                    label: row.original.send_status ?? '',
+                    variant: 'outline' as const,
+                };
+                return (
+                    <Badge variant={sb.variant} className="text-xs">
+                        {sb.label}
+                    </Badge>
+                );
+            },
+        },
+        {
+            accessorKey: 'sent_at',
+            header: '발송 시각',
+            cell: ({ row }) =>
+                row.original.sent_at ? new Date(row.original.sent_at).toLocaleString('ko-KR') : '-',
+        },
+        {
+            accessorKey: 'error_message',
+            header: '오류',
+            cell: ({ row }) => (
+                <span className="text-red-500">{row.original.error_message || ''}</span>
+            ),
+        },
+    ];
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                     <Button variant="ghost" size="sm" onClick={() => router.push('/pi/history')}>
@@ -153,10 +242,12 @@ export default function PIDetailPage({ params }: { params: Promise<{ id: string 
                             <span className="text-gray-500">라인 수:</span> {pi.total_lines}
                         </div>
                         <div>
-                            <span className="text-gray-500">총 수량:</span> {fmt(pi.total_quantity)}
+                            <span className="text-gray-500">총 수량:</span>{' '}
+                            {fmt(pi.total_quantity ?? 0)}
                         </div>
                         <div>
-                            <span className="text-gray-500">총 금액:</span> ${fmt(pi.total_amount)}
+                            <span className="text-gray-500">총 금액:</span> $
+                            {fmt(pi.total_amount ?? 0)}
                         </div>
                         <div>
                             <span className="text-gray-500">통화:</span> {pi.currency}
@@ -191,52 +282,7 @@ export default function PIDetailPage({ params }: { params: Promise<{ id: string 
                 <TabsContent value="lines">
                     <Card>
                         <CardContent className="p-0">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>No.</TableHead>
-                                        <TableHead>PO번호</TableHead>
-                                        <TableHead>제품명</TableHead>
-                                        <TableHead>칼라</TableHead>
-                                        <TableHead className="text-right">수량</TableHead>
-                                        <TableHead>단위</TableHead>
-                                        <TableHead className="text-right">단가</TableHead>
-                                        <TableHead className="text-right">합계</TableHead>
-                                        <TableHead>납기일</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {pi.lines.map((line) => (
-                                        <TableRow key={line.id}>
-                                            <TableCell className="text-xs">
-                                                {line.line_number}
-                                            </TableCell>
-                                            <TableCell className="text-xs">
-                                                {line.po_number || '-'}
-                                            </TableCell>
-                                            <TableCell className="text-xs">
-                                                {line.product_name || '-'}
-                                            </TableCell>
-                                            <TableCell className="text-xs">
-                                                {line.color_name || '-'}
-                                            </TableCell>
-                                            <TableCell className="text-right text-xs">
-                                                {fmt(line.quantity)}
-                                            </TableCell>
-                                            <TableCell className="text-xs">{line.unit}</TableCell>
-                                            <TableCell className="text-right text-xs">
-                                                ${line.unit_price?.toFixed(4) || '-'}
-                                            </TableCell>
-                                            <TableCell className="text-right text-xs">
-                                                ${line.line_total ? fmt(line.line_total) : '-'}
-                                            </TableCell>
-                                            <TableCell className="text-xs">
-                                                {line.delivery_date || '-'}
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                            <VirtualDataTable data={pi.lines} columns={lineColumns} />
                         </CardContent>
                     </Card>
                 </TabsContent>
@@ -244,64 +290,7 @@ export default function PIDetailPage({ params }: { params: Promise<{ id: string 
                 <TabsContent value="logs">
                     <Card>
                         <CardContent className="p-0">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>수신자</TableHead>
-                                        <TableHead>제목</TableHead>
-                                        <TableHead>상태</TableHead>
-                                        <TableHead>발송 시각</TableHead>
-                                        <TableHead>오류</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {pi.send_logs.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell
-                                                colSpan={5}
-                                                className="py-4 text-center text-xs text-gray-500"
-                                            >
-                                                발송 로그가 없습니다
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : (
-                                        pi.send_logs.map((log) => {
-                                            const sb = SEND_STATUS_BADGE[log.send_status] ?? {
-                                                label: log.send_status,
-                                                variant: 'outline' as const,
-                                            };
-                                            return (
-                                                <TableRow key={log.id}>
-                                                    <TableCell className="text-xs">
-                                                        {log.recipient_email || '-'}
-                                                    </TableCell>
-                                                    <TableCell className="text-xs max-w-[200px] truncate">
-                                                        {log.email_subject || '-'}
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Badge
-                                                            variant={sb.variant}
-                                                            className="text-xs"
-                                                        >
-                                                            {sb.label}
-                                                        </Badge>
-                                                    </TableCell>
-                                                    <TableCell className="text-xs">
-                                                        {log.sent_at
-                                                            ? new Date(log.sent_at).toLocaleString(
-                                                                  'ko-KR',
-                                                              )
-                                                            : '-'}
-                                                    </TableCell>
-                                                    <TableCell className="text-xs text-red-500">
-                                                        {log.error_message || ''}
-                                                    </TableCell>
-                                                </TableRow>
-                                            );
-                                        })
-                                    )}
-                                </TableBody>
-                            </Table>
+                            <VirtualDataTable data={pi.send_logs} columns={logColumns} />
                         </CardContent>
                     </Card>
                 </TabsContent>

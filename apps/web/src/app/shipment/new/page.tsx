@@ -19,13 +19,9 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
+    VirtualDataTable,
 } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
 interface LineInput {
@@ -145,8 +141,90 @@ export default function ShipmentNewPage() {
     const fmt = (n: number) =>
         n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+    const targetColumns: ColumnDef<ShipmentTargetLine>[] = [
+        {
+            id: 'select',
+            header: '',
+            cell: ({ row }) => {
+                const inp = lineInputs.get(row.original.id);
+                return (
+                    <input
+                        type="checkbox"
+                        checked={inp?.selected || false}
+                        onChange={() => toggleLine(row.original.id)}
+                    />
+                );
+            },
+        },
+        {
+            accessorKey: 'po_number',
+            header: 'PO번호',
+            cell: ({ row }) => <span className="text-xs">{row.original.po_number || '-'}</span>,
+        },
+        {
+            accessorKey: 'supplier_name',
+            header: '업체',
+            cell: ({ row }) => <span className="text-xs">{row.original.supplier_name || '-'}</span>,
+        },
+        {
+            accessorKey: 'product_name',
+            header: '제품',
+            cell: ({ row }) => <span className="text-xs">{row.original.product_name || '-'}</span>,
+        },
+        {
+            accessorKey: 'color_name',
+            header: '칼라',
+            cell: ({ row }) => <span className="text-xs">{row.original.color_name || '-'}</span>,
+        },
+        {
+            accessorKey: 'open_quantity',
+            header: '미출고',
+            cell: ({ row }) => (
+                <span className="text-right text-xs block">{fmt(row.original.open_quantity)}</span>
+            ),
+        },
+        {
+            id: 'shipped_quantity',
+            header: '출고수량',
+            cell: ({ row }) => {
+                const inp = lineInputs.get(row.original.id);
+                return (
+                    <Input
+                        type="number"
+                        className="h-7 text-xs"
+                        value={inp?.shipped_quantity || 0}
+                        onChange={(e) =>
+                            updateLineInput(
+                                row.original.id,
+                                'shipped_quantity',
+                                Number(e.target.value),
+                            )
+                        }
+                    />
+                );
+            },
+        },
+        {
+            id: 'roll_count',
+            header: '롤 수',
+            cell: ({ row }) => {
+                const inp = lineInputs.get(row.original.id);
+                return (
+                    <Input
+                        type="number"
+                        className="h-7 text-xs"
+                        value={inp?.roll_count || 0}
+                        onChange={(e) =>
+                            updateLineInput(row.original.id, 'roll_count', Number(e.target.value))
+                        }
+                    />
+                );
+            },
+        },
+    ];
+
     return (
-        <div className="space-y-4 p-4">
+        <div className="flex flex-col gap-4">
             <h1 className="text-lg font-semibold">출고 등록</h1>
 
             <Card>
@@ -280,99 +358,7 @@ export default function ShipmentNewPage() {
                         </div>
                     </CardHeader>
                     <CardContent className="p-0">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead className="w-8"></TableHead>
-                                    <TableHead>PO번호</TableHead>
-                                    <TableHead>업체</TableHead>
-                                    <TableHead>제품</TableHead>
-                                    <TableHead>칼라</TableHead>
-                                    <TableHead className="text-right">미출고</TableHead>
-                                    <TableHead className="w-24">출고수량</TableHead>
-                                    <TableHead className="w-20">롤 수</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {loading ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={8}
-                                            className="py-4 text-center text-xs text-gray-500"
-                                        >
-                                            로딩 중...
-                                        </TableCell>
-                                    </TableRow>
-                                ) : targets.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={8}
-                                            className="py-4 text-center text-xs text-gray-500"
-                                        >
-                                            미출고 건이 없습니다
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    targets.map((t) => {
-                                        const inp = lineInputs.get(t.id);
-                                        return (
-                                            <TableRow key={t.id}>
-                                                <TableCell>
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={inp?.selected || false}
-                                                        onChange={() => toggleLine(t.id)}
-                                                    />
-                                                </TableCell>
-                                                <TableCell className="text-xs">
-                                                    {t.po_number || '-'}
-                                                </TableCell>
-                                                <TableCell className="text-xs">
-                                                    {t.supplier_name || '-'}
-                                                </TableCell>
-                                                <TableCell className="text-xs">
-                                                    {t.product_name || '-'}
-                                                </TableCell>
-                                                <TableCell className="text-xs">
-                                                    {t.color_name || '-'}
-                                                </TableCell>
-                                                <TableCell className="text-right text-xs">
-                                                    {fmt(t.open_quantity)}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Input
-                                                        type="number"
-                                                        className="h-7 text-xs"
-                                                        value={inp?.shipped_quantity || 0}
-                                                        onChange={(e) =>
-                                                            updateLineInput(
-                                                                t.id,
-                                                                'shipped_quantity',
-                                                                Number(e.target.value),
-                                                            )
-                                                        }
-                                                    />
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Input
-                                                        type="number"
-                                                        className="h-7 text-xs"
-                                                        value={inp?.roll_count || 0}
-                                                        onChange={(e) =>
-                                                            updateLineInput(
-                                                                t.id,
-                                                                'roll_count',
-                                                                Number(e.target.value),
-                                                            )
-                                                        }
-                                                    />
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })
-                                )}
-                            </TableBody>
-                        </Table>
+                        <VirtualDataTable data={targets} columns={targetColumns} />
                     </CardContent>
                 </Card>
             )}

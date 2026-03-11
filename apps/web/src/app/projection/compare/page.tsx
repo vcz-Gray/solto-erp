@@ -10,7 +10,6 @@ import {
     CardTitle,
     Button,
     Badge,
-    Input,
     Select,
     SelectContent,
     SelectItem,
@@ -20,7 +19,9 @@ import {
     TabsContent,
     TabsList,
     TabsTrigger,
+    VirtualDataTable,
 } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 import { BarChart3, Download, TrendingUp, AlertTriangle } from 'lucide-react';
 
 interface ComparisonRow {
@@ -42,7 +43,7 @@ interface AccuracyTrend {
 export default function ProjectionComparePage() {
     const [comparisons, setComparisons] = useState<ComparisonRow[]>([]);
     const [trends, setTrends] = useState<AccuracyTrend[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [_loading, setLoading] = useState(true);
     const [tab, setTab] = useState('compare');
     const [seasonFilter, setSeasonFilter] = useState('ALL');
 
@@ -56,17 +57,21 @@ export default function ProjectionComparePage() {
         // Load projections
         const { data: projections } = await supabase
             .from('projections')
-            .select('product_name, season_code, projected_quantity, actual_quantity')
-            .order('season_code', { ascending: false });
+            .select(
+                'projected_quantity, brand, plan_month, products(canonical_name), seasons(code)',
+            )
+            .order('plan_month', { ascending: false });
 
         const rows: ComparisonRow[] = (projections || []).map((p) => {
-            const projected = Number(p.projected_quantity) || 0;
-            const actual = Number(p.actual_quantity) || 0;
+            const row = p as Record<string, unknown>;
+            const projected = Number(row.projected_quantity) || 0;
+            const actual = 0;
             const diff = actual - projected;
             const diffPct = projected > 0 ? (diff / projected) * 100 : 0;
             return {
-                product_name: p.product_name || '-',
-                season_code: p.season_code || '-',
+                product_name:
+                    (row.products as Record<string, string> | null)?.canonical_name || '-',
+                season_code: (row.seasons as Record<string, string> | null)?.code || '-',
                 projected_qty: projected,
                 actual_qty: actual,
                 diff,
@@ -121,8 +126,73 @@ export default function ProjectionComparePage() {
 
     const alertRows = filtered.filter((r) => Math.abs(r.diff_pct) >= 20);
 
+    const comparisonColumns: ColumnDef<ComparisonRow>[] = [
+        {
+            accessorKey: 'product_name',
+            header: '제품명',
+            cell: ({ row }) => <span className="font-medium">{row.original.product_name}</span>,
+        },
+        {
+            accessorKey: 'season_code',
+            header: '시즌',
+            cell: ({ row }) => <Badge variant="outline">{row.original.season_code}</Badge>,
+        },
+        {
+            accessorKey: 'projected_qty',
+            header: '예측 수량',
+            cell: ({ row }) => (
+                <span className="text-right block">
+                    {row.original.projected_qty.toLocaleString()}
+                </span>
+            ),
+        },
+        {
+            accessorKey: 'actual_qty',
+            header: '실제 수량',
+            cell: ({ row }) => (
+                <span className="text-right block">{row.original.actual_qty.toLocaleString()}</span>
+            ),
+        },
+        {
+            accessorKey: 'diff',
+            header: '차이',
+            cell: ({ row }) => {
+                const r = row.original;
+                return (
+                    <span
+                        className={`text-right block ${r.diff > 0 ? 'text-green-600' : r.diff < 0 ? 'text-red-600' : ''}`}
+                    >
+                        {r.diff > 0 ? '+' : ''}
+                        {r.diff.toLocaleString()}
+                    </span>
+                );
+            },
+        },
+        {
+            accessorKey: 'diff_pct',
+            header: '차이율',
+            cell: ({ row }) => {
+                const r = row.original;
+                return (
+                    <Badge
+                        variant={
+                            Math.abs(r.diff_pct) >= 20
+                                ? 'destructive'
+                                : Math.abs(r.diff_pct) >= 10
+                                  ? 'secondary'
+                                  : 'outline'
+                        }
+                    >
+                        {r.diff_pct > 0 ? '+' : ''}
+                        {r.diff_pct}%
+                    </Badge>
+                );
+            },
+        },
+    ];
+
     return (
-        <div className="p-6 space-y-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">Projection vs 실제 오더 비교</h1>
                 <Button variant="outline" onClick={handleExport}>
@@ -145,7 +215,7 @@ export default function ProjectionComparePage() {
                 </Card>
             )}
 
-            <Tabs value={tab} onValueChange={setTab}>
+            <Tabs value={tab} onValueChange={setTab} className="flex-1 min-h-0 flex flex-col">
                 <TabsList>
                     <TabsTrigger value="compare">
                         <BarChart3 className="size-4 mr-1" />
@@ -157,8 +227,8 @@ export default function ProjectionComparePage() {
                     </TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="compare">
-                    <div className="flex gap-3 mb-4">
+                <TabsContent value="compare" className="flex-1 min-h-0 flex flex-col">
+                    <div className="flex gap-3 mb-3 shrink-0">
                         <Select value={seasonFilter} onValueChange={setSeasonFilter}>
                             <SelectTrigger className="w-40">
                                 <SelectValue placeholder="시즌 필터" />
@@ -173,77 +243,12 @@ export default function ProjectionComparePage() {
                             </SelectContent>
                         </Select>
                     </div>
-                    <Card>
-                        <CardContent className="p-0">
-                            <table className="w-full text-sm">
-                                <thead className="bg-muted/50">
-                                    <tr>
-                                        <th className="p-3 text-left">제품명</th>
-                                        <th className="p-3 text-center">시즌</th>
-                                        <th className="p-3 text-right">예측 수량</th>
-                                        <th className="p-3 text-right">실제 수량</th>
-                                        <th className="p-3 text-right">차이</th>
-                                        <th className="p-3 text-right">차이율</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {filtered.map((r, i) => (
-                                        <tr
-                                            key={i}
-                                            className={`border-t ${Math.abs(r.diff_pct) >= 20 ? 'bg-orange-50' : ''}`}
-                                        >
-                                            <td className="p-3 font-medium">{r.product_name}</td>
-                                            <td className="p-3 text-center">
-                                                <Badge variant="outline">{r.season_code}</Badge>
-                                            </td>
-                                            <td className="p-3 text-right">
-                                                {r.projected_qty.toLocaleString()}
-                                            </td>
-                                            <td className="p-3 text-right">
-                                                {r.actual_qty.toLocaleString()}
-                                            </td>
-                                            <td className="p-3 text-right">
-                                                <span
-                                                    className={
-                                                        r.diff > 0
-                                                            ? 'text-green-600'
-                                                            : r.diff < 0
-                                                              ? 'text-red-600'
-                                                              : ''
-                                                    }
-                                                >
-                                                    {r.diff > 0 ? '+' : ''}
-                                                    {r.diff.toLocaleString()}
-                                                </span>
-                                            </td>
-                                            <td className="p-3 text-right">
-                                                <Badge
-                                                    variant={
-                                                        Math.abs(r.diff_pct) >= 20
-                                                            ? 'destructive'
-                                                            : Math.abs(r.diff_pct) >= 10
-                                                              ? 'secondary'
-                                                              : 'outline'
-                                                    }
-                                                >
-                                                    {r.diff_pct > 0 ? '+' : ''}
-                                                    {r.diff_pct}%
-                                                </Badge>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                            {filtered.length === 0 && (
-                                <p className="text-center text-muted-foreground py-8">
-                                    비교 데이터가 없습니다
-                                </p>
-                            )}
-                        </CardContent>
-                    </Card>
+                    <div className="flex-1 min-h-0">
+                        <VirtualDataTable data={filtered} columns={comparisonColumns} />
+                    </div>
                 </TabsContent>
 
-                <TabsContent value="trends">
+                <TabsContent value="trends" className="flex-1 min-h-0 overflow-auto">
                     <Card>
                         <CardHeader>
                             <CardTitle className="text-sm">시즌별 Projection 정확도</CardTitle>

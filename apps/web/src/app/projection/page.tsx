@@ -15,9 +15,9 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const BRANDS: { value: Brand; label: string }[] = [
     { value: 'MK', label: 'MK' },
@@ -50,10 +50,7 @@ const columns: ColumnDef<Projection, unknown>[] = [
         id: 'product',
         header: '아이템',
         cell: ({ row }) => {
-            const p = (row.original as unknown as Record<string, unknown>).products as Record<
-                string,
-                string
-            > | null;
+            const p = (row.original as { products?: { canonical_name?: string } | null }).products;
             return p?.canonical_name || '-';
         },
     },
@@ -61,10 +58,7 @@ const columns: ColumnDef<Projection, unknown>[] = [
         id: 'color',
         header: '칼라',
         cell: ({ row }) => {
-            const c = (row.original as unknown as Record<string, unknown>).colors as Record<
-                string,
-                string
-            > | null;
+            const c = (row.original as { colors?: { canonical_name?: string } | null }).colors;
             return c?.canonical_name || '-';
         },
     },
@@ -72,10 +66,7 @@ const columns: ColumnDef<Projection, unknown>[] = [
         id: 'supplier',
         header: '업체',
         cell: ({ row }) => {
-            const s = (row.original as unknown as Record<string, unknown>).suppliers as Record<
-                string,
-                string
-            > | null;
+            const s = (row.original as { suppliers?: { short_name?: string } | null }).suppliers;
             return s?.short_name || '-';
         },
     },
@@ -150,7 +141,7 @@ export default function ProjectionPage() {
             : '0.0';
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">Projection 비교</h1>
             <div className="flex gap-1">
                 {BRANDS.map((b) => (
@@ -216,12 +207,14 @@ export default function ProjectionPage() {
                     </CardContent>
                 </Card>
             </div>
-            <DataTable
-                columns={columns}
-                data={projections}
-                loading={loading}
-                emptyMessage={seasonId ? '데이터가 없습니다' : '시즌을 선택해주세요'}
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={projections}
+                    loading={loading}
+                    emptyMessage={seasonId ? '데이터가 없습니다' : '시즌을 선택해주세요'}
+                />
+            </div>
         </div>
     );
 }

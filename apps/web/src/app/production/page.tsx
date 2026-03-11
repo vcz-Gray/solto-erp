@@ -12,7 +12,7 @@ import {
     SelectValue,
 } from '@solto/ui/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@solto/ui/components/ui/tabs';
-import { DataTable } from '@/components/data-table';
+import { VirtualDataTable } from '@solto/ui';
 import {
     getProcessStages,
     getProductionTrackings,
@@ -64,8 +64,8 @@ export default function ProductionPage() {
 
     const load = useCallback(async () => {
         const [s, t] = await Promise.all([getProcessStages(), getProductionTrackings()]);
-        setStages(s as unknown as Stage[]);
-        setTrackings(t as unknown as Tracking[]);
+        setStages(s as Stage[]);
+        setTrackings(t as Tracking[]);
     }, []);
 
     useEffect(() => {
@@ -153,7 +153,7 @@ export default function ProductionPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold flex items-center gap-2">
                     <Factory className="h-5 w-5" />
@@ -262,14 +262,9 @@ export default function ProductionPage() {
                     })}
                 </div>
             ) : (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-sm">공정 추적 목록</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <DataTable columns={columns} data={filtered} />
-                    </CardContent>
-                </Card>
+                <div className="flex-1 min-h-0">
+                    <VirtualDataTable columns={columns} data={filtered} />
+                </div>
             )}
         </div>
     );

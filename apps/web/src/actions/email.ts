@@ -1,9 +1,9 @@
 'use server';
 
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { EmailLog, EmailFilters } from '@solto/shared';
+import type { EmailFilters } from '@solto/shared';
 
-export async function getEmailLogs(filters?: EmailFilters): Promise<EmailLog[]> {
+export async function getEmailLogs(filters?: EmailFilters) {
     const supabase = await createServerSupabaseClient();
     let query = supabase
         .from('email_logs')
@@ -18,7 +18,7 @@ export async function getEmailLogs(filters?: EmailFilters): Promise<EmailLog[]> 
     if (filters?.to_date) query = query.lte('received_at', filters.to_date);
 
     const { data } = await query;
-    return (data || []) as unknown as EmailLog[];
+    return data || [];
 }
 
 /** 이메일 발송 (Gmail API placeholder) */

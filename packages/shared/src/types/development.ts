@@ -13,7 +13,7 @@ export interface DevelopmentRecord {
     product_id: string | null;
     color_id: string | null;
     season_id: string | null;
-    brand: Brand;
+    brand: string;
     item_name: string | null;
     t_code: string | null;
     p_code: string | null;
@@ -25,8 +25,8 @@ export interface DevelopmentRecord {
     test_chemical: TestResult | null;
     test_report_ids: string[] | null;
     notes: string | null;
-    created_at: string;
-    updated_at: string;
+    created_at: string | null;
+    updated_at: string | null;
     created_by: string | null;
     updated_by: string | null;
     deleted_at: string | null;
@@ -85,10 +85,12 @@ export interface SampleInventory {
     factory_id: string | null;
     season_id: string | null;
     qty_meters: number;
-    min_threshold_meters: number;
+    remaining_meters?: number | null;
+    min_threshold?: number | null;
+    min_threshold_meters: number | null;
     notes: string | null;
-    created_at: string;
-    updated_at: string;
+    created_at: string | null;
+    updated_at: string | null;
 }
 
 export interface InventoryTransaction {

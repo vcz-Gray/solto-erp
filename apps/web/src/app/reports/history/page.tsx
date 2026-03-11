@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@solto/supabase/client';
-import { Badge } from '@solto/ui';
+import { Badge, VirtualDataTable } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 interface SendLog {
     id: string;
@@ -62,7 +61,7 @@ export default function ReportHistoryPage() {
         const supabase = createClient();
         supabase
             .from('daily_reports')
-            .select('id, report_type, recipients, sent_at, status, format, created_by')
+            .select('id, report_type, sent_at, status')
             .not('sent_at', 'is', null)
             .order('sent_at', { ascending: false })
             .limit(50)
@@ -71,10 +70,10 @@ export default function ReportHistoryPage() {
                     (data || []).map((r) => ({
                         id: r.id,
                         report_type: r.report_type || 'DAILY',
-                        recipients: (r.recipients || []) as string[],
+                        recipients: [] as string[],
                         sent_at: r.sent_at || '',
                         status: r.status || 'SENT',
-                        format: r.format || 'PDF',
+                        format: 'PDF',
                         sent_by_name: null,
                     })),
                 );
@@ -83,15 +82,16 @@ export default function ReportHistoryPage() {
     }, []);
 
     return (
-        <div className="p-6 space-y-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-2xl font-semibold">리포트 발송 이력</h1>
-            <DataTable
-                columns={columns}
-                data={logs}
-                loading={loading}
-                emptyMessage="발송 이력이 없습니다"
-                pageSize={50}
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={logs}
+                    loading={loading}
+                    emptyMessage="발송 이력이 없습니다"
+                />
+            </div>
         </div>
     );
 }

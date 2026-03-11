@@ -63,16 +63,16 @@ export interface RepeatPattern {
     original_file_path: string;
     repeat_file_path: string | null;
     preview_image_path: string | null;
-    status: RepeatStatus;
-    version: number;
-    generation_type: RepeatGenerationType;
-    analysis_result: Record<string, unknown> | null;
+    status: string | null;
+    version: number | null;
+    generation_type: string | null;
+    analysis_result: unknown;
     confirmed_by: string | null;
     confirmed_at: string | null;
     rejection_reason: string | null;
     notes: string | null;
-    created_at: string;
-    updated_at: string;
+    created_at: string | null;
+    updated_at: string | null;
     created_by: string | null;
     deleted_at: string | null;
 }

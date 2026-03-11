@@ -3,10 +3,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { createClient } from '@solto/supabase/client';
-import { Badge, Button } from '@solto/ui';
+import { Badge, Button, VirtualDataTable } from '@solto/ui';
 import { Lock, Unlock } from 'lucide-react';
 import { toast } from 'sonner';
-import { DataTable } from '@/components/data-table';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import type { Season } from '@solto/shared';
 
@@ -24,7 +23,7 @@ export default function DataLockPage() {
             .select('*')
             .order('year', { ascending: false })
             .order('code', { ascending: true });
-        setSeasons((data ?? []) as unknown as Season[]);
+        setSeasons((data ?? []) as Season[]);
         setLoading(false);
     }, []);
 
@@ -106,7 +105,7 @@ export default function DataLockPage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center gap-2">
                 <Lock className="size-5 text-muted-foreground" />
                 <h1 className="text-lg font-semibold">데이터 잠금/해제</h1>
@@ -114,15 +113,14 @@ export default function DataLockPage() {
             <p className="text-sm text-muted-foreground">
                 시즌별 데이터를 잠금 처리하여 월말 마감 등의 상황에서 수정을 방지합니다.
             </p>
-            <DataTable
-                columns={columns}
-                data={seasons}
-                searchKey="code"
-                searchPlaceholder="시즌 코드 검색..."
-                loading={loading}
-                pageSize={20}
-                emptyMessage="시즌이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={seasons}
+                    loading={loading}
+                    emptyMessage="시즌이 없습니다"
+                />
+            </div>
             <ConfirmDialog
                 open={!!lockTarget}
                 onOpenChange={(v) => {

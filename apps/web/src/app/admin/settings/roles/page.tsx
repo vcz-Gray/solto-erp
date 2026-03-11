@@ -13,10 +13,10 @@ import {
     DialogFooter,
     Input,
     Label,
+    VirtualDataTable,
 } from '@solto/ui';
 import { Shield, Save } from 'lucide-react';
 import { toast } from 'sonner';
-import { DataTable } from '@/components/data-table';
 import { LoadingButton } from '@/components/loading-button';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -252,7 +252,7 @@ export default function RolesPage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center gap-2">
                 <Shield className="size-5 text-muted-foreground" />
                 <h1 className="text-lg font-semibold">권한 관리</h1>
@@ -260,13 +260,14 @@ export default function RolesPage() {
             <p className="text-sm text-muted-foreground">
                 역할별 메뉴 접근 및 데이터 접근 범위를 관리합니다.
             </p>
-            <DataTable
-                columns={columns}
-                data={roles}
-                loading={loading}
-                pageSize={20}
-                emptyMessage="역할 설정이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={roles}
+                    loading={loading}
+                    emptyMessage="역할 설정이 없습니다"
+                />
+            </div>
             <RoleEditDialog
                 open={!!editRole}
                 role={editRole}

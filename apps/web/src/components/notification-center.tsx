@@ -12,13 +12,13 @@ import { useRouter } from 'next/navigation';
 interface Notification {
     id: string;
     title: string;
-    message: string;
+    message: string | null;
     type: string;
     entity_type: string | null;
     entity_id: string | null;
-    is_read: boolean;
-    created_at: string;
-    link_url: string | null;
+    is_read: boolean | null;
+    created_at: string | null;
+    deep_link: string | null;
 }
 
 const TYPE_COLORS: Record<string, string> = {
@@ -49,7 +49,7 @@ export function NotificationCenter() {
             .eq('user_id', user.id)
             .order('created_at', { ascending: false })
             .limit(20);
-        setNotifications((data || []) as unknown as Notification[]);
+        setNotifications(data || []);
     }, [supabase]);
 
     useEffect(() => {
@@ -87,7 +87,7 @@ export function NotificationCenter() {
 
     const handleClick = (n: Notification) => {
         markAsRead(n.id);
-        if (n.link_url) router.push(n.link_url);
+        if (n.deep_link) router.push(n.deep_link);
         setOpen(false);
     };
 
@@ -152,10 +152,10 @@ export function NotificationCenter() {
                                             {n.message}
                                         </p>
                                         <p className="text-[10px] text-muted-foreground mt-1">
-                                            {timeAgo(n.created_at)}
+                                            {timeAgo(n.created_at || '')}
                                         </p>
                                     </div>
-                                    {n.link_url && (
+                                    {n.deep_link && (
                                         <ExternalLink className="h-3 w-3 text-muted-foreground shrink-0 mt-1" />
                                     )}
                                 </div>

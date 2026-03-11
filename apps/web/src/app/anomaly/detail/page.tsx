@@ -2,10 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import {
-    Card,
-    CardContent,
     Badge,
     Button,
     Tabs,
@@ -17,6 +14,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
@@ -67,7 +65,23 @@ export default function AnomalyDetailPage() {
         if (ruleFilter !== 'all') query = query.eq('rule_type', ruleFilter);
 
         const { data: result } = await query;
-        setData((result || []) as unknown as AnomalyLog[]);
+        setData(
+            (result || []).map((row) => {
+                const r = row as Record<string, unknown>;
+                return {
+                    id: row.id,
+                    rule_type: row.rule_type ?? '',
+                    severity: row.severity ?? '',
+                    entity_type: (r.entity_type as string) ?? '',
+                    entity_id: (r.entity_id as string) ?? '',
+                    description: (r.description as string) ?? '',
+                    status: row.status ?? '',
+                    detected_at: (r.detected_at as string) ?? row.created_at ?? '',
+                    resolved_at: row.resolved_at ?? null,
+                    resolved_by: row.resolved_by ?? null,
+                };
+            }),
+        );
         setLoading(false);
     }
 
@@ -187,7 +201,7 @@ export default function AnomalyDetailPage() {
     ];
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold flex items-center gap-2">
                     <AlertTriangle className="h-6 w-6" />
@@ -215,21 +229,14 @@ export default function AnomalyDetailPage() {
                     <TabsTrigger value="resolved">처리완료</TabsTrigger>
                 </TabsList>
                 <TabsContent value={tab}>
-                    <Card>
-                        <CardContent className="pt-6">
-                            <DataTable
-                                columns={tab === 'pending' ? pendingColumns : baseColumns}
-                                data={data}
-                                loading={loading}
-                                emptyMessage="이상 데이터 없음"
-                                emptyDescription={
-                                    tab === 'pending'
-                                        ? '미처리 이상 데이터가 없습니다'
-                                        : '처리 완료된 이상 데이터가 없습니다'
-                                }
-                            />
-                        </CardContent>
-                    </Card>
+                    <div className="flex-1 min-h-0">
+                        <VirtualDataTable
+                            columns={tab === 'pending' ? pendingColumns : baseColumns}
+                            data={data}
+                            loading={loading}
+                            emptyMessage="이상 데이터 없음"
+                        />
+                    </div>
                 </TabsContent>
             </Tabs>
 

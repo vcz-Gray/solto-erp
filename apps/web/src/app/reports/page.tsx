@@ -13,9 +13,9 @@ import {
     SelectTrigger,
     SelectValue,
     Input,
+    VirtualDataTable,
 } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const REPORT_TYPE_LABEL: Record<ReportType, string> = {
     MK_DAILY: 'MK 데일리',
@@ -43,14 +43,21 @@ const columns: ColumnDef<DailyReport, unknown>[] = [
     {
         accessorKey: 'report_type',
         header: '유형',
-        cell: ({ row }) => REPORT_TYPE_LABEL[row.original.report_type] || row.original.report_type,
+        cell: ({ row }) =>
+            REPORT_TYPE_LABEL[row.original.report_type as ReportType] ||
+            row.original.report_type ||
+            '-',
     },
     {
         accessorKey: 'status',
         header: '상태',
         cell: ({ row }) => (
-            <Badge variant={STATUS_VARIANT[row.original.status]} className="text-[10px]">
-                {STATUS_LABEL[row.original.status] || row.original.status}
+            <Badge
+                variant={STATUS_VARIANT[(row.original.status ?? 'DRAFT') as ReportStatus]}
+                className="text-[10px]"
+            >
+                {STATUS_LABEL[(row.original.status ?? 'DRAFT') as ReportStatus] ||
+                    row.original.status}
             </Badge>
         ),
     },
@@ -112,7 +119,7 @@ export default function ReportsPage() {
     const failedCount = reports.filter((r) => r.status === 'FAILED').length;
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">리포트 이력</h1>
             <div className="flex flex-wrap gap-2">
                 <Select value={typeFilter} onValueChange={setTypeFilter}>
@@ -157,7 +164,9 @@ export default function ReportsPage() {
                 <span className="text-green-600">발송: {sentCount}건</span>
                 <span className="text-red-600">실패: {failedCount}건</span>
             </div>
-            <DataTable columns={columns} data={reports} loading={loading} />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={reports} loading={loading} />
+            </div>
         </div>
     );
 }

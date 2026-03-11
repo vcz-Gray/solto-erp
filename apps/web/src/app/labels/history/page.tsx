@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import { getLabels } from '@/actions/labels';
 import type { Label } from '@solto/shared';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import {
     Badge,
     Select,
@@ -13,6 +12,7 @@ import {
     SelectTrigger,
     SelectValue,
     Input,
+    VirtualDataTable,
 } from '@solto/ui';
 
 const columns: ColumnDef<Label>[] = [
@@ -92,7 +92,7 @@ export default function LabelHistoryPage() {
         : labels;
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">라벨 이력</h1>
             <div className="flex gap-2">
                 <Input
@@ -112,12 +112,14 @@ export default function LabelHistoryPage() {
                     </SelectContent>
                 </Select>
             </div>
-            <DataTable
-                columns={columns}
-                data={filtered}
-                loading={loading}
-                emptyMessage="라벨 이력이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={filtered}
+                    loading={loading}
+                    emptyMessage="라벨 이력이 없습니다"
+                />
+            </div>
         </div>
     );
 }

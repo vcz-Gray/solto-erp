@@ -52,8 +52,8 @@ export default function PISendPage() {
         setSending(true);
         try {
             const result = await sendPIViaGmail(piId, {
-                format,
-                cc: includeCC && ccEmail ? ccEmail : undefined,
+                format: format === 'BOTH' ? 'PDF' : format,
+                cc: includeCC && ccEmail ? [ccEmail] : undefined,
             });
             if (result.success) {
                 toast.success(`PI가 ${format} 형식으로 발송되었습니다`);
@@ -108,7 +108,7 @@ export default function PISendPage() {
                         </div>
                         <div>
                             <span className="text-muted-foreground">업체:</span>{' '}
-                            <span className="font-medium">{piDoc.supplier_name || '-'}</span>
+                            <span className="font-medium">{piDoc.supplier?.name || '-'}</span>
                         </div>
                         <div>
                             <span className="text-muted-foreground">라인 수:</span>{' '}
@@ -189,7 +189,7 @@ export default function PISendPage() {
                             PI 번호: <span className="font-medium">{piDoc.pi_number}</span>
                         </p>
                         <p>
-                            업체: <span className="font-medium">{piDoc.supplier_name}</span>
+                            업체: <span className="font-medium">{piDoc.supplier?.name}</span>
                         </p>
                         <p>
                             형식: <Badge>{format}</Badge>

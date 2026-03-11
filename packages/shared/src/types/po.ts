@@ -14,22 +14,22 @@ export interface PurchaseOrder {
     po_number: string;
     supplier_id: string | null;
     season_id: string | null;
-    brand: Brand;
+    brand: string;
     received_date: string;
     po_date: string | null;
-    source_type: POSourceType;
+    source_type: string | null;
     source_email_id: string | null;
-    parse_method: ParseMethod | null;
+    parse_method: string | null;
     parse_confidence: number | null;
-    status: POStatus;
+    status: string | null;
     confirmed_by: string | null;
     confirmed_at: string | null;
     total_lines: number | null;
     total_quantity: number | null;
     currency: string | null;
     notes: string | null;
-    created_at: string;
-    updated_at: string;
+    created_at: string | null;
+    updated_at: string | null;
     created_by: string | null;
     updated_by: string | null;
     deleted_at: string | null;
@@ -60,7 +60,7 @@ export interface POParseLine {
     product_match_confidence: number | null;
     color_match_confidence: number | null;
     is_new_product: boolean;
-    line_status: ParseLineStatus;
+    line_status: string;
     modified_by: string | null;
     modified_at: string | null;
     created_at: string;
@@ -108,12 +108,12 @@ export interface SpecialRules {
 export interface POParseHistory {
     id: string;
     purchase_order_id: string;
-    action: ParseAction;
-    parse_method: ParseMethod | null;
+    action: string;
+    parse_method: string | null;
     parse_duration_ms: number | null;
     total_lines: number | null;
     confidence_avg: number | null;
-    changes: Record<string, unknown> | null;
+    changes: unknown;
     performed_by: string;
     performed_at: string;
 }
@@ -128,7 +128,7 @@ export interface FileAttachment {
     mime_type: string;
     version: number;
     parent_id: string | null;
-    tags: string[];
+    tags: string[] | null;
     uploaded_by: string;
     uploaded_at: string;
     deleted_at: string | null;
@@ -163,8 +163,8 @@ export interface FileFilters {
 
 /** PO 상세 (조인 데이터 포함) */
 export interface PurchaseOrderDetail extends PurchaseOrder {
-    supplier?: { name: string; short_name: string };
-    season?: { code: string };
+    supplier?: { name: string; short_name: string } | null;
+    season?: { code: string } | null;
     parse_lines: POParseLine[];
     parse_history: POParseHistory[];
     files: FileAttachment[];

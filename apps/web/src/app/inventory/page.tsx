@@ -20,7 +20,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@solto/ui/components/ui/select';
-import { DataTable } from '@/components/data-table';
+import { VirtualDataTable } from '@solto/ui';
 import { createClient } from '@solto/supabase/client';
 import { toast } from 'sonner';
 import { Package, Plus, Search, AlertTriangle } from 'lucide-react';
@@ -70,7 +70,7 @@ export default function InventoryPage() {
             color_name: (r.colors as { canonical_name: string } | null)?.canonical_name || '-',
             factory_name: (r.factories as { name: string } | null)?.name || '-',
             season_code: (r.seasons as { code: string } | null)?.code || '-',
-        })) as unknown as SampleInventory[];
+        })) as SampleInventory[];
         setItems(
             search
                 ? rows.filter(
@@ -140,7 +140,7 @@ export default function InventoryPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold flex items-center gap-2">
                     <Package className="h-5 w-5" />
@@ -161,28 +161,24 @@ export default function InventoryPage() {
                     </CardContent>
                 </Card>
             )}
-            <Card>
-                <CardHeader>
-                    <div className="flex gap-3">
-                        <div className="relative flex-1">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                            <Input
-                                placeholder="제품/칼라 검색..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                className="pl-9"
-                            />
-                        </div>
-                    </div>
-                </CardHeader>
-                <CardContent>
-                    <DataTable
-                        columns={columns}
-                        data={items}
-                        emptyMessage={loading ? '로딩 중...' : '재고 데이터가 없습니다'}
+            <div className="flex gap-3">
+                <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                        placeholder="제품/칼라 검색..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        className="pl-9"
                     />
-                </CardContent>
-            </Card>
+                </div>
+            </div>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={items}
+                    emptyMessage={loading ? '로딩 중...' : '재고 데이터가 없습니다'}
+                />
+            </div>
             <Dialog open={showAdd} onOpenChange={setShowAdd}>
                 <DialogContent>
                     <DialogHeader>

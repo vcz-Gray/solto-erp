@@ -18,10 +18,10 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import { BookOpen, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { DataTable } from '@/components/data-table';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LoadingButton } from '@/components/loading-button';
 
@@ -72,7 +72,7 @@ export default function CodeMastersPage() {
             .order('sort_order');
         if (groupFilter !== 'ALL') query = query.eq('group_code', groupFilter);
         const { data } = await query;
-        setCodes((data ?? []) as unknown as CodeMaster[]);
+        setCodes((data ?? []) as CodeMaster[]);
         setLoading(false);
     }, [groupFilter]);
 
@@ -180,7 +180,7 @@ export default function CodeMastersPage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                     <BookOpen className="size-5 text-muted-foreground" />
@@ -204,15 +204,14 @@ export default function CodeMastersPage() {
                     ))}
                 </SelectContent>
             </Select>
-            <DataTable
-                columns={columns}
-                data={codes}
-                searchKey="code"
-                searchPlaceholder="코드 검색..."
-                loading={loading}
-                pageSize={50}
-                emptyMessage="코드가 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={codes}
+                    loading={loading}
+                    emptyMessage="코드가 없습니다"
+                />
+            </div>
             <Dialog
                 open={formOpen}
                 onOpenChange={(v) => {

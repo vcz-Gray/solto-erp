@@ -4,16 +4,19 @@ import { useState, useEffect, useCallback } from 'react';
 import { getProjectionVsActual } from '@/actions/projections';
 import dynamic from 'next/dynamic';
 
-const ProjectionChart = dynamic(() => import('@/components/projection-chart'), { ssr: false });
+import type { ProjectionVsActual } from '@/components/projection-chart';
+
+const ProjectionChart = dynamic(
+    () => import('@/components/projection-chart').then((mod) => mod.ProjectionComparisonChart),
+    { ssr: false },
+);
 
 interface ProjectionData {
-    month: string;
-    projected_qty: number;
-    actual_qty: number;
-    projected_amount: number;
-    actual_amount: number;
-    variance_qty: number;
-    variance_amount: number;
+    label: string;
+    projected: number;
+    actual: number;
+    diff: number;
+    diffPercent: number;
 }
 
 export default function ProjectionChartPage() {
@@ -24,11 +27,17 @@ export default function ProjectionChartPage() {
 
     const load = useCallback(async () => {
         setLoading(true);
-        const result = await getProjectionVsActual({
-            year,
-            brand: brand === 'ALL' ? undefined : brand,
-        });
-        setData(result as unknown as ProjectionData[]);
+        const b = brand === 'ALL' ? 'MK' : brand;
+        const result = await getProjectionVsActual(b, `${year}`);
+        setData(
+            result.map((r) => ({
+                label: r.productName,
+                projected: r.projected,
+                actual: r.ordered,
+                diff: r.gap,
+                diffPercent: r.gapPercent,
+            })),
+        );
         setLoading(false);
     }, [year, brand]);
 

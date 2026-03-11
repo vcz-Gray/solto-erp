@@ -20,10 +20,10 @@ import {
     DialogHeader,
     DialogTitle,
     ScrollArea,
+    VirtualDataTable,
 } from '@solto/ui';
 import { Search, MessageSquare, Edit2, Save, X } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 interface DevRecord {
     id: string;
@@ -170,7 +170,7 @@ export default function DevChartPage() {
             )
             .eq('development_record_id', recordId)
             .order('created_at', { ascending: false });
-        setComments((data || []) as unknown as ColorComment[]);
+        setComments((data || []) as ColorComment[]);
     };
 
     const addComment = async () => {
@@ -337,7 +337,7 @@ export default function DevChartPage() {
     );
 
     return (
-        <div className="p-6 space-y-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">개발차트</h1>
                 <div className="relative">
@@ -357,12 +357,14 @@ export default function DevChartPage() {
                     <TabsTrigger value="COACH">Coach</TabsTrigger>
                 </TabsList>
             </Tabs>
-            <DataTable
-                columns={columns}
-                data={filtered}
-                loading={loading}
-                emptyMessage="데이터가 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={filtered}
+                    loading={loading}
+                    emptyMessage="데이터가 없습니다"
+                />
+            </div>
 
             <Dialog
                 open={commentDialog.open}

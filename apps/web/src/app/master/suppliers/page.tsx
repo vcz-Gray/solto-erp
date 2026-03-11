@@ -19,6 +19,7 @@ import {
     DialogFooter,
     Input,
     Label,
+    VirtualDataTable,
 } from '@solto/ui';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -29,7 +30,6 @@ import {
     deleteSupplier,
     type SupplierFilters,
 } from '@/actions/suppliers';
-import { DataTable } from '@/components/data-table';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 
 const PO_FORMATS = ['PDF', 'XLS', 'XLSX', 'EMAIL', 'IMG'] as const;
@@ -98,13 +98,13 @@ function SupplierFormDialog({
             setShortName(supplier?.short_name ?? '');
             setCountry(supplier?.country ?? '');
             setRegion(supplier?.region ?? '');
-            setBrandDomain(supplier?.brand_domain ?? []);
+            setBrandDomain((supplier?.brand_domain ?? []) as Brand[]);
             setPoFormat(supplier?.po_format ?? '');
             setPaymentTerms(supplier?.payment_terms ?? '');
             setContactName(supplier?.contact_name ?? '');
             setContactEmail(supplier?.contact_email ?? '');
             setSapVendorNo(supplier?.sap_vendor_no ?? '');
-            setStatus(supplier?.status ?? 'ACTIVE');
+            setStatus((supplier?.status ?? 'ACTIVE') as ActiveStatus);
             setError('');
         }
     }, [open, supplier]);
@@ -340,7 +340,7 @@ export default function SuppliersPage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">업체 관리</h1>
                 <Button
@@ -385,14 +385,14 @@ export default function SuppliersPage() {
                     </SelectContent>
                 </Select>
             </div>
-            <DataTable
-                columns={columnsWithActions}
-                data={suppliers}
-                searchKey="name"
-                searchPlaceholder="업체명, 약칭 검색..."
-                loading={loading}
-                emptyMessage="업체가 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columnsWithActions}
+                    data={suppliers}
+                    loading={loading}
+                    emptyMessage="업체가 없습니다"
+                />
+            </div>
             <SupplierFormDialog
                 open={formOpen}
                 supplier={editSupplier}

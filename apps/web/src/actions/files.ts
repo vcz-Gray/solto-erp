@@ -29,7 +29,6 @@ export async function uploadFile(formData: FormData): Promise<ActionResult<FileA
     const year = now.getFullYear();
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const timestamp = now.getTime();
-    const ext = file.name.split('.').pop() || 'bin';
     const folder = entityType === 'purchase_order' ? 'po' : entityType;
     const storagePath = `${folder}/${year}/${month}/${timestamp}_${file.name}`;
 
@@ -63,7 +62,7 @@ export async function uploadFile(formData: FormData): Promise<ActionResult<FileA
         };
     }
 
-    return { success: true, data: attachment as unknown as FileAttachment };
+    return { success: true, data: attachment as FileAttachment };
 }
 
 export async function getFiles(
@@ -89,7 +88,7 @@ export async function getFiles(
     query = query.order('uploaded_at', { ascending: false }).range(from, to);
 
     const { data, count } = await query;
-    return { data: (data || []) as unknown as FileAttachment[], total: count || 0 };
+    return { data: (data || []) as FileAttachment[], total: count || 0 };
 }
 
 export async function getEntityFiles(
@@ -104,7 +103,7 @@ export async function getEntityFiles(
         .eq('entity_id', entityId)
         .is('deleted_at', null)
         .order('uploaded_at', { ascending: false });
-    return (data || []) as unknown as FileAttachment[];
+    return (data || []) as FileAttachment[];
 }
 
 export async function deleteFile(fileId: string): Promise<ActionResult> {

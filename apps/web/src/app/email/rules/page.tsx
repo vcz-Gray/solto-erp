@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@solto/ui/components/ui/card';
 import { Button } from '@solto/ui/components/ui/button';
 import { Input } from '@solto/ui/components/ui/input';
 import { Label } from '@solto/ui/components/ui/label';
@@ -40,7 +39,7 @@ import {
     DialogTitle,
     DialogFooter,
 } from '@solto/ui/components/ui/dialog';
-import { DataTable } from '@/components/data-table';
+import { VirtualDataTable } from '@solto/ui';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { createClient } from '@solto/supabase/client';
 import { toast } from 'sonner';
@@ -85,7 +84,18 @@ export default function EmailRulesPage() {
     const load = useCallback(async () => {
         setLoading(true);
         const { data } = await supabase.from('email_rules').select('*').order('priority');
-        setRules((data || []) as unknown as EmailRule[]);
+        setRules(
+            (data || []).map((row) => ({
+                id: row.id,
+                rule_name: row.rule_name,
+                sender_pattern: row.sender_pattern ?? null,
+                subject_pattern: row.subject_keywords?.[0] ?? null,
+                category: row.category,
+                auto_action: null,
+                priority: row.priority ?? 10,
+                enabled: row.is_active ?? true,
+            })),
+        );
         setLoading(false);
     }, [supabase]);
 
@@ -110,15 +120,14 @@ export default function EmailRulesPage() {
         const data = {
             rule_name: form.rule_name,
             sender_pattern: form.sender_pattern || null,
-            subject_pattern: form.subject_pattern || null,
+            subject_keywords: form.subject_pattern ? [form.subject_pattern] : null,
             category: form.category,
-            auto_action: form.auto_action === 'NONE' ? null : form.auto_action,
             priority: Number(form.priority) || 10,
         };
         if (editRule) {
             await supabase.from('email_rules').update(data).eq('id', editRule.id);
         } else {
-            await supabase.from('email_rules').insert({ ...data, enabled: true });
+            await supabase.from('email_rules').insert({ ...data, is_active: true });
         }
         toast(editRule ? '규칙 수정 완료' : '규칙 생성 완료');
         setShowForm(false);
@@ -143,7 +152,7 @@ export default function EmailRulesPage() {
     };
 
     const toggleEnabled = async (id: string, enabled: boolean) => {
-        await supabase.from('email_rules').update({ enabled: !enabled }).eq('id', id);
+        await supabase.from('email_rules').update({ is_active: !enabled }).eq('id', id);
         load();
     };
 
@@ -211,7 +220,7 @@ export default function EmailRulesPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold flex items-center gap-2">
                     <Filter className="h-5 w-5" />
@@ -236,15 +245,13 @@ export default function EmailRulesPage() {
                     규칙 추가
                 </Button>
             </div>
-            <Card>
-                <CardContent className="pt-6">
-                    <DataTable
-                        columns={columns}
-                        data={rules}
-                        emptyMessage={loading ? '로딩 중...' : '규칙이 없습니다'}
-                    />
-                </CardContent>
-            </Card>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={rules}
+                    emptyMessage={loading ? '로딩 중...' : '규칙이 없습니다'}
+                />
+            </div>
             <Dialog open={showForm} onOpenChange={setShowForm}>
                 <DialogContent>
                     <DialogHeader>

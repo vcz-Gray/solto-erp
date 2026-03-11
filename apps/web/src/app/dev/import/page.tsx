@@ -8,17 +8,13 @@ import {
     CardTitle,
     Button,
     Badge,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
+    VirtualDataTable,
 } from '@solto/ui';
 import { toast } from 'sonner';
 import { bulkImportDevelopmentRecords, getDevelopmentExportData } from '@/actions/development';
 import { LoadingButton } from '@/components/loading-button';
 import { Upload, Download, FileSpreadsheet } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
 
 interface PreviewRow {
     product_name: string;
@@ -76,7 +72,7 @@ export default function DevImportPage() {
             }
             setPreview([]);
         } else {
-            toast.error(res.message || '가져오기 실패');
+            toast.error('message' in res ? res.message : '가져오기 실패');
         }
         setImporting(false);
     }
@@ -86,16 +82,20 @@ export default function DevImportPage() {
         try {
             const data = await getDevelopmentExportData();
             const { utils, writeFile } = await import('xlsx');
-            const exportRows = data.map((r) => ({
-                제품명: (r.products as { canonical_name: string } | null)?.canonical_name || '',
-                칼라: (r.colors as { canonical_name: string } | null)?.canonical_name || '',
-                시즌: (r.seasons as { code: string } | null)?.code || '',
-                브랜드: r.brand || '',
-                개발상태: r.dev_status || '',
-                'Physical Test': r.physical_test || '',
-                'Chemical Test': r.chemical_test || '',
-                'FDS 상태': r.fds_status || '',
-            }));
+            const exportRows = data.map((r) => {
+                const row = r as Record<string, unknown>;
+                return {
+                    제품명:
+                        (row.products as { canonical_name: string } | null)?.canonical_name || '',
+                    칼라: (row.colors as { canonical_name: string } | null)?.canonical_name || '',
+                    시즌: (row.seasons as { code: string } | null)?.code || '',
+                    브랜드: r.brand || '',
+                    개발상태: r.dev_status || '',
+                    'Physical Test': r.test_physical || '',
+                    'Chemical Test': r.test_chemical || '',
+                    'FDS 상태': (r.fds_data as Record<string, string> | null)?.status || '',
+                };
+            });
             const ws = utils.json_to_sheet(exportRows);
             const wb = utils.book_new();
             utils.book_append_sheet(wb, ws, '개발차트');
@@ -107,8 +107,30 @@ export default function DevImportPage() {
         setExporting(false);
     }
 
+    const previewColumns: ColumnDef<PreviewRow>[] = [
+        { accessorKey: 'product_name', header: '제품명' },
+        { accessorKey: 'color_name', header: '칼라' },
+        { accessorKey: 'season_code', header: '시즌' },
+        {
+            accessorKey: 'brand',
+            header: '브랜드',
+            cell: ({ row }) => <Badge variant="outline">{row.original.brand}</Badge>,
+        },
+        { accessorKey: 'dev_status', header: '개발상태' },
+        {
+            accessorKey: 'physical_test',
+            header: 'Physical',
+            cell: ({ row }) => row.original.physical_test || '-',
+        },
+        {
+            accessorKey: 'chemical_test',
+            header: 'Chemical',
+            cell: ({ row }) => row.original.chemical_test || '-',
+        },
+    ];
+
     return (
-        <div className="space-y-6 p-6">
+        <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">개발차트 일괄 관리</h1>
                 <div className="flex gap-2">
@@ -144,41 +166,12 @@ export default function DevImportPage() {
                         </div>
                     </CardHeader>
                     <CardContent>
-                        <div className="max-h-96 overflow-auto">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>제품명</TableHead>
-                                        <TableHead>칼라</TableHead>
-                                        <TableHead>시즌</TableHead>
-                                        <TableHead>브랜드</TableHead>
-                                        <TableHead>개발상태</TableHead>
-                                        <TableHead>Physical</TableHead>
-                                        <TableHead>Chemical</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {preview.slice(0, 50).map((row, i) => (
-                                        <TableRow key={i}>
-                                            <TableCell>{row.product_name}</TableCell>
-                                            <TableCell>{row.color_name}</TableCell>
-                                            <TableCell>{row.season_code}</TableCell>
-                                            <TableCell>
-                                                <Badge variant="outline">{row.brand}</Badge>
-                                            </TableCell>
-                                            <TableCell>{row.dev_status}</TableCell>
-                                            <TableCell>{row.physical_test || '-'}</TableCell>
-                                            <TableCell>{row.chemical_test || '-'}</TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                            {preview.length > 50 && (
-                                <p className="text-center text-sm text-muted-foreground mt-2">
-                                    ... 외 {preview.length - 50}건
-                                </p>
-                            )}
-                        </div>
+                        <VirtualDataTable data={preview.slice(0, 50)} columns={previewColumns} />
+                        {preview.length > 50 && (
+                            <p className="text-center text-sm text-muted-foreground mt-2">
+                                ... 외 {preview.length - 50}건
+                            </p>
+                        )}
                     </CardContent>
                 </Card>
             )}

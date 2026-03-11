@@ -274,7 +274,7 @@ export default function WeeklyPage() {
     }
 
     return (
-        <div className="flex flex-col gap-3" style={{ height: 'calc(100vh - 80px)' }}>
+        <div className="h-full overflow-hidden flex flex-col gap-3">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">위클리 마스터</h1>
                 <div className="flex items-center gap-2">

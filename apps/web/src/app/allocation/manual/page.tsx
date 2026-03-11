@@ -6,8 +6,6 @@ import { createClient } from '@solto/supabase/client';
 import {
     Card,
     CardContent,
-    CardHeader,
-    CardTitle,
     Button,
     Badge,
     Progress,
@@ -16,9 +14,9 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import { Factory, Loader2 } from 'lucide-react';
 
 interface UnallocatedLine {
@@ -57,7 +55,7 @@ export default function ManualAllocationPage() {
                 .is('deleted_at', null)
                 .in('status', ['PENDING', 'PRODUCING'])
                 .limit(50),
-            supabase.from('factories').select('id, name, monthly_capacity').eq('is_active', true),
+            supabase.from('factories').select('id, name, capacity_monthly').eq('is_active', true),
         ]).then(([linesRes, factoriesRes]) => {
             setLines(
                 (linesRes.data || []).map((r) => {
@@ -80,7 +78,7 @@ export default function ManualAllocationPage() {
                 (factoriesRes.data || []).map((f) => ({
                     id: f.id,
                     name: f.name,
-                    monthly_capacity: f.monthly_capacity || 50000,
+                    monthly_capacity: f.capacity_monthly || 50000,
                     current_allocated: 0,
                     load_pct: 0,
                 })),
@@ -105,14 +103,12 @@ export default function ManualAllocationPage() {
                 .from('order_lines')
                 .update({ factory_id: factoryId, updated_by: user?.id })
                 .eq('id', lineId);
-            await supabase
-                .from('factory_allocations')
-                .insert({
-                    order_line_id: lineId,
-                    factory_id: factoryId,
-                    allocated_by: user?.id,
-                    allocation_method: 'MANUAL',
-                });
+            await supabase.from('factory_allocations').insert({
+                order_line_id: lineId,
+                factory_id: factoryId,
+                allocated_by: user?.id,
+                allocation_method: 'MANUAL',
+            });
         }
         toast.success(`${entries.length}건 배분 완료`);
         setSaving(false);
@@ -174,7 +170,7 @@ export default function ManualAllocationPage() {
     ];
 
     return (
-        <div className="p-6 space-y-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">수동 배분</h1>
                 <Button
@@ -210,21 +206,14 @@ export default function ManualAllocationPage() {
                 ))}
             </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-sm">
-                        미배분 오더 라인 <Badge className="ml-2">{lines.length}건</Badge>
-                    </CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <DataTable
-                        columns={columns}
-                        data={lines}
-                        loading={loading}
-                        emptyMessage="미배분 오더가 없습니다"
-                    />
-                </CardContent>
-            </Card>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={lines}
+                    loading={loading}
+                    emptyMessage="미배분 오더가 없습니다"
+                />
+            </div>
         </div>
     );
 }

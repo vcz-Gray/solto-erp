@@ -3,14 +3,14 @@
 import { useState, useEffect } from 'react';
 import { getTransferPapers, getCorePapers } from '@/actions/transfer';
 import type { TransferPaper, TransferFilters } from '@solto/shared';
-import { Card, CardContent, Input, Badge } from '@solto/ui';
+import { Card, CardContent, Input, Badge, VirtualDataTable } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const fmt = (n: number) =>
     n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const isLow = (p: TransferPaper) =>
-    p.fg_stock <= p.min_threshold_fg || p.film_stock <= p.min_threshold_film;
+    (p.fg_stock ?? 0) <= (p.min_threshold_fg ?? 0) ||
+    (p.film_stock ?? 0) <= (p.min_threshold_film ?? 0);
 
 export default function TransferStockPage() {
     const [papers, setPapers] = useState<TransferPaper[]>([]);
@@ -48,10 +48,8 @@ export default function TransferStockPage() {
             id: 'product',
             header: '아이템',
             cell: ({ row }) => {
-                const p = (row.original as unknown as Record<string, unknown>).products as Record<
-                    string,
-                    string
-                > | null;
+                const p = (row.original as { products?: { canonical_name?: string } | null })
+                    .products;
                 return p?.canonical_name || '-';
             },
         },
@@ -59,10 +57,7 @@ export default function TransferStockPage() {
             id: 'color',
             header: '칼라',
             cell: ({ row }) => {
-                const c = (row.original as unknown as Record<string, unknown>).colors as Record<
-                    string,
-                    string
-                > | null;
+                const c = (row.original as { colors?: { canonical_name?: string } | null }).colors;
                 return c?.canonical_name || '-';
             },
         },
@@ -77,7 +72,7 @@ export default function TransferStockPage() {
             header: 'FG STOCK',
             cell: ({ row }) => (
                 <span
-                    className={`text-right block ${row.original.fg_stock <= row.original.min_threshold_fg ? 'font-medium text-red-600' : ''}`}
+                    className={`text-right block ${row.original.fg_stock <= (row.original.min_threshold_fg ?? 0) ? 'font-medium text-red-600' : ''}`}
                 >
                     {fmt(row.original.fg_stock)}
                 </span>
@@ -88,7 +83,7 @@ export default function TransferStockPage() {
             header: 'FILM STOCK',
             cell: ({ row }) => (
                 <span
-                    className={`text-right block ${row.original.film_stock <= row.original.min_threshold_film ? 'font-medium text-red-600' : ''}`}
+                    className={`text-right block ${row.original.film_stock <= (row.original.min_threshold_film ?? 0) ? 'font-medium text-red-600' : ''}`}
                 >
                     {fmt(row.original.film_stock)}
                 </span>
@@ -102,15 +97,15 @@ export default function TransferStockPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">전사지 재고 현황</h1>
             {corePapers.length > 0 && (
                 <div>
                     <h2 className="mb-2 text-sm font-medium text-gray-600">코어 칼라</h2>
                     <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                         {corePapers.map((p) => {
-                            const row = p as unknown as Record<string, unknown>;
-                            const color = row.colors as Record<string, string> | null;
+                            const color = (p as { colors?: { canonical_name?: string } | null })
+                                .colors;
                             const low = isLow(p);
                             return (
                                 <Card key={p.id} className={low ? 'border-red-400' : ''}>
@@ -132,7 +127,7 @@ export default function TransferStockPage() {
                                             <div>
                                                 FG:{' '}
                                                 <span
-                                                    className={`font-medium ${p.fg_stock <= p.min_threshold_fg ? 'text-red-600' : 'text-gray-900'}`}
+                                                    className={`font-medium ${(p.fg_stock ?? 0) <= (p.min_threshold_fg ?? 0) ? 'text-red-600' : 'text-gray-900'}`}
                                                 >
                                                     {fmt(p.fg_stock)}
                                                 </span>
@@ -140,7 +135,7 @@ export default function TransferStockPage() {
                                             <div>
                                                 FILM:{' '}
                                                 <span
-                                                    className={`font-medium ${p.film_stock <= p.min_threshold_film ? 'text-red-600' : 'text-gray-900'}`}
+                                                    className={`font-medium ${(p.film_stock ?? 0) <= (p.min_threshold_film ?? 0) ? 'text-red-600' : 'text-gray-900'}`}
                                                 >
                                                     {fmt(p.film_stock)}
                                                 </span>
@@ -173,7 +168,9 @@ export default function TransferStockPage() {
                 <span>FILM 합계: {fmt(totalFilm)}</span>
                 <span className="text-red-600">부족: {lowCount}건</span>
             </div>
-            <DataTable columns={columns} data={papers} loading={loading} />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={papers} loading={loading} />
+            </div>
         </div>
     );
 }

@@ -1,16 +1,16 @@
 'use server';
 
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { ActionResult, ProductionTracking, ProcessStage } from '@solto/shared';
+import type { ActionResult, ProductionTracking } from '@solto/shared';
 
-export async function getProcessStages(): Promise<ProcessStage[]> {
+export async function getProcessStages() {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('process_stage_masters')
         .select('*')
         .eq('is_active', true)
         .order('stage_order');
-    return (data || []) as unknown as ProcessStage[];
+    return data || [];
 }
 
 export async function getProductionTrackings(filters?: {
@@ -31,7 +31,7 @@ export async function getProductionTrackings(filters?: {
     if (filters?.stage_id) query = query.eq('current_stage_id', filters.stage_id);
 
     const { data } = await query;
-    return (data || []) as unknown as ProductionTracking[];
+    return (data || []) as ProductionTracking[];
 }
 
 export async function createProductionBatch(input: {
@@ -70,7 +70,7 @@ export async function createProductionBatch(input: {
         .single();
 
     if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
-    return { success: true, data: data as unknown as ProductionTracking };
+    return { success: true, data: data as ProductionTracking };
 }
 
 /** 공정 단계 이동 */
@@ -116,7 +116,7 @@ export async function moveProductionStage(
         .single();
 
     if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
-    return { success: true, data: data as unknown as ProductionTracking };
+    return { success: true, data: data as ProductionTracking };
 }
 
 /** 공정 업데이트 일괄 입력 (엑셀 업로드용) */
@@ -147,7 +147,13 @@ export async function bulkUpdateProduction(
             .single();
 
         if (existing) {
-            const updateData: Record<string, unknown> = {};
+            const updateData: {
+                current_stage_id?: string;
+                stage_started_at?: string;
+                batch_qty?: number;
+                expected_completion_date?: string;
+                notes?: string;
+            } = {};
             if (update.stage_id && update.stage_id !== existing.current_stage_id) {
                 updateData.current_stage_id = update.stage_id;
                 updateData.stage_started_at = new Date().toISOString();
@@ -224,11 +230,7 @@ export async function getProductionSummary(): Promise<
         string,
         { stage_name: string; stage_order: number; count: number; total_qty: number }
     >();
-    for (const s of (stages || []) as unknown as Array<{
-        id: string;
-        stage_name: string;
-        stage_order: number;
-    }>) {
+    for (const s of stages || []) {
         stageMap.set(s.id, {
             stage_name: s.stage_name,
             stage_order: s.stage_order,
@@ -237,11 +239,8 @@ export async function getProductionSummary(): Promise<
         });
     }
 
-    for (const t of (trackings || []) as unknown as Array<{
-        current_stage_id: string;
-        batch_qty: number;
-    }>) {
-        const s = stageMap.get(t.current_stage_id);
+    for (const t of trackings || []) {
+        const s = stageMap.get(t.current_stage_id || '');
         if (s) {
             s.count++;
             s.total_qty += t.batch_qty || 0;

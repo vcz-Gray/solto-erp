@@ -7,18 +7,23 @@ import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
 
 interface FileUploadProps {
-    entityType: string;
-    entityId: string;
+    entityType?: string;
+    entityId?: string;
     bucket?: string;
     maxSizeMB?: number;
     accept?: string;
     multiple?: boolean;
     onUploadComplete?: (files: Array<{ path: string; name: string; size: number }>) => void;
+    // Additional props for standalone usage
+    maxFiles?: number;
+    maxSize?: number;
+    onUpload?: (files: File[]) => void | Promise<void>;
+    uploading?: boolean;
 }
 
 export function FileUpload({
-    entityType,
-    entityId,
+    entityType = '',
+    entityId = '',
     bucket = 'solto-files',
     maxSizeMB = 50,
     accept,
@@ -67,6 +72,7 @@ export function FileUpload({
                     file_name: file.name,
                     file_size: file.size,
                     mime_type: file.type || 'application/octet-stream',
+                    uploaded_by: 'anonymous',
                 });
                 uploaded.push({ path, name: file.name, size: file.size });
             }

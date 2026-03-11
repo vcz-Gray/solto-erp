@@ -35,7 +35,19 @@ export default function ReportSettingsPage() {
 
     const load = useCallback(async () => {
         const data = await getReportSettings();
-        if (data) setSettings(data as unknown as ReportSettings);
+        if (data && data.length > 0) {
+            const first = data[0];
+            setSettings({
+                auto_generate: ((first as Record<string, unknown>).is_active as boolean) ?? false,
+                generate_time:
+                    ((first as Record<string, unknown>).schedule_time as string) ?? '08:00',
+                recipients: ((first as Record<string, unknown>).recipients_to as string[]) ?? [],
+                include_sections:
+                    ((first as Record<string, unknown>).included_sections as string[]) ??
+                    SECTIONS.map((s) => s.key),
+                format: ((first as Record<string, unknown>).format as string) ?? 'HTML',
+            });
+        }
     }, []);
 
     useEffect(() => {
@@ -44,7 +56,12 @@ export default function ReportSettingsPage() {
 
     async function handleSave() {
         setSaving(true);
-        const result = await updateReportSettings(settings);
+        const result = await updateReportSettings('default', {
+            schedule_time: settings.generate_time,
+            is_active: settings.auto_generate,
+            recipients_to: settings.recipients,
+            included_sections: settings.include_sections,
+        });
         setSaving(false);
         setMessage(result.success ? '저장 완료' : `오류: ${result.error}`);
         setTimeout(() => setMessage(''), 3000);

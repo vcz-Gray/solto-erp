@@ -26,16 +26,18 @@ export async function getTransferPapers(filters?: TransferFilters): Promise<Tran
     }
 
     const { data } = await query;
-    let results = (data || []) as unknown as TransferPaper[];
+    let results = data || [];
     if (filters?.low_stock) {
         results = results.filter(
-            (r) => r.fg_stock <= r.min_threshold_fg || r.film_stock <= r.min_threshold_film,
+            (r) =>
+                r.fg_stock <= (r.min_threshold_fg || 0) ||
+                r.film_stock <= (r.min_threshold_film || 0),
         );
     }
-    return results;
+    return results as TransferPaper[];
 }
 
-export async function getCorePapers(): Promise<TransferPaper[]> {
+export async function getCorePapers() {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('transfer_papers')
@@ -43,10 +45,10 @@ export async function getCorePapers(): Promise<TransferPaper[]> {
         .eq('is_core_color', true)
         .is('deleted_at', null)
         .order('roll_number');
-    return (data || []) as unknown as TransferPaper[];
+    return data || [];
 }
 
-export async function getTransferOrders(filters?: TransferOrderFilters): Promise<TransferOrder[]> {
+export async function getTransferOrders(filters?: TransferOrderFilters) {
     const supabase = await createServerSupabaseClient();
     let query = supabase
         .from('transfer_orders')
@@ -59,7 +61,7 @@ export async function getTransferOrders(filters?: TransferOrderFilters): Promise
     if (filters?.to_date) query = query.lte('ordered_at', filters.to_date);
 
     const { data } = await query;
-    return (data || []) as unknown as TransferOrder[];
+    return data || [];
 }
 
 export async function updateOrderStatus(
@@ -86,24 +88,23 @@ export async function updateOrderStatus(
 
     // 완료 시 재고 증가
     if (status === 'COMPLETED' && data) {
-        const order = data as unknown as TransferOrder;
-        if (order.transfer_paper_id) {
+        if (data.transfer_paper_id) {
             const { data: paper } = await supabase
                 .from('transfer_papers')
                 .select('fg_stock')
-                .eq('id', order.transfer_paper_id)
+                .eq('id', data.transfer_paper_id)
                 .single();
             if (paper) {
                 await supabase
                     .from('transfer_papers')
-                    .update({ fg_stock: (paper.fg_stock as number) + order.quantity })
-                    .eq('id', order.transfer_paper_id);
+                    .update({ fg_stock: (paper.fg_stock as number) + data.quantity })
+                    .eq('id', data.transfer_paper_id);
             }
         }
     }
 
     revalidatePath('/transfer/orders');
-    return { success: true, data: data as unknown as TransferOrder };
+    return { success: true, data: data as TransferOrder };
 }
 
 export async function getTransferShipments() {
@@ -175,7 +176,7 @@ export async function createTransferOrder(input: {
 
     if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
     revalidatePath('/transfer/orders');
-    return { success: true, data: data as unknown as TransferOrder };
+    return { success: true, data: data as TransferOrder };
 }
 
 /** 전사지 출고 생성 */
@@ -274,16 +275,17 @@ export async function createTransferShipment(input: {
 }
 
 /** 전사지 재고 부족 알림 조회 */
-export async function getLowStockTransferPapers(): Promise<TransferPaper[]> {
+export async function getLowStockTransferPapers() {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('transfer_papers')
         .select('*, products(canonical_name), colors(canonical_name)')
         .is('deleted_at', null);
 
-    const all = (data || []) as unknown as TransferPaper[];
+    const all = data || [];
     return all.filter(
-        (p) => p.fg_stock <= p.min_threshold_fg || p.film_stock <= p.min_threshold_film,
+        (p) =>
+            p.fg_stock <= (p.min_threshold_fg ?? 0) || p.film_stock <= (p.min_threshold_film ?? 0),
     );
 }
 
@@ -319,11 +321,7 @@ export async function receiveTransferStock(input: {
     if (error) return { success: false, error: error.message };
 
     // 입고 이력 기록
-    await (
-        supabase.from('transfer_stock_transactions') as unknown as {
-            insert: (v: Record<string, unknown>) => Promise<unknown>;
-        }
-    ).insert({
+    await supabase.from('transfer_stock_transactions').insert({
         transfer_paper_id: input.transfer_paper_id,
         transaction_type: 'IN',
         stock_type: input.stock_type,
@@ -381,20 +379,16 @@ export async function getTransferStockSummary(): Promise<{
         .select('fg_stock, film_stock, min_threshold_fg, min_threshold_film, is_core_color')
         .is('deleted_at', null);
 
-    const papers = (data || []) as unknown as Array<{
-        fg_stock: number;
-        film_stock: number;
-        min_threshold_fg: number;
-        min_threshold_film: number;
-        is_core_color: boolean;
-    }>;
+    const papers = data || [];
 
     return {
         totalPapers: papers.length,
         totalFgStock: papers.reduce((s, p) => s + (p.fg_stock || 0), 0),
         totalFilmStock: papers.reduce((s, p) => s + (p.film_stock || 0), 0),
         lowStockCount: papers.filter(
-            (p) => p.fg_stock <= p.min_threshold_fg || p.film_stock <= p.min_threshold_film,
+            (p) =>
+                p.fg_stock <= (p.min_threshold_fg || 0) ||
+                p.film_stock <= (p.min_threshold_film || 0),
         ).length,
         coreColorCount: papers.filter((p) => p.is_core_color).length,
     };

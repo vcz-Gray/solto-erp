@@ -11,20 +11,20 @@ import {
     DialogHeader,
     DialogTitle,
     DialogFooter,
+    VirtualDataTable,
 } from '@solto/ui';
 import { RefreshCw } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 interface LabelRecord {
     id: string;
-    product_name: string;
-    color_name: string;
-    quantity: number;
-    template_type: string;
-    created_at: string;
-    created_by_name: string | null;
-    version: number;
+    item_name: string | null;
+    color_name: string | null;
+    quantity: number | null;
+    label_template_id: string | null;
+    created_at: string | null;
+    created_by: string | null;
+    status: string | null;
 }
 
 export default function LabelManagePage() {
@@ -39,14 +39,18 @@ export default function LabelManagePage() {
                 header: '생성일',
                 cell: ({ row }) => (
                     <span className="text-xs">
-                        {new Date(row.original.created_at).toLocaleDateString('ko-KR')}
+                        {row.original.created_at
+                            ? new Date(row.original.created_at).toLocaleDateString('ko-KR')
+                            : '-'}
                     </span>
                 ),
             },
             {
-                accessorKey: 'product_name',
+                accessorKey: 'item_name',
                 header: '제품명',
-                cell: ({ row }) => <span className="font-medium">{row.original.product_name}</span>,
+                cell: ({ row }) => (
+                    <span className="font-medium">{row.original.item_name || '-'}</span>
+                ),
             },
             {
                 accessorKey: 'color_name',
@@ -57,27 +61,27 @@ export default function LabelManagePage() {
                 header: '수량',
                 cell: ({ row }) => (
                     <span className="text-right block">
-                        {row.original.quantity?.toLocaleString()}
+                        {row.original.quantity?.toLocaleString() ?? '-'}
                     </span>
                 ),
             },
             {
-                accessorKey: 'template_type',
+                accessorKey: 'label_template_id',
                 header: '템플릿',
                 cell: ({ row }) => (
-                    <Badge variant="outline">{row.original.template_type || 'SAMPLE'}</Badge>
+                    <Badge variant="outline">{row.original.label_template_id || '-'}</Badge>
                 ),
             },
             {
-                accessorKey: 'version',
-                header: '버전',
-                cell: ({ row }) => <>v{row.original.version || 1}</>,
+                accessorKey: 'status',
+                header: '상태',
+                cell: ({ row }) => <>{row.original.status || '-'}</>,
             },
             {
-                accessorKey: 'created_by_name',
+                accessorKey: 'created_by',
                 header: '생성자',
                 cell: ({ row }) => (
-                    <span className="text-xs">{row.original.created_by_name || '-'}</span>
+                    <span className="text-xs">{row.original.created_by || '-'}</span>
                 ),
             },
             {
@@ -103,7 +107,7 @@ export default function LabelManagePage() {
         supabase
             .from('labels')
             .select(
-                'id, product_name, color_name, quantity, template_type, created_at, created_by_name, version',
+                'id, item_name, color_name, quantity, label_template_id, created_at, created_by, status',
             )
             .order('created_at', { ascending: false })
             .limit(100)
@@ -119,7 +123,7 @@ export default function LabelManagePage() {
         const { error } = await supabase
             .from('labels')
             .update({
-                version: (showRegenerate.version || 1) + 1,
+                status: 'REGENERATED',
             })
             .eq('id', showRegenerate.id);
         if (error) {
@@ -131,18 +135,17 @@ export default function LabelManagePage() {
     };
 
     return (
-        <div className="p-6 space-y-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-2xl font-semibold">라벨 이력 관리</h1>
 
-            <DataTable
-                columns={columns}
-                data={labels}
-                loading={loading}
-                searchKey="product_name"
-                searchPlaceholder="검색..."
-                emptyMessage="라벨 이력이 없습니다"
-                pageSize={20}
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={labels}
+                    loading={loading}
+                    emptyMessage="라벨 이력이 없습니다"
+                />
+            </div>
 
             <Dialog open={!!showRegenerate} onOpenChange={() => setShowRegenerate(null)}>
                 <DialogContent>
@@ -151,9 +154,8 @@ export default function LabelManagePage() {
                     </DialogHeader>
                     {showRegenerate && (
                         <div className="text-sm space-y-2">
-                            <p>제품: {showRegenerate.product_name}</p>
+                            <p>제품: {showRegenerate.item_name}</p>
                             <p>칼라: {showRegenerate.color_name}</p>
-                            <p>현재 버전: v{showRegenerate.version || 1}</p>
                         </div>
                     )}
                     <DialogFooter>

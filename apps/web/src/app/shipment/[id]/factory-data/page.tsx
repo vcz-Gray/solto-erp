@@ -1,20 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-    Badge,
-    Button,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@solto/ui';
+import { Badge, Button, VirtualDataTable } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 import { getPendingFactoryShipments } from '@/actions/shipment';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -69,6 +57,52 @@ export default function FactoryDataPage() {
         else setSelected(new Set(data.map((d) => d.id)));
     }
 
+    const columns: ColumnDef<PendingShipment>[] = [
+        {
+            id: 'select',
+            header: () => (
+                <input
+                    type="checkbox"
+                    checked={selected.size === data.length && data.length > 0}
+                    onChange={toggleAll}
+                />
+            ),
+            cell: ({ row }) => (
+                <input
+                    type="checkbox"
+                    checked={selected.has(row.original.id)}
+                    onChange={() => toggleSelect(row.original.id)}
+                />
+            ),
+        },
+        { accessorKey: 'factory_name', header: '공장' },
+        {
+            accessorKey: 'po_number',
+            header: 'PO 번호',
+            cell: ({ row }) => <span className="font-mono">{row.original.po_number}</span>,
+        },
+        { accessorKey: 'product_name', header: '제품' },
+        { accessorKey: 'color_name', header: '칼라' },
+        {
+            accessorKey: 'quantity',
+            header: '수량',
+            cell: ({ row }) => (
+                <span className="text-right block">{row.original.quantity.toLocaleString()}</span>
+            ),
+        },
+        {
+            accessorKey: 'roll_count',
+            header: '롤 수',
+            cell: ({ row }) => <span className="text-right block">{row.original.roll_count}</span>,
+        },
+        { accessorKey: 'shipment_date', header: '출고일' },
+        {
+            accessorKey: 'status',
+            header: '상태',
+            cell: ({ row }) => <Badge variant="outline">{row.original.status}</Badge>,
+        },
+    ];
+
     async function handleConfirmAction() {
         setActionLoading(true);
         const supabase = createClient();
@@ -92,7 +126,7 @@ export default function FactoryDataPage() {
     }
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold flex items-center gap-2">
                     <Truck className="h-6 w-6" />
@@ -123,70 +157,18 @@ export default function FactoryDataPage() {
                 </div>
             </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>대기 중인 공장 출고 데이터</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    {loading ? (
-                        <div className="text-center py-8 text-muted-foreground">로딩 중...</div>
-                    ) : data.length === 0 ? (
-                        <EmptyState
-                            title="대기 데이터 없음"
-                            description="공장에서 수신된 출고 데이터가 없습니다"
-                        />
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead className="w-10">
-                                        <input
-                                            type="checkbox"
-                                            checked={selected.size === data.length}
-                                            onChange={toggleAll}
-                                        />
-                                    </TableHead>
-                                    <TableHead>공장</TableHead>
-                                    <TableHead>PO 번호</TableHead>
-                                    <TableHead>제품</TableHead>
-                                    <TableHead>칼라</TableHead>
-                                    <TableHead className="text-right">수량</TableHead>
-                                    <TableHead className="text-right">롤 수</TableHead>
-                                    <TableHead>출고일</TableHead>
-                                    <TableHead>상태</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {data.map((row) => (
-                                    <TableRow key={row.id}>
-                                        <TableCell>
-                                            <input
-                                                type="checkbox"
-                                                checked={selected.has(row.id)}
-                                                onChange={() => toggleSelect(row.id)}
-                                            />
-                                        </TableCell>
-                                        <TableCell>{row.factory_name}</TableCell>
-                                        <TableCell className="font-mono">{row.po_number}</TableCell>
-                                        <TableCell>{row.product_name}</TableCell>
-                                        <TableCell>{row.color_name}</TableCell>
-                                        <TableCell className="text-right">
-                                            {row.quantity.toLocaleString()}
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            {row.roll_count}
-                                        </TableCell>
-                                        <TableCell>{row.shipment_date}</TableCell>
-                                        <TableCell>
-                                            <Badge variant="outline">{row.status}</Badge>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </CardContent>
-            </Card>
+            {loading ? (
+                <div className="text-center py-8 text-muted-foreground">로딩 중...</div>
+            ) : data.length === 0 ? (
+                <EmptyState
+                    title="대기 데이터 없음"
+                    description="공장에서 수신된 출고 데이터가 없습니다"
+                />
+            ) : (
+                <div className="flex-1 min-h-0">
+                    <VirtualDataTable data={data} columns={columns} />
+                </div>
+            )}
 
             <ConfirmDialog
                 open={confirmOpen}

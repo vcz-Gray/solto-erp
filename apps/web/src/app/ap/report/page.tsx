@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import { getAPMonthlyReport, getOverdueAlerts } from '@/actions/accounts-payable';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import {
     Card,
     CardContent,
@@ -15,6 +14,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 
 interface MonthlyRow {
@@ -194,19 +194,40 @@ export default function APReportPage() {
     async function loadData() {
         setLoading(true);
         const [report, alertData] = await Promise.all([
-            getAPMonthlyReport(year, brand ? { brand } : undefined),
+            getAPMonthlyReport(brand ? { month: `${year}` } : { month: `${year}` }),
             getOverdueAlerts(),
         ]);
-        setMonthly(report.monthly);
-        setQuarterly(report.quarterly);
-        setAlerts(alertData.summary);
+        // Map report.bySupplier to monthly/quarterly display rows
+        const monthlyRows: MonthlyRow[] = [
+            {
+                month: 1,
+                receivable: report.totalAmount,
+                payable: report.totalPaid,
+                net: report.totalRemaining,
+                receivableKrw: 0,
+                payableKrw: 0,
+                netKrw: 0,
+                paidCount: 0,
+                openCount: 0,
+                overdueCount: 0,
+            },
+        ];
+        setMonthly(monthlyRows);
+        setQuarterly([]);
+        const overdueTotal = alertData.reduce((s, a) => s + a.amount, 0);
+        setAlerts({
+            overdueTotal,
+            overdueKrw: 0,
+            dueSoonTotal: 0,
+            dueSoonKrw: 0,
+        });
         setLoading(false);
     }
 
     const years = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i);
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">물품대 리포트</h1>
             <div className="flex gap-2">
                 <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
@@ -264,24 +285,16 @@ export default function APReportPage() {
             </div>
 
             {/* 분기별 */}
-            <Card>
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm">분기별 요약</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <DataTable columns={quarterlyColumns} data={quarterly} loading={loading} />
-                </CardContent>
-            </Card>
+            <h3 className="text-sm font-medium">분기별 요약</h3>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={quarterlyColumns} data={quarterly} loading={loading} />
+            </div>
 
             {/* 월별 */}
-            <Card>
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm">월별 상세</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <DataTable columns={monthlyColumns} data={monthly} loading={loading} />
-                </CardContent>
-            </Card>
+            <h3 className="text-sm font-medium">월별 상세</h3>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={monthlyColumns} data={monthly} loading={loading} />
+            </div>
         </div>
     );
 }

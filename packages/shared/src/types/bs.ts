@@ -27,11 +27,11 @@ export interface ExchangeRate {
 export interface BSRecord {
     id: string;
     shipment_id: string | null;
-    record_type: RecordType;
-    region: BSRegion;
-    category: BSCategory;
-    entity_type: EntityType | null;
-    brand: Brand;
+    record_type: string;
+    region: string;
+    category: string;
+    entity_type: string | null;
+    brand: string;
     supplier_name: string | null;
     total_lines: number;
     buying_amount: number;
@@ -42,13 +42,13 @@ export interface BSRecord {
     krw_buying_amount: number | null;
     krw_selling_amount: number | null;
     krw_margin: number | null;
-    approval_status: ApprovalStatus;
+    approval_status: string;
     submitted_by: string | null;
     submitted_at: string | null;
     processed_date: string | null;
     notes: string | null;
-    created_at: string;
-    updated_at: string;
+    created_at: string | null;
+    updated_at: string | null;
     created_by: string | null;
     updated_by: string | null;
     deleted_at: string | null;

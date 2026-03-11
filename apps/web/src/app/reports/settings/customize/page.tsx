@@ -18,6 +18,7 @@ import {
 } from '@solto/ui';
 import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
+import type { Json } from '@solto/supabase';
 import { LoadingButton } from '@/components/loading-button';
 import { Settings, Save, Plus, Trash2 } from 'lucide-react';
 
@@ -45,7 +46,17 @@ export default function ReportCustomizePage() {
         setLoading(true);
         const supabase = createClient();
         const { data } = await supabase.from('report_settings').select('*').order('report_type');
-        setSettings((data || []) as unknown as ReportSetting[]);
+        setSettings(
+            (data || []).map((row) => ({
+                id: row.id,
+                report_type: row.report_type,
+                recipients: (row.recipients_to ?? []) as string[],
+                send_time: row.schedule_time,
+                enabled: row.is_active ?? true,
+                include_sections: (row.included_sections ?? []) as string[],
+                role_template: 'default',
+            })),
+        );
         setLoading(false);
     }
 
@@ -60,11 +71,10 @@ export default function ReportCustomizePage() {
             await supabase
                 .from('report_settings')
                 .update({
-                    recipients: s.recipients,
-                    send_time: s.send_time,
-                    enabled: s.enabled,
-                    include_sections: s.include_sections,
-                    role_template: s.role_template,
+                    recipients_to: s.recipients as Json,
+                    schedule_time: s.send_time,
+                    is_active: s.enabled,
+                    included_sections: s.include_sections as Json,
                 })
                 .eq('id', s.id);
         }

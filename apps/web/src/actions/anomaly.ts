@@ -2,9 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { ActionResult, AnomalyLog, AnomalyFilters } from '@solto/shared';
+import type { ActionResult, AnomalyFilters, AnomalyLog } from '@solto/shared';
 
-export async function getAnomalyLogs(filters?: AnomalyFilters): Promise<AnomalyLog[]> {
+export async function getAnomalyLogs(filters?: AnomalyFilters) {
     const supabase = await createServerSupabaseClient();
     let query = supabase.from('anomaly_logs').select('*').order('created_at', { ascending: false });
 
@@ -16,7 +16,7 @@ export async function getAnomalyLogs(filters?: AnomalyFilters): Promise<AnomalyL
     if (filters?.to_date) query = query.lte('created_at', filters.to_date);
 
     const { data } = await query;
-    return (data || []) as unknown as AnomalyLog[];
+    return data || [];
 }
 
 export async function resolveAnomaly(
@@ -45,7 +45,7 @@ export async function resolveAnomaly(
     if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
 
     revalidatePath('/anomaly');
-    return { success: true, data: data as unknown as AnomalyLog };
+    return { success: true, data: data as AnomalyLog };
 }
 
 /** 이상 데이터 감지 규칙 엔진 실행 */
@@ -59,7 +59,7 @@ export async function runAnomalyDetection(): Promise<ActionResult<{ detected: nu
     let detected = 0;
 
     // 1. 수량 이상 감지: shipped > quantity
-    const { data: qtyAnomalies } = await supabase
+    const { data: _qtyAnomalies } = await supabase
         .from('order_lines')
         .select('id, po_number, quantity, shipped_quantity, supplier_name')
         .is('deleted_at', null)
@@ -73,21 +73,13 @@ export async function runAnomalyDetection(): Promise<ActionResult<{ detected: nu
         )
         .is('deleted_at', null);
 
-    const lines = (allLines || []) as unknown as Array<{
-        id: string;
-        po_number: string | null;
-        quantity: number;
-        shipped_quantity: number;
-        supplier_name: string | null;
-        buying_price: number | null;
-        selling_price: number | null;
-        open_quantity: number;
-    }>;
+    const lines = allLines || [];
 
     for (const line of lines) {
         // 수량 이상: 출고 > 수주
-        if (line.shipped_quantity > line.quantity && line.quantity > 0) {
-            const deviation = ((line.shipped_quantity - line.quantity) / line.quantity) * 100;
+        if ((line.shipped_quantity || 0) > line.quantity && line.quantity > 0) {
+            const deviation =
+                (((line.shipped_quantity || 0) - line.quantity) / line.quantity) * 100;
             const { data: existing } = await supabase
                 .from('anomaly_logs')
                 .select('id')
@@ -152,12 +144,8 @@ export async function runAnomalyDetection(): Promise<ActionResult<{ detected: nu
         .not('po_number', 'is', null);
 
     const poMap = new Map<string, Array<{ id: string; supplier_name: string | null }>>();
-    for (const p of (poData || []) as unknown as Array<{
-        po_number: string;
-        supplier_name: string | null;
-        id: string;
-    }>) {
-        const key = p.po_number;
+    for (const p of poData || []) {
+        const key = p.po_number || '';
         if (!poMap.has(key)) poMap.set(key, []);
         poMap.get(key)!.push({ id: p.id, supplier_name: p.supplier_name });
     }
@@ -169,7 +157,7 @@ export async function runAnomalyDetection(): Promise<ActionResult<{ detected: nu
                 .from('anomaly_logs')
                 .select('id')
                 .eq('rule_type', 'DUPLICATE_PO')
-                .eq('field_name', poNumber)
+                .eq('field_name', poNumber || '')
                 .eq('status', 'PENDING')
                 .limit(1);
 
@@ -179,7 +167,7 @@ export async function runAnomalyDetection(): Promise<ActionResult<{ detected: nu
                     severity: 'INFO',
                     source_table: 'order_lines',
                     source_id: items[0]!.id,
-                    field_name: poNumber,
+                    field_name: poNumber || '',
                     message: `PO ${poNumber}: 동일 PO번호가 다른 업체(${Array.from(uniqueSuppliers).join(', ')})에서 사용됨`,
                     status: 'PENDING',
                     created_by: user.id,
@@ -195,17 +183,10 @@ export async function runAnomalyDetection(): Promise<ActionResult<{ detected: nu
         .select('id, roll_number, fg_stock, film_stock, min_threshold_fg, min_threshold_film')
         .is('deleted_at', null);
 
-    for (const paper of (papers || []) as unknown as Array<{
-        id: string;
-        roll_number: string;
-        fg_stock: number;
-        film_stock: number;
-        min_threshold_fg: number;
-        min_threshold_film: number;
-    }>) {
+    for (const paper of papers || []) {
         if (
-            paper.fg_stock <= paper.min_threshold_fg ||
-            paper.film_stock <= paper.min_threshold_film
+            paper.fg_stock <= (paper.min_threshold_fg || 0) ||
+            paper.film_stock <= (paper.min_threshold_film || 0)
         ) {
             const { data: existing } = await supabase
                 .from('anomaly_logs')
@@ -218,9 +199,9 @@ export async function runAnomalyDetection(): Promise<ActionResult<{ detected: nu
 
             if (!existing || existing.length === 0) {
                 const shortages: string[] = [];
-                if (paper.fg_stock <= paper.min_threshold_fg)
+                if (paper.fg_stock <= (paper.min_threshold_fg || 0))
                     shortages.push(`FG: ${paper.fg_stock}/${paper.min_threshold_fg}`);
-                if (paper.film_stock <= paper.min_threshold_film)
+                if (paper.film_stock <= (paper.min_threshold_film || 0))
                     shortages.push(`Film: ${paper.film_stock}/${paper.min_threshold_film}`);
 
                 await supabase.from('anomaly_logs').insert({
@@ -257,5 +238,5 @@ export async function assignAnomaly(
 
     if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
     revalidatePath('/anomaly');
-    return { success: true, data: data as unknown as AnomalyLog };
+    return { success: true, data: data as AnomalyLog };
 }

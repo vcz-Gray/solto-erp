@@ -3,9 +3,8 @@
 import { useState, useEffect } from 'react';
 import { getOverdueRecords } from '@/actions/accounts-payable';
 import type { APRecord } from '@solto/shared';
-import { Card, CardContent, CardHeader, CardTitle, Badge } from '@solto/ui';
+import { Card, CardContent, CardHeader, CardTitle, Badge, VirtualDataTable } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2 });
 const today = new Date();
@@ -22,10 +21,7 @@ const columns: ColumnDef<APRecord, unknown>[] = [
         id: 'supplier',
         header: '업체명',
         cell: ({ row }) => {
-            const s = (row.original as unknown as Record<string, unknown>).suppliers as Record<
-                string,
-                string
-            > | null;
+            const s = (row.original as { suppliers?: { name?: string } | null }).suppliers;
             return <span className="font-medium">{s?.name || '-'}</span>;
         },
     },
@@ -84,7 +80,7 @@ export default function APOverduePage() {
     async function loadData() {
         setLoading(true);
         const data = await getOverdueRecords();
-        setRecords(data);
+        setRecords(data as APRecord[]);
         setLoading(false);
     }
 
@@ -94,7 +90,7 @@ export default function APOverduePage() {
     const totalPayable = payableOverdue.reduce((s, r) => s + (r.amount - r.paid_amount), 0);
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">연체 목록</h1>
             <div className="grid gap-3 sm:grid-cols-3">
                 <Card>
@@ -122,12 +118,14 @@ export default function APOverduePage() {
                     </CardContent>
                 </Card>
             </div>
-            <DataTable
-                columns={columns}
-                data={records}
-                loading={loading}
-                emptyMessage="연체 건이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={records}
+                    loading={loading}
+                    emptyMessage="연체 건이 없습니다"
+                />
+            </div>
         </div>
     );
 }

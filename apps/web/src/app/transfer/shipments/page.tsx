@@ -3,8 +3,7 @@
 import { useState, useEffect } from 'react';
 import { getTransferShipments } from '@/actions/transfer';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
-import { Badge } from '@solto/ui';
+import { Badge, VirtualDataTable } from '@solto/ui';
 
 const STATUS_LABELS: Record<string, string> = {
     DRAFT: '임시',
@@ -107,14 +106,16 @@ export default function TransferShipmentsPage() {
     }
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">전사지 출고 관리</h1>
-            <DataTable
-                columns={columns}
-                data={shipments}
-                loading={loading}
-                emptyMessage="출고 내역이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={shipments}
+                    loading={loading}
+                    emptyMessage="출고 내역이 없습니다"
+                />
+            </div>
         </div>
     );
 }

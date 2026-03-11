@@ -1,10 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Card, CardContent, Badge, Input } from '@solto/ui';
+import { Badge, VirtualDataTable } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
 import { createClient } from '@solto/supabase/client';
-import { DataTable } from '@/components/data-table';
 import { formatDate } from '@/lib/format';
 import { History } from 'lucide-react';
 
@@ -83,22 +82,14 @@ export default function AllocationHistoryPage() {
     }
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-2xl font-semibold flex items-center gap-2">
                 <History className="h-6 w-6" />
                 배분 이력
             </h1>
-            <Card>
-                <CardContent className="pt-6">
-                    <DataTable
-                        columns={columns}
-                        data={data}
-                        loading={loading}
-                        searchKey="po_number"
-                        searchPlaceholder="PO/제품/공장 검색..."
-                    />
-                </CardContent>
-            </Card>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={data} loading={loading} />
+            </div>
         </div>
     );
 }

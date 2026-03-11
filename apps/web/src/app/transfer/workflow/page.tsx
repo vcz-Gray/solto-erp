@@ -4,10 +4,6 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
 import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
     Button,
     Input,
     Badge,
@@ -20,13 +16,10 @@ import {
     DialogHeader,
     DialogTitle,
     DialogFooter,
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
-import { Package, Truck, ArrowRight, Plus, History, Loader2 } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { Package, Plus, History } from 'lucide-react';
 
 interface TransferOrder {
     id: string;
@@ -67,47 +60,24 @@ export default function TransferWorkflowPage() {
         if (tab === 'orders') {
             const { data } = await supabase
                 .from('transfer_orders')
-                .select(
-                    'id, quantity, unit, status, order_date, transfer_groups(name), suppliers(name)',
-                )
-                .order('order_date', { ascending: false });
+                .select('id, quantity, order_status, ordered_at, p_code, notes')
+                .order('ordered_at', { ascending: false });
             setOrders(
                 (data || []).map((r) => {
-                    const row = r as Record<string, unknown>;
                     return {
-                        id: row.id as string,
-                        group_name: (row.transfer_groups as { name: string } | null)?.name || '-',
-                        order_date: row.order_date as string,
-                        quantity: row.quantity as number,
-                        unit: (row.unit as string) || 'M',
-                        status: row.status as string,
-                        supplier_name: (row.suppliers as { name: string } | null)?.name || null,
+                        id: r.id,
+                        group_name: r.p_code || '-',
+                        order_date: r.ordered_at,
+                        quantity: r.quantity,
+                        unit: 'M',
+                        status: r.order_status,
+                        supplier_name: null,
                     };
                 }),
             );
         } else {
-            const { data } = await supabase
-                .from('transfer_stock_transactions')
-                .select(
-                    'id, transfer_group_id, transaction_type, quantity, unit, reference, created_at, transfer_groups(name)',
-                )
-                .order('created_at', { ascending: false })
-                .limit(100);
-            setTransactions(
-                (data || []).map((r) => {
-                    const row = r as Record<string, unknown>;
-                    return {
-                        id: row.id as string,
-                        transfer_group_id: row.transfer_group_id as string,
-                        group_name: (row.transfer_groups as { name: string } | null)?.name || '-',
-                        transaction_type: row.transaction_type as string,
-                        quantity: row.quantity as number,
-                        unit: (row.unit as string) || 'M',
-                        reference: row.reference as string | null,
-                        created_at: row.created_at as string,
-                    };
-                }),
-            );
+            // No stock transactions table - show empty
+            setTransactions([]);
         }
         setLoading(false);
     };
@@ -116,7 +86,7 @@ export default function TransferWorkflowPage() {
         const supabase = createClient();
         const { error } = await supabase
             .from('transfer_orders')
-            .update({ status: 'RECEIVED' })
+            .update({ order_status: 'COMPLETED' })
             .eq('id', orderId);
         if (error) {
             toast.error('입고 처리 실패');
@@ -130,7 +100,7 @@ export default function TransferWorkflowPage() {
         const supabase = createClient();
         const { error } = await supabase
             .from('transfer_orders')
-            .update({ status: 'SHIPPED' })
+            .update({ order_status: 'COMPLETED' })
             .eq('id', orderId);
         if (error) {
             toast.error('출고 처리 실패');
@@ -140,8 +110,109 @@ export default function TransferWorkflowPage() {
         loadData();
     };
 
+    const orderColumns: ColumnDef<TransferOrder>[] = [
+        {
+            accessorKey: 'group_name',
+            header: '그룹',
+            cell: ({ row }) => <span className="font-medium">{row.original.group_name}</span>,
+        },
+        { accessorKey: 'order_date', header: '발주일' },
+        {
+            accessorKey: 'quantity',
+            header: '수량',
+            cell: ({ row }) => (
+                <span className="text-right block">
+                    {row.original.quantity.toLocaleString()} {row.original.unit}
+                </span>
+            ),
+        },
+        {
+            accessorKey: 'status',
+            header: '상태',
+            cell: ({ row }) => (
+                <Badge
+                    variant={
+                        row.original.status === 'RECEIVED'
+                            ? 'default'
+                            : row.original.status === 'SHIPPED'
+                              ? 'secondary'
+                              : 'outline'
+                    }
+                >
+                    {row.original.status}
+                </Badge>
+            ),
+        },
+        {
+            accessorKey: 'supplier_name',
+            header: '업체',
+            cell: ({ row }) => <>{row.original.supplier_name || '-'}</>,
+        },
+        {
+            id: 'actions',
+            header: '액션',
+            cell: ({ row }) => {
+                const o = row.original;
+                return (
+                    <div className="flex items-center gap-1 justify-center">
+                        {o.status === 'ORDERED' && (
+                            <Button size="sm" variant="outline" onClick={() => handleReceive(o.id)}>
+                                입고
+                            </Button>
+                        )}
+                        {o.status === 'RECEIVED' && (
+                            <Button size="sm" variant="outline" onClick={() => handleShipOut(o.id)}>
+                                출고
+                            </Button>
+                        )}
+                    </div>
+                );
+            },
+        },
+    ];
+
+    const transactionColumns: ColumnDef<StockTransaction>[] = [
+        {
+            accessorKey: 'created_at',
+            header: '일시',
+            cell: ({ row }) => (
+                <span className="text-xs">
+                    {new Date(row.original.created_at).toLocaleString('ko-KR')}
+                </span>
+            ),
+        },
+        { accessorKey: 'group_name', header: '그룹' },
+        {
+            accessorKey: 'transaction_type',
+            header: '유형',
+            cell: ({ row }) => (
+                <Badge variant={row.original.transaction_type === 'IN' ? 'default' : 'secondary'}>
+                    {row.original.transaction_type === 'IN' ? '입고' : '출고'}
+                </Badge>
+            ),
+        },
+        {
+            accessorKey: 'quantity',
+            header: '수량',
+            cell: ({ row }) => (
+                <span className="text-right block">
+                    {row.original.quantity.toLocaleString()} {row.original.unit}
+                </span>
+            ),
+        },
+        {
+            accessorKey: 'reference',
+            header: '참조',
+            cell: ({ row }) => (
+                <span className="text-xs text-muted-foreground">
+                    {row.original.reference || '-'}
+                </span>
+            ),
+        },
+    ];
+
     return (
-        <div className="p-6 space-y-6">
+        <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">전사지 발주/출고 워크플로우</h1>
                 <Button onClick={() => setShowNewOrder(true)}>
@@ -163,124 +234,11 @@ export default function TransferWorkflowPage() {
                 </TabsList>
 
                 <TabsContent value="orders">
-                    <Card>
-                        <CardContent className="p-0">
-                            <table className="w-full text-sm">
-                                <thead className="bg-muted/50">
-                                    <tr>
-                                        <th className="p-3 text-left">그룹</th>
-                                        <th className="p-3 text-left">발주일</th>
-                                        <th className="p-3 text-right">수량</th>
-                                        <th className="p-3 text-center">상태</th>
-                                        <th className="p-3 text-left">업체</th>
-                                        <th className="p-3 text-center">액션</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {orders.map((o) => (
-                                        <tr key={o.id} className="border-t">
-                                            <td className="p-3 font-medium">{o.group_name}</td>
-                                            <td className="p-3">{o.order_date}</td>
-                                            <td className="p-3 text-right">
-                                                {o.quantity.toLocaleString()} {o.unit}
-                                            </td>
-                                            <td className="p-3 text-center">
-                                                <Badge
-                                                    variant={
-                                                        o.status === 'RECEIVED'
-                                                            ? 'default'
-                                                            : o.status === 'SHIPPED'
-                                                              ? 'secondary'
-                                                              : 'outline'
-                                                    }
-                                                >
-                                                    {o.status}
-                                                </Badge>
-                                            </td>
-                                            <td className="p-3">{o.supplier_name || '-'}</td>
-                                            <td className="p-3 text-center">
-                                                <div className="flex items-center gap-1 justify-center">
-                                                    {o.status === 'ORDERED' && (
-                                                        <Button
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() => handleReceive(o.id)}
-                                                        >
-                                                            입고
-                                                        </Button>
-                                                    )}
-                                                    {o.status === 'RECEIVED' && (
-                                                        <Button
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() => handleShipOut(o.id)}
-                                                        >
-                                                            출고
-                                                        </Button>
-                                                    )}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                            {orders.length === 0 && (
-                                <p className="text-center text-muted-foreground py-8">
-                                    발주 내역이 없습니다
-                                </p>
-                            )}
-                        </CardContent>
-                    </Card>
+                    <VirtualDataTable data={orders} columns={orderColumns} />
                 </TabsContent>
 
                 <TabsContent value="history">
-                    <Card>
-                        <CardContent className="p-0">
-                            <table className="w-full text-sm">
-                                <thead className="bg-muted/50">
-                                    <tr>
-                                        <th className="p-3 text-left">일시</th>
-                                        <th className="p-3 text-left">그룹</th>
-                                        <th className="p-3 text-center">유형</th>
-                                        <th className="p-3 text-right">수량</th>
-                                        <th className="p-3 text-left">참조</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {transactions.map((t) => (
-                                        <tr key={t.id} className="border-t">
-                                            <td className="p-3 text-xs">
-                                                {new Date(t.created_at).toLocaleString('ko-KR')}
-                                            </td>
-                                            <td className="p-3">{t.group_name}</td>
-                                            <td className="p-3 text-center">
-                                                <Badge
-                                                    variant={
-                                                        t.transaction_type === 'IN'
-                                                            ? 'default'
-                                                            : 'secondary'
-                                                    }
-                                                >
-                                                    {t.transaction_type === 'IN' ? '입고' : '출고'}
-                                                </Badge>
-                                            </td>
-                                            <td className="p-3 text-right">
-                                                {t.quantity.toLocaleString()} {t.unit}
-                                            </td>
-                                            <td className="p-3 text-xs text-muted-foreground">
-                                                {t.reference || '-'}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                            {transactions.length === 0 && (
-                                <p className="text-center text-muted-foreground py-8">
-                                    입출고 이력이 없습니다
-                                </p>
-                            )}
-                        </CardContent>
-                    </Card>
+                    <VirtualDataTable data={transactions} columns={transactionColumns} />
                 </TabsContent>
             </Tabs>
 

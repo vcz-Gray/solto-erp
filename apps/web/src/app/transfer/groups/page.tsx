@@ -2,12 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import {
     Card,
     CardContent,
-    CardHeader,
-    CardTitle,
     Button,
     Badge,
     Input,
@@ -16,6 +13,7 @@ import {
     DialogHeader,
     DialogTitle,
     DialogFooter,
+    VirtualDataTable,
 } from '@solto/ui';
 import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
@@ -48,11 +46,7 @@ export default function TransferGroupsPage() {
     async function loadGroups() {
         setLoading(true);
         const supabase = createClient();
-        const { data } = await supabase
-            .from('transfer_groups')
-            .select('*')
-            .is('deleted_at', null)
-            .order('group_name');
+        const { data } = await supabase.from('transfer_groups').select('*').order('group_name');
 
         setGroups(
             (data || []).map((r: Record<string, unknown>) => ({
@@ -96,10 +90,7 @@ export default function TransferGroupsPage() {
     async function handleDelete() {
         if (!deleteId) return;
         const supabase = createClient();
-        await supabase
-            .from('transfer_groups')
-            .update({ deleted_at: new Date().toISOString() })
-            .eq('id', deleteId);
+        await supabase.from('transfer_groups').delete().eq('id', deleteId);
         toast.success('그룹 삭제 완료');
         setDeleteId(null);
         loadGroups();
@@ -170,7 +161,7 @@ export default function TransferGroupsPage() {
     ];
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold flex items-center gap-2">
                     <Layers className="h-6 w-6" />
@@ -192,20 +183,14 @@ export default function TransferGroupsPage() {
                 </Card>
             )}
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>전사지 그룹 목록</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <DataTable
-                        columns={columns}
-                        data={groups}
-                        loading={loading}
-                        emptyMessage="그룹 없음"
-                        emptyDescription="전사지 그룹을 추가하세요"
-                    />
-                </CardContent>
-            </Card>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={groups}
+                    loading={loading}
+                    emptyMessage="그룹 없음"
+                />
+            </div>
 
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <DialogContent>

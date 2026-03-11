@@ -3,9 +3,16 @@
 import { useState, useEffect } from 'react';
 import { getTestResults } from '@/actions/tests';
 import type { TestResultRecord } from '@solto/shared';
-import { Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@solto/ui';
+import {
+    Badge,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    VirtualDataTable,
+} from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const columns: ColumnDef<TestResultRecord, unknown>[] = [
     {
@@ -17,10 +24,7 @@ const columns: ColumnDef<TestResultRecord, unknown>[] = [
         id: 'product',
         header: '제품',
         cell: ({ row }) => {
-            const p = (row.original as unknown as Record<string, unknown>).products as Record<
-                string,
-                string
-            > | null;
+            const p = (row.original as { products?: { canonical_name?: string } | null }).products;
             return p?.canonical_name || '-';
         },
     },
@@ -28,10 +32,7 @@ const columns: ColumnDef<TestResultRecord, unknown>[] = [
         id: 'color',
         header: '칼라',
         cell: ({ row }) => {
-            const c = (row.original as unknown as Record<string, unknown>).colors as Record<
-                string,
-                string
-            > | null;
+            const c = (row.original as { colors?: { canonical_name?: string } | null }).colors;
             return c?.canonical_name || '-';
         },
     },
@@ -84,7 +85,7 @@ export default function TestsPage() {
     const passRate = results.length > 0 ? Math.round((passCount / results.length) * 100) : 0;
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">테스트 이력</h1>
             <div className="flex gap-4 text-xs text-gray-500">
                 <span>전체 {results.length}건</span>
@@ -115,12 +116,14 @@ export default function TestsPage() {
                     </SelectContent>
                 </Select>
             </div>
-            <DataTable
-                columns={columns}
-                data={results}
-                loading={loading}
-                emptyMessage="테스트 결과가 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={results}
+                    loading={loading}
+                    emptyMessage="테스트 결과가 없습니다"
+                />
+            </div>
         </div>
     );
 }

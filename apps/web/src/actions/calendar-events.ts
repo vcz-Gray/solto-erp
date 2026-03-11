@@ -21,7 +21,7 @@ export async function getCalendarEvents(filters?: {
     if (filters?.brand) query = query.eq('brand', filters.brand);
 
     const { data } = await query;
-    return (data || []) as unknown as CalendarEvent[];
+    return (data || []) as CalendarEvent[];
 }
 
 /** 캘린더 이벤트 생성 */
@@ -70,7 +70,7 @@ export async function updateCalendarEvent(
 
     const { error } = await supabase
         .from('calendar_events')
-        .update({ ...input, updated_by: user.id })
+        .update({ ...input })
         .eq('id', id);
 
     if (error) return { success: false, error: error.message };
@@ -108,31 +108,24 @@ export async function syncShipmentCalendar(): Promise<{ synced: number }> {
         .lte('supplier_requested_etd', thirtyDays);
 
     let synced = 0;
-    for (const ol of (orderLines || []) as unknown as Array<{
-        id: string;
-        po_number: string | null;
-        supplier_name: string | null;
-        supplier_requested_etd: string;
-        brand: string;
-        open_quantity: number;
-    }>) {
+    for (const ol of orderLines || []) {
         // 이미 동기화된 이벤트가 있는지 확인
         const { data: existing } = await supabase
             .from('calendar_events')
             .select('id')
             .eq('event_type', 'ETD')
-            .eq('reference_id', ol.id)
+            .eq('entity_id', ol.id)
             .limit(1);
 
         if (!existing || existing.length === 0) {
             await supabase.from('calendar_events').insert({
                 title: `ETD: ${ol.po_number || 'N/A'} (${ol.supplier_name || '-'})`,
                 event_type: 'ETD',
-                start_date: ol.supplier_requested_etd,
-                end_date: ol.supplier_requested_etd,
+                start_date: ol.supplier_requested_etd || '',
+                end_date: ol.supplier_requested_etd || '',
                 brand: ol.brand,
-                description: `미출고: ${ol.open_quantity}`,
-                reference_id: ol.id,
+                entity_type: 'order_line',
+                entity_id: ol.id,
                 created_by: user.id,
             });
             synced++;

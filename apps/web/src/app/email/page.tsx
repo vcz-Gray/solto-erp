@@ -1,13 +1,12 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@solto/ui/components/ui/card';
 import { Input } from '@solto/ui/components/ui/input';
 import { Badge } from '@solto/ui/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@solto/ui/components/ui/tabs';
-import { DataTable } from '@/components/data-table';
+import { VirtualDataTable } from '@solto/ui';
 import { createClient } from '@solto/supabase/client';
-import { Mail, Search, Paperclip } from 'lucide-react';
+import { Search, Paperclip } from 'lucide-react';
 import { formatDate } from '@/lib/format';
 import type { ColumnDef } from '@tanstack/react-table';
 
@@ -55,7 +54,19 @@ export default function EmailPage() {
         if (tab !== 'all') query = query.eq('category', tab);
         if (search) query = query.or(`subject.ilike.%${search}%,from_address.ilike.%${search}%`);
         const { data } = await query;
-        setEmails((data || []) as unknown as EmailLog[]);
+        setEmails(
+            (data || []).map((row) => ({
+                id: row.id,
+                gmail_message_id: row.gmail_message_id ?? '',
+                subject: row.subject ?? '',
+                from_address: row.from_address ?? '',
+                received_at: row.received_at ?? '',
+                category: row.category ?? 'GENERAL',
+                is_processed: row.is_processed ?? false,
+                has_attachment: row.has_attachments ?? false,
+                reference_id: row.linked_entity_id ?? null,
+            })),
+        );
         setLoading(false);
     }, [supabase, tab, search]);
 
@@ -114,48 +125,40 @@ export default function EmailPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
-            <Card>
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                        <Mail className="h-5 w-5" />
-                        이메일 수신함
-                    </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <div className="flex gap-3">
-                        <div className="relative flex-1">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                            <Input
-                                placeholder="발신자, 제목 검색..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                className="pl-9"
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') load();
-                                }}
-                            />
-                        </div>
+        <div className="h-full overflow-hidden flex flex-col gap-4">
+            <div className="flex gap-3">
+                <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                        placeholder="발신자, 제목 검색..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        className="pl-9"
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') load();
+                        }}
+                    />
+                </div>
+            </div>
+            <Tabs value={tab} onValueChange={setTab}>
+                <TabsList>
+                    <TabsTrigger value="all">전체</TabsTrigger>
+                    <TabsTrigger value="PO">PO</TabsTrigger>
+                    <TabsTrigger value="COLOR_COMMENT">칼라코멘트</TabsTrigger>
+                    <TabsTrigger value="DELIVERY_REQUEST">납기요청</TabsTrigger>
+                    <TabsTrigger value="CALLOUT">콜아웃</TabsTrigger>
+                    <TabsTrigger value="GENERAL">일반</TabsTrigger>
+                </TabsList>
+                <TabsContent value={tab}>
+                    <div className="flex-1 min-h-0">
+                        <VirtualDataTable
+                            columns={columns}
+                            data={emails}
+                            emptyMessage={loading ? '로딩 중...' : '이메일이 없습니다'}
+                        />
                     </div>
-                    <Tabs value={tab} onValueChange={setTab}>
-                        <TabsList>
-                            <TabsTrigger value="all">전체</TabsTrigger>
-                            <TabsTrigger value="PO">PO</TabsTrigger>
-                            <TabsTrigger value="COLOR_COMMENT">칼라코멘트</TabsTrigger>
-                            <TabsTrigger value="DELIVERY_REQUEST">납기요청</TabsTrigger>
-                            <TabsTrigger value="CALLOUT">콜아웃</TabsTrigger>
-                            <TabsTrigger value="GENERAL">일반</TabsTrigger>
-                        </TabsList>
-                        <TabsContent value={tab}>
-                            <DataTable
-                                columns={columns}
-                                data={emails}
-                                emptyMessage={loading ? '로딩 중...' : '이메일이 없습니다'}
-                            />
-                        </TabsContent>
-                    </Tabs>
-                </CardContent>
-            </Card>
+                </TabsContent>
+            </Tabs>
         </div>
     );
 }

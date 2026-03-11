@@ -2,21 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { getPurchaseOrder, approveAllLines, rejectAndReparse, updateParseLine } from '@/actions/po';
+import { getPurchaseOrder, approveAllLines, rejectAndReparse } from '@/actions/po';
 import type { PurchaseOrderDetail, POParseLine } from '@solto/shared';
 import {
     Badge,
     Button,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
+    VirtualDataTable,
     Card,
     CardContent,
-    CardHeader,
-    CardTitle,
     Skeleton,
     AlertDialog,
     AlertDialogAction,
@@ -28,6 +21,7 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
 export default function ParseReviewPage() {
@@ -37,7 +31,6 @@ export default function ParseReviewPage() {
     const [po, setPO] = useState<PurchaseOrderDetail | null>(null);
     const [loading, setLoading] = useState(true);
     const [approving, setApproving] = useState(false);
-    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
     useEffect(() => {
         getPurchaseOrder(poId).then((data) => {
@@ -70,13 +63,6 @@ export default function ParseReviewPage() {
         }
     };
 
-    const toggleSelect = (id: string) => {
-        const next = new Set(selectedIds);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        setSelectedIds(next);
-    };
-
     if (loading) {
         return (
             <div className="space-y-4 p-4">
@@ -92,6 +78,9 @@ export default function ParseReviewPage() {
     }
 
     const lines = po.parse_lines;
+    const sortedLines = [...lines].sort(
+        (a, b) => (a.product_match_confidence || 0) - (b.product_match_confidence || 0),
+    );
     const avgConfidence =
         lines.length > 0
             ? lines.reduce((sum, l) => sum + (l.product_match_confidence || 0), 0) / lines.length
@@ -99,8 +88,108 @@ export default function ParseReviewPage() {
     const lowConfCount = lines.filter((l) => (l.product_match_confidence || 0) < 0.7).length;
     const newProductCount = lines.filter((l) => l.is_new_product).length;
 
+    const reviewColumns: ColumnDef<POParseLine>[] = [
+        { accessorKey: 'line_number', header: '#', size: 40 },
+        {
+            accessorKey: 'raw_description',
+            header: '원본 Description',
+            cell: ({ row }) => (
+                <span className="max-w-[180px] truncate block text-xs">
+                    {row.original.raw_description || '-'}
+                </span>
+            ),
+        },
+        {
+            accessorKey: 'parsed_description',
+            header: '매칭 제품',
+            cell: ({ row }) => (
+                <span className="max-w-[150px] truncate block">
+                    {row.original.parsed_description || '-'}
+                </span>
+            ),
+        },
+        {
+            accessorKey: 'product_match_confidence',
+            header: '제품 신뢰도',
+            cell: ({ row }) => {
+                const pConf = row.original.product_match_confidence || 0;
+                return (
+                    <Badge
+                        className={
+                            pConf >= 0.85
+                                ? 'bg-green-100 text-green-700'
+                                : pConf >= 0.7
+                                  ? 'bg-yellow-100 text-yellow-700'
+                                  : 'bg-red-100 text-red-700'
+                        }
+                    >
+                        {Math.round(pConf * 100)}%
+                    </Badge>
+                );
+            },
+        },
+        {
+            accessorKey: 'raw_color',
+            header: '원본 칼라',
+            cell: ({ row }) => row.original.raw_color || '-',
+        },
+        {
+            accessorKey: 'color_match_confidence',
+            header: '칼라 신뢰도',
+            cell: ({ row }) => {
+                const cConf = row.original.color_match_confidence || 0;
+                if (cConf <= 0) return '-';
+                return (
+                    <Badge
+                        className={
+                            cConf >= 0.85
+                                ? 'bg-green-100 text-green-700'
+                                : cConf >= 0.7
+                                  ? 'bg-yellow-100 text-yellow-700'
+                                  : 'bg-red-100 text-red-700'
+                        }
+                    >
+                        {Math.round(cConf * 100)}%
+                    </Badge>
+                );
+            },
+        },
+        {
+            accessorKey: 'parsed_quantity',
+            header: '수량',
+            meta: { className: 'text-right' },
+            cell: ({ row }) => row.original.parsed_quantity?.toLocaleString() ?? '-',
+        },
+        {
+            accessorKey: 'parsed_unit_price',
+            header: '단가',
+            meta: { className: 'text-right' },
+            cell: ({ row }) =>
+                row.original.parsed_unit_price != null
+                    ? `${row.original.parsed_unit_price.toFixed(2)}`
+                    : '-',
+        },
+        {
+            accessorKey: 'parsed_delivery_date',
+            header: '납기',
+            cell: ({ row }) => row.original.parsed_delivery_date || '-',
+        },
+        {
+            accessorKey: 'is_new_product',
+            header: '구분',
+            cell: ({ row }) => (
+                <Badge
+                    variant={row.original.is_new_product ? 'default' : 'outline'}
+                    className="text-xs"
+                >
+                    {row.original.is_new_product ? '신규' : '기존'}
+                </Badge>
+            ),
+        },
+    ];
+
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                     <button
@@ -190,117 +279,8 @@ export default function ParseReviewPage() {
             </div>
 
             {/* 파싱 결과 테이블 */}
-            <div className="overflow-x-auto rounded border">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead className="w-8">
-                                <input
-                                    type="checkbox"
-                                    onChange={(e) => {
-                                        if (e.target.checked)
-                                            setSelectedIds(new Set(lines.map((l) => l.id)));
-                                        else setSelectedIds(new Set());
-                                    }}
-                                />
-                            </TableHead>
-                            <TableHead className="w-10">#</TableHead>
-                            <TableHead>원본 Description</TableHead>
-                            <TableHead>매칭 제품</TableHead>
-                            <TableHead>제품 신뢰도</TableHead>
-                            <TableHead>원본 칼라</TableHead>
-                            <TableHead>칼라 신뢰도</TableHead>
-                            <TableHead className="text-right">수량</TableHead>
-                            <TableHead className="text-right">단가</TableHead>
-                            <TableHead>납기</TableHead>
-                            <TableHead>구분</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {lines
-                            .sort(
-                                (a, b) =>
-                                    (a.product_match_confidence || 0) -
-                                    (b.product_match_confidence || 0),
-                            )
-                            .map((line) => {
-                                const pConf = line.product_match_confidence || 0;
-                                const cConf = line.color_match_confidence || 0;
-                                const rowBg =
-                                    pConf < 0.7 ? 'bg-red-50' : pConf < 0.85 ? 'bg-yellow-50' : '';
-                                return (
-                                    <TableRow key={line.id} className={rowBg}>
-                                        <TableCell>
-                                            <input
-                                                type="checkbox"
-                                                checked={selectedIds.has(line.id)}
-                                                onChange={() => toggleSelect(line.id)}
-                                            />
-                                        </TableCell>
-                                        <TableCell className="text-gray-500">
-                                            {line.line_number}
-                                        </TableCell>
-                                        <TableCell className="max-w-[180px] truncate text-xs">
-                                            {line.raw_description || '-'}
-                                        </TableCell>
-                                        <TableCell className="max-w-[150px] truncate">
-                                            {line.parsed_description || '-'}
-                                        </TableCell>
-                                        <TableCell>
-                                            <Badge
-                                                className={
-                                                    pConf >= 0.85
-                                                        ? 'bg-green-100 text-green-700'
-                                                        : pConf >= 0.7
-                                                          ? 'bg-yellow-100 text-yellow-700'
-                                                          : 'bg-red-100 text-red-700'
-                                                }
-                                            >
-                                                {Math.round(pConf * 100)}%
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell>{line.raw_color || '-'}</TableCell>
-                                        <TableCell>
-                                            {cConf > 0 ? (
-                                                <Badge
-                                                    className={
-                                                        cConf >= 0.85
-                                                            ? 'bg-green-100 text-green-700'
-                                                            : cConf >= 0.7
-                                                              ? 'bg-yellow-100 text-yellow-700'
-                                                              : 'bg-red-100 text-red-700'
-                                                    }
-                                                >
-                                                    {Math.round(cConf * 100)}%
-                                                </Badge>
-                                            ) : (
-                                                '-'
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            {line.parsed_quantity?.toLocaleString() ?? '-'}
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            {line.parsed_unit_price != null
-                                                ? `$${line.parsed_unit_price.toFixed(2)}`
-                                                : '-'}
-                                        </TableCell>
-                                        <TableCell>{line.parsed_delivery_date || '-'}</TableCell>
-                                        <TableCell>
-                                            <Badge
-                                                variant={
-                                                    line.is_new_product ? 'default' : 'outline'
-                                                }
-                                                className="text-xs"
-                                            >
-                                                {line.is_new_product ? '신규' : '기존'}
-                                            </Badge>
-                                        </TableCell>
-                                    </TableRow>
-                                );
-                            })}
-                    </TableBody>
-                </Table>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable data={sortedLines} columns={reviewColumns} />
             </div>
         </div>
     );

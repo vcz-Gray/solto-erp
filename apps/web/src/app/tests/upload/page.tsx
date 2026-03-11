@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import {
     Card,
     CardContent,
@@ -16,6 +15,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
@@ -135,13 +135,13 @@ export default function TestUploadPage() {
         const { data: testResult, error } = await supabase
             .from('test_results')
             .insert({
-                product_id: productId || null,
-                test_type: testType,
-                test_source: testSource,
+                product_id: productId || 'unknown',
+                test_type: testType.toUpperCase(),
+                test_institution: testSource,
                 overall_result: ocrResult.items.every((i) => i.pass_fail === 'PASS')
                     ? 'PASS'
                     : 'FAIL',
-                confidence: ocrResult.confidence,
+                pdf_path: '',
                 created_by: user?.id,
             })
             .select('id')
@@ -154,12 +154,12 @@ export default function TestUploadPage() {
 
         const items = ocrResult.items.map((item, idx) => ({
             test_result_id: testResult.id,
-            line_number: idx + 1,
-            test_name: item.test_name,
+            item_name: item.test_name,
             measured_value: item.measured_value,
             standard_value: item.standard_value,
             unit: item.unit,
-            pass_fail: item.pass_fail,
+            result: item.pass_fail,
+            sort_order: idx + 1,
         }));
         await supabase.from('test_result_items').insert(items);
 
@@ -171,7 +171,7 @@ export default function TestUploadPage() {
     const failCount = ocrResult?.items.filter((i) => i.pass_fail === 'FAIL').length || 0;
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-2xl font-semibold flex items-center gap-2">
                 <Upload className="h-6 w-6" />
                 테스트 결과 업로드
@@ -222,7 +222,7 @@ export default function TestUploadPage() {
                             />
                         </div>
                         <FileUpload
-                            accept={{ 'application/pdf': ['.pdf'] }}
+                            accept=".pdf"
                             maxFiles={1}
                             maxSize={50 * 1024 * 1024}
                             onUpload={handleUpload}
@@ -232,29 +232,27 @@ export default function TestUploadPage() {
                 </Card>
 
                 {ocrResult && (
-                    <Card>
-                        <CardHeader>
-                            <div className="flex items-center justify-between">
-                                <CardTitle className="flex items-center gap-2">
-                                    <Eye className="h-5 w-5" />
-                                    OCR 결과
-                                    <Badge variant="outline">
-                                        신뢰도: {Math.round(ocrResult.confidence * 100)}%
-                                    </Badge>
-                                </CardTitle>
-                                <div className="flex gap-2">
-                                    <Badge variant="secondary">{passCount} Pass</Badge>
-                                    <Badge variant="destructive">{failCount} Fail</Badge>
-                                </div>
+                    <div className="flex flex-col gap-4">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <Eye className="h-5 w-5" />
+                                <span className="font-semibold">OCR 결과</span>
+                                <Badge variant="outline">
+                                    신뢰도: {Math.round(ocrResult.confidence * 100)}%
+                                </Badge>
                             </div>
-                        </CardHeader>
-                        <CardContent>
-                            <DataTable columns={ocrColumns} data={ocrResult.items} />
-                            <div className="mt-4 flex justify-end">
-                                <Button onClick={handleSaveResults}>결과 저장</Button>
+                            <div className="flex gap-2">
+                                <Badge variant="secondary">{passCount} Pass</Badge>
+                                <Badge variant="destructive">{failCount} Fail</Badge>
                             </div>
-                        </CardContent>
-                    </Card>
+                        </div>
+                        <div className="flex-1 min-h-0">
+                            <VirtualDataTable columns={ocrColumns} data={ocrResult.items} />
+                        </div>
+                        <div className="flex justify-end">
+                            <Button onClick={handleSaveResults}>결과 저장</Button>
+                        </div>
+                    </div>
                 )}
             </div>
         </div>

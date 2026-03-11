@@ -4,12 +4,13 @@ import { createServerSupabaseClient } from '@solto/supabase/server';
 import { invalidateCache, CACHE_KEYS } from '@solto/shared';
 import type { ActionResult, Season, Brand, SeasonType } from '@solto/shared';
 import { z } from 'zod';
+import type { CacheClient } from '@solto/shared';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function getKV(): import('@solto/shared').CacheClient | null {
+function getKV(): CacheClient | null {
     return null;
 }
 
@@ -52,7 +53,7 @@ export async function createSeason(input: Record<string, unknown>): Promise<Acti
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.SEASONS);
 
-    return { success: true, data: data as unknown as Season };
+    return { success: true, data: data as Season };
 }
 
 export async function updateSeason(
@@ -86,7 +87,7 @@ export async function updateSeason(
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.SEASONS);
 
-    return { success: true, data: data as unknown as Season };
+    return { success: true, data: data as Season };
 }
 
 /** 시즌 마감 — status=CLOSED 설정. 마감 후 관련 오더 수정 불가 */
@@ -112,7 +113,7 @@ export async function closeSeason(id: string): Promise<ActionResult<Season>> {
     await invalidateCache(kv, CACHE_KEYS.SEASONS);
     await invalidateCache(kv, CACHE_KEYS.ORDER_LINES);
 
-    return { success: true, data: data as unknown as Season };
+    return { success: true, data: data as Season };
 }
 
 // ---------------------------------------------------------------------------
@@ -163,6 +164,6 @@ export async function searchSeasons(
 
     return {
         success: true,
-        data: { data: (data ?? []) as unknown as Season[], total: count ?? 0 },
+        data: { data: (data ?? []) as Season[], total: count ?? 0 },
     };
 }

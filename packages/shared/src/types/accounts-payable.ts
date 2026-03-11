@@ -11,11 +11,11 @@ export type PaymentMethod = 'BANK_TRANSFER' | 'CASH' | 'OTHER';
 export interface APRecord {
     id: string;
     supplier_id: string;
-    transaction_type: APTransactionType;
+    transaction_type: string;
     shipment_id: string | null;
     bs_id: string;
-    brand: Brand;
-    entity_type: APEntityType | null;
+    brand: string;
+    entity_type: string | null;
     amount: number;
     currency: string;
     exchange_rate: number | null;
@@ -23,10 +23,10 @@ export interface APRecord {
     due_date: string | null;
     paid_date: string | null;
     paid_amount: number;
-    status: APStatus;
+    status: string;
     notes: string | null;
-    created_at: string;
-    updated_at: string;
+    created_at: string | null;
+    updated_at: string | null;
     created_by: string | null;
     updated_by: string | null;
     deleted_at: string | null;

@@ -2,12 +2,9 @@
 
 import { useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import {
     Card,
     CardContent,
-    CardHeader,
-    CardTitle,
     Input,
     Button,
     Badge,
@@ -16,6 +13,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import { createClient } from '@solto/supabase/client';
 import { Search, FileIcon, Download } from 'lucide-react';
@@ -63,7 +61,7 @@ export default function FileSearchPage() {
         }
 
         const { data } = await q;
-        setResults((data || []) as unknown as FileResult[]);
+        setResults((data || []) as FileResult[]);
         setLoading(false);
     }
 
@@ -130,7 +128,7 @@ export default function FileSearchPage() {
     ];
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-2xl font-semibold">파일 검색</h1>
 
             <Card>
@@ -175,19 +173,9 @@ export default function FileSearchPage() {
                 </CardContent>
             </Card>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>검색 결과 ({results.length}건)</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <DataTable
-                        columns={columns}
-                        data={results}
-                        emptyMessage="검색 결과 없음"
-                        emptyDescription="검색 조건을 변경해 보세요"
-                    />
-                </CardContent>
-            </Card>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={results} emptyMessage="검색 결과 없음" />
+            </div>
         </div>
     );
 }

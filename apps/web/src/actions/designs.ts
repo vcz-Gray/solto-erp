@@ -1,7 +1,6 @@
 'use server';
 
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { DesignImage } from '@solto/shared';
 
 export async function getDesignImages(filters?: {
     brand?: string;
@@ -9,7 +8,7 @@ export async function getDesignImages(filters?: {
     pattern_type?: string;
     has_repeat_file?: boolean;
     search?: string;
-}): Promise<DesignImage[]> {
+}) {
     const supabase = await createServerSupabaseClient();
     let query = supabase
         .from('design_images')
@@ -25,17 +24,17 @@ export async function getDesignImages(filters?: {
     if (filters?.search) query = query.ilike('design_code', `%${filters.search}%`);
 
     const { data } = await query;
-    return (data || []) as unknown as DesignImage[];
+    return data || [];
 }
 
-export async function getDesignImage(id: string): Promise<DesignImage | null> {
+export async function getDesignImage(id: string) {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('design_images')
         .select('*, products(canonical_name), seasons(season_name)')
         .eq('id', id)
         .single();
-    return data as unknown as DesignImage | null;
+    return data;
 }
 
 /** U: 도안 이미지 업로드 */
@@ -77,11 +76,9 @@ export async function uploadDesignImage(formData: FormData): Promise<{
             brand,
             season_id: seasonId || null,
             pattern_type: patternType || null,
-            original_path: path,
+            file_path: path,
             thumbnail_path: urlData.publicUrl,
-            file_size: file.size,
             has_repeat_file: false,
-            created_by: user.id,
         })
         .select('id')
         .single();
@@ -91,7 +88,7 @@ export async function uploadDesignImage(formData: FormData): Promise<{
 }
 
 /** U: 도안 유사도 검색 (텍스트 기반 — pgvector 미설정 시 fallback) */
-export async function searchDesigns(query: string, limit = 20): Promise<DesignImage[]> {
+export async function searchDesigns(query: string, limit = 20) {
     const supabase = await createServerSupabaseClient();
 
     // pgvector 벡터 검색이 설정되어 있으면 사용, 아니면 텍스트 검색 fallback
@@ -103,7 +100,7 @@ export async function searchDesigns(query: string, limit = 20): Promise<DesignIm
         .order('created_at', { ascending: false })
         .limit(limit);
 
-    return (data || []) as unknown as DesignImage[];
+    return data || [];
 }
 
 /** U: 도안 삭제 */

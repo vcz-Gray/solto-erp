@@ -3,12 +3,13 @@
 import { createServerSupabaseClient } from '@solto/supabase/server';
 import { colorCreateSchema, colorUpdateSchema, invalidateCache, CACHE_KEYS } from '@solto/shared';
 import type { ActionResult, Color, ColorAlias, Brand } from '@solto/shared';
+import type { CacheClient } from '@solto/shared';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function getKV(): import('@solto/shared').CacheClient | null {
+function getKV(): CacheClient | null {
     return null;
 }
 
@@ -66,7 +67,7 @@ export async function createColor(input: Record<string, unknown>): Promise<Actio
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.COLORS);
 
-    return { success: true, data: data as unknown as Color };
+    return { success: true, data: data as Color };
 }
 
 export async function updateColor(
@@ -106,7 +107,7 @@ export async function updateColor(
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.COLORS);
 
-    return { success: true, data: data as unknown as Color };
+    return { success: true, data: data as Color };
 }
 
 export async function deleteColor(id: string): Promise<ActionResult> {
@@ -170,7 +171,7 @@ export async function searchColors(
         return { success: false, error: 'INTERNAL_ERROR', message: error.message };
     }
 
-    return { success: true, data: { data: (data ?? []) as unknown as Color[], total: count ?? 0 } };
+    return { success: true, data: { data: (data ?? []) as Color[], total: count ?? 0 } };
 }
 
 // ---------------------------------------------------------------------------
@@ -212,7 +213,7 @@ export async function createColorAlias(input: {
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.COLORS);
 
-    return { success: true, data: data as unknown as ColorAlias };
+    return { success: true, data: data as ColorAlias };
 }
 
 export async function verifyColorAlias(aliasId: string): Promise<ActionResult> {

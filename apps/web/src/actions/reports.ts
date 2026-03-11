@@ -1,9 +1,10 @@
 'use server';
 
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { DailyReport, ReportSnapshot, ReportSendLog, ReportFilters } from '@solto/shared';
+import type { ReportFilters } from '@solto/shared';
+import type { Json } from '@solto/supabase';
 
-export async function getDailyReports(filters?: ReportFilters): Promise<DailyReport[]> {
+export async function getDailyReports(filters?: ReportFilters) {
     const supabase = await createServerSupabaseClient();
     let query = supabase
         .from('daily_reports')
@@ -17,33 +18,33 @@ export async function getDailyReports(filters?: ReportFilters): Promise<DailyRep
     if (filters?.to_date) query = query.lte('report_date', filters.to_date);
 
     const { data } = await query;
-    return (data || []) as unknown as DailyReport[];
+    return data || [];
 }
 
-export async function getDailyReport(id: string): Promise<DailyReport | null> {
+export async function getDailyReport(id: string) {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase.from('daily_reports').select('*').eq('id', id).single();
-    return (data || null) as unknown as DailyReport | null;
+    return data || null;
 }
 
-export async function getReportSnapshots(reportId: string): Promise<ReportSnapshot[]> {
+export async function getReportSnapshots(reportId: string) {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('daily_report_snapshots')
         .select('*')
         .eq('daily_report_id', reportId)
         .order('created_at', { ascending: false });
-    return (data || []) as unknown as ReportSnapshot[];
+    return data || [];
 }
 
-export async function getReportSendLogs(reportId: string): Promise<ReportSendLog[]> {
+export async function getReportSendLogs(reportId: string) {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('report_send_logs')
         .select('*')
         .eq('daily_report_id', reportId)
         .order('created_at', { ascending: false });
-    return (data || []) as unknown as ReportSendLog[];
+    return data || [];
 }
 
 /** 리포트 수동 생성 */
@@ -62,7 +63,7 @@ export async function generateDailyReport(
     // 스냅샷 데이터 수집
     const snapshots: Array<{
         snapshot_type: string;
-        data_json: Record<string, unknown>;
+        data_json: Json;
         record_count: number;
     }> = [];
 
@@ -79,7 +80,7 @@ export async function generateDailyReport(
     if (newOrders && newOrders.length > 0) {
         snapshots.push({
             snapshot_type: 'NEW_ORDER',
-            data_json: { orders: newOrders },
+            data_json: { orders: newOrders } satisfies Json,
             record_count: newOrders.length,
         });
     }
@@ -96,7 +97,7 @@ export async function generateDailyReport(
     if (shipments && shipments.length > 0) {
         snapshots.push({
             snapshot_type: 'SHIPMENT_COMPLETE',
-            data_json: { shipments },
+            data_json: { shipments } satisfies Json,
             record_count: shipments.length,
         });
     }
@@ -115,11 +116,11 @@ export async function generateDailyReport(
     );
     snapshots.push({
         snapshot_type: 'OPEN_BALANCE',
-        data_json: { totalOpen, count: (openOrders || []).length },
+        data_json: { totalOpen, count: (openOrders || []).length } as Json,
         record_count: (openOrders || []).length,
     });
 
-    const summaryJson = {
+    const summaryJson: Json = {
         newOrders: newOrders?.length || 0,
         shipments: shipments?.length || 0,
         openBalance: totalOpen,
@@ -156,28 +157,10 @@ export async function generateDailyReport(
 }
 
 /** 리포트 설정 조회 */
-export async function getReportSettings(): Promise<
-    Array<{
-        id: string;
-        report_type: string;
-        schedule_time: string;
-        is_active: boolean;
-        recipients_to: string[];
-        recipients_cc: string[];
-        included_sections: string[];
-    }>
-> {
+export async function getReportSettings() {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase.from('report_settings').select('*').order('report_type');
-    return (data || []) as unknown as Array<{
-        id: string;
-        report_type: string;
-        schedule_time: string;
-        is_active: boolean;
-        recipients_to: string[];
-        recipients_cc: string[];
-        included_sections: string[];
-    }>;
+    return data || [];
 }
 
 /** 리포트 설정 업데이트 */

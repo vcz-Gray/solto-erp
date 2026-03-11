@@ -3,9 +3,16 @@
 import { useEffect, useState, useCallback } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { createClient } from '@solto/supabase/client';
-import { Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@solto/ui';
+import {
+    Badge,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    VirtualDataTable,
+} from '@solto/ui';
 import { Activity } from 'lucide-react';
-import { DataTable } from '@/components/data-table';
 
 interface ActivityLog {
     id: string;
@@ -37,32 +44,26 @@ export default function ActivityLogsPage() {
     const fetchLogs = useCallback(async () => {
         setLoading(true);
         const supabase = createClient();
-        let query = supabase
-            .from('user_activity_logs')
-            .select(
-                'id, user_id, action, resource, details, ip_address, created_at, user_profiles(full_name)',
-            )
+
+        const { data } = await supabase
+            .from('user_activity_logs' as 'user_profiles')
+            .select('*')
             .order('created_at', { ascending: false })
             .limit(500);
 
-        if (actionFilter !== 'ALL') {
-            query = query.eq('action', actionFilter);
-        }
-
-        const { data } = await query;
-        const mapped: ActivityLog[] = (data ?? []).map((row: Record<string, unknown>) => {
-            const profile = row.user_profiles as Record<string, unknown> | null;
-            return {
-                id: row.id as string,
-                user_id: row.user_id as string,
-                user_name: (profile?.full_name as string) ?? '알 수 없음',
-                action: row.action as string,
-                resource: row.resource as string,
-                details: row.details as string | null,
-                ip_address: row.ip_address as string | null,
-                created_at: row.created_at as string,
-            };
-        });
+        const rows = data as Record<string, unknown>[] | null;
+        const mapped: ActivityLog[] = (rows ?? [])
+            .map((row) => ({
+                id: String(row.id ?? ''),
+                user_id: String(row.user_id ?? ''),
+                user_name: String(row.user_name ?? '알 수 없음'),
+                action: String(row.action ?? ''),
+                resource: String(row.resource ?? ''),
+                details: (row.details as string | null) ?? null,
+                ip_address: (row.ip_address as string | null) ?? null,
+                created_at: String(row.created_at ?? ''),
+            }))
+            .filter((row) => actionFilter === 'ALL' || row.action === actionFilter);
         setLogs(mapped);
         setLoading(false);
     }, [actionFilter]);
@@ -107,7 +108,7 @@ export default function ActivityLogsPage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center gap-2">
                 <Activity className="size-5 text-muted-foreground" />
                 <h1 className="text-lg font-semibold">사용자 활동 로그</h1>
@@ -127,15 +128,14 @@ export default function ActivityLogsPage() {
                     </SelectContent>
                 </Select>
             </div>
-            <DataTable
-                columns={columns}
-                data={logs}
-                searchKey="user_name"
-                searchPlaceholder="사용자 검색..."
-                loading={loading}
-                pageSize={50}
-                emptyMessage="활동 로그가 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={logs}
+                    loading={loading}
+                    emptyMessage="활동 로그가 없습니다"
+                />
+            </div>
         </div>
     );
 }

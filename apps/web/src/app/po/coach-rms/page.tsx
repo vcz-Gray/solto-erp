@@ -11,12 +11,7 @@ import {
     Input,
     Label,
     Badge,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
+    VirtualDataTable,
     Dialog,
     DialogContent,
     DialogHeader,
@@ -28,6 +23,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 import { Upload, FileSpreadsheet, CheckCircle, AlertTriangle } from 'lucide-react';
 import { importFromCoachRMS } from '@/actions/po';
 import { LoadingButton } from '@/components/loading-button';
@@ -43,6 +39,34 @@ interface RMSRow {
     delivery_date: string;
     factory_name?: string;
 }
+
+const rmsColumns: ColumnDef<RMSRow>[] = [
+    {
+        accessorKey: 'rms_po_number',
+        header: 'PO#',
+        cell: ({ row }) => <span className="font-mono text-xs">{row.original.rms_po_number}</span>,
+    },
+    { accessorKey: 'style_number', header: 'Style' },
+    { accessorKey: 'color_name', header: 'Color' },
+    {
+        accessorKey: 'quantity',
+        header: '수량',
+        meta: { className: 'text-right' },
+        cell: ({ row }) => row.original.quantity.toLocaleString(),
+    },
+    {
+        accessorKey: 'unit_price',
+        header: '단가',
+        meta: { className: 'text-right' },
+        cell: ({ row }) => `$${row.original.unit_price.toFixed(2)}`,
+    },
+    { accessorKey: 'delivery_date', header: '납기' },
+    {
+        accessorKey: 'factory_name',
+        header: '공장',
+        cell: ({ row }) => row.original.factory_name || '-',
+    },
+];
 
 export default function CoachRMSPage() {
     const [file, setFile] = useState<File | null>(null);
@@ -69,7 +93,6 @@ export default function CoachRMSPage() {
             }
 
             const raw = utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
-            // Coach RMS 53열 매핑
             const rows: RMSRow[] = raw
                 .map((r) => ({
                     rms_po_number: String(r['PO Number'] || r['PO#'] || r['RMPO'] || ''),
@@ -120,7 +143,7 @@ export default function CoachRMSPage() {
     };
 
     return (
-        <div className="p-6 space-y-6">
+        <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">Coach RMS 연동</h1>
             </div>
@@ -197,45 +220,12 @@ export default function CoachRMSPage() {
                     <DialogHeader>
                         <DialogTitle>파싱 결과 미리보기 ({parsedRows.length}건)</DialogTitle>
                     </DialogHeader>
-                    <div className="overflow-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>PO#</TableHead>
-                                    <TableHead>Style</TableHead>
-                                    <TableHead>Color</TableHead>
-                                    <TableHead className="text-right">수량</TableHead>
-                                    <TableHead className="text-right">단가</TableHead>
-                                    <TableHead>납기</TableHead>
-                                    <TableHead>공장</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {parsedRows.slice(0, 50).map((row, i) => (
-                                    <TableRow key={i}>
-                                        <TableCell className="font-mono text-xs">
-                                            {row.rms_po_number}
-                                        </TableCell>
-                                        <TableCell>{row.style_number}</TableCell>
-                                        <TableCell>{row.color_name}</TableCell>
-                                        <TableCell className="text-right">
-                                            {row.quantity.toLocaleString()}
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            ${row.unit_price.toFixed(2)}
-                                        </TableCell>
-                                        <TableCell>{row.delivery_date}</TableCell>
-                                        <TableCell>{row.factory_name || '-'}</TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                        {parsedRows.length > 50 && (
-                            <p className="text-sm text-muted-foreground mt-2">
-                                외 {parsedRows.length - 50}건...
-                            </p>
-                        )}
-                    </div>
+                    <VirtualDataTable data={parsedRows.slice(0, 50)} columns={rmsColumns} />
+                    {parsedRows.length > 50 && (
+                        <p className="text-sm text-muted-foreground mt-2">
+                            외 {parsedRows.length - 50}건...
+                        </p>
+                    )}
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setPreviewOpen(false)}>
                             취소

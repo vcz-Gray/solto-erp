@@ -50,8 +50,12 @@ export interface AnomalyLog {
     resolved_at: string | null;
     resolution_note: string | null;
     assigned_to: string | null;
-    created_at: string;
+    created_at: string | null;
     created_by: string | null;
+    detected_at: string | null;
+    entity_type: string | null;
+    entity_id: string | null;
+    description: string | null;
 }
 
 export interface TodoItem {
@@ -60,16 +64,17 @@ export interface TodoItem {
     title: string;
     description: string | null;
     due_date: string | null;
-    priority: TodoPriority;
-    status: TodoStatus;
-    source: TodoSource;
+    priority: string;
+    status: string;
+    source: string;
     source_rule: string | null;
     source_id: string | null;
     deep_link: string | null;
     snoozed_until: string | null;
     completed_at: string | null;
-    created_at: string;
-    updated_at: string;
+    created_at: string | null;
+    updated_at: string | null;
+    auto_generated?: boolean;
 }
 
 export interface AnomalyFilters {

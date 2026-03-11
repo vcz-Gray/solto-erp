@@ -36,11 +36,11 @@ export interface ProductAlias {
     product_id: string;
     supplier_id: string | null;
     alias_name: string;
-    confidence: number;
-    verified: boolean;
+    confidence: number | null;
+    verified: boolean | null;
     verified_by: string | null;
     verified_at: string | null;
-    created_at: string;
+    created_at: string | null;
 }
 
 export interface Color {
@@ -75,16 +75,16 @@ export interface Supplier {
     short_name: string;
     country: string | null;
     region: string | null;
-    brand_domain: Brand[];
-    po_format: POFormat | null;
+    brand_domain: string[] | null;
+    po_format: string | null;
     payment_terms: string | null;
     contact_email: string | null;
     contact_name: string | null;
     sap_vendor_no: string | null;
     group_id: string | null;
-    status: ActiveStatus;
-    created_at: string;
-    updated_at: string;
+    status: string | null;
+    created_at: string | null;
+    updated_at: string | null;
     created_by: string | null;
     updated_by: string | null;
     deleted_at: string | null;
@@ -106,11 +106,11 @@ export interface Factory {
 export interface Season {
     id: string;
     code: string;
-    brand: Brand;
+    brand: string;
     year: number;
-    season_type: SeasonType;
+    season_type: string;
     fy_code: string | null;
-    status: SeasonStatus;
-    created_at: string;
-    updated_at: string;
+    status: string | null;
+    created_at: string | null;
+    updated_at: string | null;
 }

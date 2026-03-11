@@ -89,11 +89,12 @@ export default function RepeatManagePage() {
                     const { data: record } = await supabase
                         .from('repeat_patterns')
                         .insert({
-                            design_name: selectedFile.name,
-                            source_path: selectedFile.path,
-                            result_path: (genData as Record<string, unknown>).result_path || null,
-                            feasibility: result.feasibility,
-                            status: 'GENERATED',
+                            design_image_id: selectedFile.path,
+                            original_file_path: selectedFile.path,
+                            repeat_file_path:
+                                ((genData as Record<string, unknown>).result_path as string) ||
+                                null,
+                            status: 'PREVIEW',
                             generation_type: 'AUTO',
                             created_by: user?.id,
                         })
@@ -110,7 +111,7 @@ export default function RepeatManagePage() {
                                 preview_url:
                                     ((genData as Record<string, unknown>).preview_url as string) ||
                                     null,
-                                created_at: record.created_at,
+                                created_at: record.created_at ?? '',
                             },
                             ...results,
                         ]);
@@ -156,7 +157,7 @@ export default function RepeatManagePage() {
                     </CardHeader>
                     <CardContent className="space-y-4">
                         <FileUpload
-                            accept={{ 'image/*': ['.jpg', '.png', '.psd', '.ai', '.pdf'] }}
+                            accept="image/*,.psd,.ai,.pdf"
                             maxFiles={1}
                             maxSize={100 * 1024 * 1024}
                             onUpload={handleUpload}

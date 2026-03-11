@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@solto/ui/components/ui/card';
 import { Input } from '@solto/ui/components/ui/input';
 import { Button } from '@solto/ui/components/ui/button';
 import {
@@ -12,7 +11,7 @@ import {
     SelectValue,
 } from '@solto/ui/components/ui/select';
 import { Badge } from '@solto/ui/components/ui/badge';
-import { DataTable } from '@/components/data-table';
+import { VirtualDataTable } from '@solto/ui';
 import { FilePreview } from '@/components/file-preview';
 import { createClient } from '@solto/supabase/client';
 import { Search, Download, Eye, FileIcon, Image, FileText, Table2 } from 'lucide-react';
@@ -85,7 +84,7 @@ export default function FilesPage() {
         if (entityFilter !== 'all') query = query.eq('entity_type', entityFilter);
         if (search) query = query.ilike('file_name', `%${search}%`);
         const { data } = await query;
-        let result = (data || []) as unknown as FileRecord[];
+        let result = (data || []) as FileRecord[];
         if (typeFilter !== 'all') {
             result = result.filter((f) => getFileTypeKey(f.mime_type, f.file_name) === typeFilter);
         }
@@ -173,60 +172,55 @@ export default function FilesPage() {
     ];
 
     return (
-        <div className="space-y-4 p-4">
-            <Card>
-                <CardHeader>
-                    <CardTitle>파일 중앙 저장소</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <div className="flex flex-wrap gap-3">
-                        <div className="relative flex-1 min-w-[200px]">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                            <Input
-                                placeholder="파일명 검색..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                className="pl-9"
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') loadFiles();
-                                }}
-                            />
-                        </div>
-                        <Select value={entityFilter} onValueChange={setEntityFilter}>
-                            <SelectTrigger className="w-[140px]">
-                                <SelectValue placeholder="연결 유형" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">전체</SelectItem>
-                                {Object.entries(ENTITY_LABELS).map(([k, v]) => (
-                                    <SelectItem key={k} value={k}>
-                                        {v}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        <Select value={typeFilter} onValueChange={setTypeFilter}>
-                            <SelectTrigger className="w-[120px]">
-                                <SelectValue placeholder="파일 유형" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">전체</SelectItem>
-                                <SelectItem value="image">이미지</SelectItem>
-                                <SelectItem value="pdf">PDF</SelectItem>
-                                <SelectItem value="excel">Excel</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        <Button onClick={loadFiles} variant="outline" size="sm">
-                            검색
-                        </Button>
-                    </div>
-                    <DataTable
-                        columns={columns}
-                        data={files}
-                        emptyMessage={loading ? '로딩 중...' : '파일이 없습니다'}
+        <div className="h-full overflow-hidden flex flex-col gap-4">
+            <div className="flex flex-wrap gap-3">
+                <div className="relative flex-1 min-w-[200px]">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                        placeholder="파일명 검색..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        className="pl-9"
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') loadFiles();
+                        }}
                     />
-                </CardContent>
-            </Card>
+                </div>
+                <Select value={entityFilter} onValueChange={setEntityFilter}>
+                    <SelectTrigger className="w-[140px]">
+                        <SelectValue placeholder="연결 유형" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">전체</SelectItem>
+                        {Object.entries(ENTITY_LABELS).map(([k, v]) => (
+                            <SelectItem key={k} value={k}>
+                                {v}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Select value={typeFilter} onValueChange={setTypeFilter}>
+                    <SelectTrigger className="w-[120px]">
+                        <SelectValue placeholder="파일 유형" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">전체</SelectItem>
+                        <SelectItem value="image">이미지</SelectItem>
+                        <SelectItem value="pdf">PDF</SelectItem>
+                        <SelectItem value="excel">Excel</SelectItem>
+                    </SelectContent>
+                </Select>
+                <Button onClick={loadFiles} variant="outline" size="sm">
+                    검색
+                </Button>
+            </div>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={files}
+                    emptyMessage={loading ? '로딩 중...' : '파일이 없습니다'}
+                />
+            </div>
             {previewFile && (
                 <FilePreview
                     open={!!previewFile}

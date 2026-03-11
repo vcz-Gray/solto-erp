@@ -18,8 +18,8 @@ import {
     DialogFooter,
     Label,
     cn,
+    VirtualDataTable,
 } from '@solto/ui';
-import { DataTable } from '@/components/data-table';
 import { LoadingButton } from '@/components/loading-button';
 import { showSuccess, showError } from '@/lib/toast-helpers';
 import { formatDate } from '@/lib/format';
@@ -35,7 +35,7 @@ interface PendingUser {
     id: string;
     full_name: string;
     email: string;
-    created_at: string;
+    created_at: string | null;
 }
 
 interface ActiveUser {
@@ -43,7 +43,7 @@ interface ActiveUser {
     full_name: string;
     email: string;
     role: string;
-    created_at: string;
+    created_at: string | null;
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -222,7 +222,7 @@ export default function AdminUsersPage() {
     // ─── Render ──────────────────────────────────────────────────────────────
 
     return (
-        <div className="space-y-8">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             {/* Pending Users Section */}
             <section>
                 <div className="mb-4 flex items-center gap-2">
@@ -234,16 +234,14 @@ export default function AdminUsersPage() {
                         </Badge>
                     )}
                 </div>
-                <DataTable
-                    columns={pendingColumns}
-                    data={pendingUsers}
-                    loading={loading}
-                    searchKey="full_name"
-                    searchPlaceholder="이름으로 검색..."
-                    emptyMessage="승인 대기 중인 사용자가 없습니다"
-                    emptyDescription="새로운 가입 요청이 들어오면 여기에 표시됩니다"
-                    pageSize={20}
-                />
+                <div className="flex-1 min-h-0">
+                    <VirtualDataTable
+                        columns={pendingColumns}
+                        data={pendingUsers}
+                        loading={loading}
+                        emptyMessage="승인 대기 중인 사용자가 없습니다"
+                    />
+                </div>
             </section>
 
             {/* Active Users Section */}
@@ -257,15 +255,14 @@ export default function AdminUsersPage() {
                         </Badge>
                     )}
                 </div>
-                <DataTable
-                    columns={activeColumns}
-                    data={activeUsers}
-                    loading={loading}
-                    searchKey="full_name"
-                    searchPlaceholder="이름으로 검색..."
-                    emptyMessage="활성 사용자가 없습니다"
-                    pageSize={20}
-                />
+                <div className="flex-1 min-h-0">
+                    <VirtualDataTable
+                        columns={activeColumns}
+                        data={activeUsers}
+                        loading={loading}
+                        emptyMessage="활성 사용자가 없습니다"
+                    />
+                </div>
             </section>
 
             {/* ─── Approve Dialog (with role selection) ────────────────────── */}

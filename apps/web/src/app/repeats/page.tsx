@@ -3,9 +3,16 @@
 import { useState, useEffect } from 'react';
 import { getRepeatPatterns } from '@/actions/repeats';
 import type { RepeatPattern } from '@solto/shared';
-import { Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@solto/ui';
+import {
+    Badge,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    VirtualDataTable,
+} from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
     ANALYZING: { label: '분석중', color: 'bg-gray-100 text-gray-700' },
@@ -20,30 +27,25 @@ const columns: ColumnDef<RepeatPattern, unknown>[] = [
         id: 'design_code',
         header: '도안코드',
         cell: ({ row }) => {
-            const d = (row.original as unknown as Record<string, unknown>).design_images as Record<
-                string,
-                unknown
-            > | null;
-            return (d?.design_code as string) || '-';
+            const d = (row.original as { design_images?: { design_code?: string } | null })
+                .design_images;
+            return d?.design_code || '-';
         },
     },
     {
         id: 'brand',
         header: '브랜드',
         cell: ({ row }) => {
-            const d = (row.original as unknown as Record<string, unknown>).design_images as Record<
-                string,
-                unknown
-            > | null;
-            return (d?.brand as string) || '-';
+            const d = (row.original as { design_images?: { brand?: string } | null }).design_images;
+            return d?.brand || '-';
         },
     },
-    { accessorKey: 'version', header: '버전', cell: ({ row }) => `v${row.original.version}` },
+    { accessorKey: 'version', header: '버전', cell: ({ row }) => `v${row.original.version ?? 0}` },
     {
         accessorKey: 'status',
         header: '상태',
         cell: ({ row }) => {
-            const st = STATUS_MAP[row.original.status] || STATUS_MAP.ANALYZING!;
+            const st = STATUS_MAP[row.original.status ?? ''] || STATUS_MAP.ANALYZING!;
             return <Badge className={`text-[10px] ${st.color}`}>{st.label}</Badge>;
         },
     },
@@ -55,7 +57,10 @@ const columns: ColumnDef<RepeatPattern, unknown>[] = [
     {
         accessorKey: 'created_at',
         header: '생성일',
-        cell: ({ row }) => new Date(row.original.created_at).toLocaleDateString('ko-KR'),
+        cell: ({ row }) =>
+            row.original.created_at
+                ? new Date(row.original.created_at).toLocaleDateString('ko-KR')
+                : '-',
     },
     {
         id: 'confirmed_at',
@@ -91,7 +96,7 @@ export default function RepeatsPage() {
     const autoCount = patterns.filter((p) => p.generation_type === 'AUTO').length;
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">리핏 이력</h1>
             <div className="flex gap-4 text-xs text-gray-500">
                 <span>전체 {patterns.length}건</span>
@@ -123,12 +128,14 @@ export default function RepeatsPage() {
                     </SelectContent>
                 </Select>
             </div>
-            <DataTable
-                columns={columns}
-                data={patterns}
-                loading={loading}
-                emptyMessage="리핏 이력이 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={patterns}
+                    loading={loading}
+                    emptyMessage="리핏 이력이 없습니다"
+                />
+            </div>
         </div>
     );
 }

@@ -134,7 +134,7 @@ export function DataTable<TData, TValue>({
                         {table.getHeaderGroups().map((headerGroup) => (
                             <TableRow key={headerGroup.id}>
                                 {headerGroup.headers.map((header) => (
-                                    <TableHead key={header.id}>
+                                    <TableHead key={header.id} className="whitespace-nowrap">
                                         {header.isPlaceholder ? null : header.column.getCanSort() ? (
                                             <button
                                                 type="button"
@@ -164,6 +164,7 @@ export function DataTable<TData, TValue>({
                                 <TableRow
                                     key={row.id}
                                     data-state={row.getIsSelected() ? 'selected' : undefined}
+                                    className="whitespace-nowrap"
                                 >
                                     {row.getVisibleCells().map((cell) => (
                                         <TableCell key={cell.id}>

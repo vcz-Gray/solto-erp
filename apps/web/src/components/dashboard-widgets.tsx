@@ -10,10 +10,9 @@ import {
     Button,
     Input,
     Badge,
-    Checkbox,
     ScrollArea,
 } from '@solto/ui';
-import { Plus, Trash2, CheckCircle2, Circle, Sparkles, GripVertical, Loader2 } from 'lucide-react';
+import { Plus, Circle, Sparkles, Loader2 } from 'lucide-react';
 import { getTodoItems, completeTodo, createTodo } from '@/actions/dashboard';
 import { createClient } from '@solto/supabase/client';
 
@@ -24,9 +23,9 @@ interface TodoItem {
     title: string;
     entity_type?: string;
     entity_id?: string;
-    due_date?: string;
-    auto_generated: boolean;
-    completed_at?: string;
+    due_date?: string | null;
+    auto_generated?: boolean;
+    completed_at?: string | null;
 }
 
 export function TodoWidget() {
@@ -36,7 +35,7 @@ export function TodoWidget() {
 
     useEffect(() => {
         getTodoItems().then((items) => {
-            setTodos(items as TodoItem[]);
+            setTodos(items);
             setLoading(false);
         });
     }, []);
@@ -47,7 +46,7 @@ export function TodoWidget() {
         if (result.success) {
             setNewTitle('');
             const items = await getTodoItems();
-            setTodos(items as TodoItem[]);
+            setTodos(items);
         }
     };
 
@@ -154,7 +153,7 @@ export function AIInsightWidget() {
                             new Date(Date.now() - 7 * 86400000).toISOString().split('T')[0]!,
                         ),
                     supabase
-                        .from('dashboard_anomaly')
+                        .from('anomaly_logs')
                         .select('*', { count: 'exact', head: true })
                         .eq('status', 'PENDING'),
                 ]);
@@ -289,10 +288,10 @@ const DEFAULT_WIDGETS: WidgetConfig[] = [
     { id: 'ai_insight', type: 'ai_insight', enabled: true, order: 1 },
 ];
 
-export function WidgetManager({ role }: { role: string }) {
+export function WidgetManager({ role: _role }: { role: string }) {
     const [widgets, setWidgets] = useState<WidgetConfig[]>(DEFAULT_WIDGETS);
 
-    const toggleWidget = (id: string) => {
+    const _toggleWidget = (id: string) => {
         setWidgets((prev) => prev.map((w) => (w.id === id ? { ...w, enabled: !w.enabled } : w)));
     };
 

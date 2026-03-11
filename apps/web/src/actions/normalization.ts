@@ -3,12 +3,13 @@
 import { createServerSupabaseClient } from '@solto/supabase/server';
 import { tokenCreateSchema, invalidateCache, CACHE_KEYS } from '@solto/shared';
 import type { ActionResult } from '@solto/shared';
+import type { CacheClient } from '@solto/shared';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function getKV(): import('@solto/shared').CacheClient | null {
+function getKV(): CacheClient | null {
     return null;
 }
 
@@ -81,7 +82,7 @@ export async function createToken(input: Record<string, unknown>): Promise<Actio
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.TOKEN_DICT);
 
-    return { success: true, data: data as unknown as TokenRow };
+    return { success: true, data: data as TokenRow };
 }
 
 export async function updateToken(
@@ -103,7 +104,7 @@ export async function updateToken(
     const kv = getKV();
     await invalidateCache(kv, CACHE_KEYS.TOKEN_DICT);
 
-    return { success: true, data: data as unknown as TokenRow };
+    return { success: true, data: data as TokenRow };
 }
 
 export async function deactivateToken(id: string): Promise<ActionResult> {
@@ -152,7 +153,7 @@ export async function searchTokens(
 
     return {
         success: true,
-        data: { data: (data ?? []) as unknown as TokenRow[], total: count ?? 0 },
+        data: { data: (data ?? []) as TokenRow[], total: count ?? 0 },
     };
 }
 
@@ -176,7 +177,7 @@ export async function normalizeDescription(
         .eq('is_active', true)
         .order('priority', { ascending: false });
 
-    const dictionary = (dictData ?? []) as unknown as TokenRow[];
+    const dictionary = dictData ?? [];
 
     // 2. 토큰 분해
     const rawTokens = description
@@ -188,7 +189,7 @@ export async function normalizeDescription(
     // 3. 토큰 분류 및 정규화
     const normalizedTokens: string[] = [];
     for (const raw of rawTokens) {
-        const match = dictionary.find((d) => d.token === raw || d.synonyms.includes(raw));
+        const match = dictionary.find((d) => d.token === raw || (d.synonyms || []).includes(raw));
         if (match) {
             normalizedTokens.push(match.canonical_form ?? match.token);
         } else {
@@ -286,17 +287,17 @@ export async function getConfirmationQueue(
         return { success: false, error: 'INTERNAL_ERROR', message: error.message };
     }
 
-    const items: ConfirmationQueueItem[] = (data ?? []).map((row: Record<string, unknown>) => {
-        const product = row.products as Record<string, unknown> | null;
+    const items: ConfirmationQueueItem[] = (data ?? []).map((row) => {
+        const product = row.products as { canonical_name: string; internal_code: string } | null;
         return {
-            alias_id: row.id as string,
-            alias_name: row.alias_name as string,
-            product_id: row.product_id as string,
-            product_name: (product?.canonical_name as string) ?? '',
-            internal_code: (product?.internal_code as string) ?? '',
-            confidence: row.confidence as number,
-            supplier_id: row.supplier_id as string | null,
-            created_at: row.created_at as string,
+            alias_id: row.id,
+            alias_name: row.alias_name,
+            product_id: row.product_id,
+            product_name: product?.canonical_name ?? '',
+            internal_code: product?.internal_code ?? '',
+            confidence: row.confidence ?? 0,
+            supplier_id: row.supplier_id,
+            created_at: row.created_at ?? '',
         };
     });
 

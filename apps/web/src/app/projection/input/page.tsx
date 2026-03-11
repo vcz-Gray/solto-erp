@@ -2,10 +2,6 @@
 
 import { useState, useRef } from 'react';
 import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
     Button,
     Input,
     Badge,
@@ -14,18 +10,14 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
+    VirtualDataTable,
     Dialog,
     DialogContent,
     DialogHeader,
     DialogTitle,
     DialogFooter,
 } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 import { createClient } from '@solto/supabase/client';
 import { LoadingButton } from '@/components/loading-button';
@@ -54,6 +46,40 @@ export default function ProjectionInputPage() {
         notes: '',
     });
     const fileRef = useRef<HTMLInputElement>(null);
+
+    const columns: ColumnDef<ProjectionRow>[] = [
+        { accessorKey: 'product_name', header: '제품명' },
+        { accessorKey: 'season_code', header: '시즌' },
+        {
+            accessorKey: 'brand',
+            header: '브랜드',
+            cell: ({ row }) => <Badge variant="outline">{row.original.brand}</Badge>,
+        },
+        {
+            accessorKey: 'projected_qty',
+            header: '예상 수량',
+            cell: ({ row }) => (
+                <span className="text-right block">
+                    {row.original.projected_qty.toLocaleString()}
+                </span>
+            ),
+        },
+        { accessorKey: 'unit', header: '단위' },
+        {
+            accessorKey: 'notes',
+            header: '비고',
+            cell: ({ row }) => <span className="text-muted-foreground">{row.original.notes}</span>,
+        },
+        {
+            id: 'actions',
+            header: '',
+            cell: ({ row }) => (
+                <Button variant="ghost" size="icon" onClick={() => removeRow(row.index)}>
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
+            ),
+        },
+    ];
 
     function addRow() {
         if (!newRow.product_name || !newRow.season_code) {
@@ -125,7 +151,7 @@ export default function ProjectionInputPage() {
 
             const { error } = await supabase.from('projections').insert({
                 product_id: product?.id || null,
-                season_id: season?.id || null,
+                season_id: season?.id || '',
                 brand: row.brand,
                 projected_quantity: row.projected_qty,
                 unit: row.unit,
@@ -141,7 +167,7 @@ export default function ProjectionInputPage() {
     }
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">Projection 데이터 입력</h1>
                 <div className="flex gap-2">
@@ -171,59 +197,9 @@ export default function ProjectionInputPage() {
                 </div>
             </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>입력 데이터</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    {rows.length === 0 ? (
-                        <div className="text-center py-12 text-muted-foreground">
-                            Excel 업로드 또는 수동 추가로 데이터를 입력하세요
-                        </div>
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>제품명</TableHead>
-                                    <TableHead>시즌</TableHead>
-                                    <TableHead>브랜드</TableHead>
-                                    <TableHead className="text-right">예상 수량</TableHead>
-                                    <TableHead>단위</TableHead>
-                                    <TableHead>비고</TableHead>
-                                    <TableHead className="w-10" />
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {rows.map((row, i) => (
-                                    <TableRow key={i}>
-                                        <TableCell>{row.product_name}</TableCell>
-                                        <TableCell>{row.season_code}</TableCell>
-                                        <TableCell>
-                                            <Badge variant="outline">{row.brand}</Badge>
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            {row.projected_qty.toLocaleString()}
-                                        </TableCell>
-                                        <TableCell>{row.unit}</TableCell>
-                                        <TableCell className="text-muted-foreground">
-                                            {row.notes}
-                                        </TableCell>
-                                        <TableCell>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                onClick={() => removeRow(i)}
-                                            >
-                                                <Trash2 className="h-4 w-4 text-destructive" />
-                                            </Button>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </CardContent>
-            </Card>
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable data={rows} columns={columns} />
+            </div>
 
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <DialogContent>

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createServerSupabaseClient } from '@solto/supabase/server';
+import type { Tables, TablesUpdate } from '@solto/supabase';
 import type { ActionResult } from '@solto/shared';
 
 /** SPEC-06 Task 5.1: Excel 일괄 업로드 → 개발차트 일괄 생성/업데이트 */
@@ -65,12 +66,11 @@ export async function bulkImportDevelopmentRecords(input: {
 
             if (existing) {
                 // 업데이트
-                const updateData: Record<string, unknown> = { updated_by: user.id };
+                const updateData: TablesUpdate<'development_records'> = { updated_by: user.id };
                 if (rec.dev_status) updateData.dev_status = rec.dev_status;
-                if (rec.physical_test) updateData.physical_test = rec.physical_test;
-                if (rec.chemical_test) updateData.chemical_test = rec.chemical_test;
-                if (rec.test_date) updateData.test_completed_date = rec.test_date;
-                if (rec.fds_status) updateData.fds_status = rec.fds_status;
+                if (rec.physical_test) updateData.test_physical = rec.physical_test;
+                if (rec.chemical_test) updateData.test_chemical = rec.chemical_test;
+                if (rec.fds_status) updateData.fds_data = { status: rec.fds_status };
 
                 await supabase.from('development_records').update(updateData).eq('id', existing.id);
                 result.updated++;
@@ -82,10 +82,9 @@ export async function bulkImportDevelopmentRecords(input: {
                     season_id: season?.id || null,
                     brand: rec.brand,
                     dev_status: rec.dev_status || 'NEW',
-                    physical_test: rec.physical_test || null,
-                    chemical_test: rec.chemical_test || null,
-                    test_completed_date: rec.test_date || null,
-                    fds_status: rec.fds_status || null,
+                    test_physical: rec.physical_test || null,
+                    test_chemical: rec.chemical_test || null,
+                    fds_data: rec.fds_status ? { status: rec.fds_status } : null,
                     created_by: user.id,
                     updated_by: user.id,
                 });
@@ -104,7 +103,7 @@ export async function bulkImportDevelopmentRecords(input: {
 export async function getDevelopmentExportData(filters?: {
     brand?: string;
     season_id?: string;
-}): Promise<Array<Record<string, unknown>>> {
+}): Promise<Tables<'development_records'>[]> {
     const supabase = await createServerSupabaseClient();
     let query = supabase
         .from('development_records')
@@ -116,7 +115,7 @@ export async function getDevelopmentExportData(filters?: {
     if (filters?.season_id) query = query.eq('season_id', filters.season_id);
 
     const { data } = await query;
-    return (data || []) as Record<string, unknown>[];
+    return data || [];
 }
 
 /** SPEC-06 Task 7.1: 오더 수량 변동 이력 조회 */
@@ -138,14 +137,14 @@ export async function getOrderQtyChanges(orderLineId: string): Promise<
         .eq('order_line_id', orderLineId)
         .order('created_at', { ascending: true });
 
-    return (data || []).map((r: Record<string, unknown>) => ({
-        id: r.id as string,
-        change_type: (r.change_type as string) || '',
+    return (data || []).map((r) => ({
+        id: r.id,
+        change_type: r.change_type || '',
         previous_qty: Number(r.previous_qty) || 0,
         new_qty: Number(r.new_qty) || 0,
-        change_reason: (r.change_reason as string) || '',
-        changed_at: (r.created_at as string) || '',
-        changed_by: (r.changed_by as string) || '',
+        change_reason: r.change_reason || '',
+        changed_at: r.changed_at || '',
+        changed_by: r.changed_by || '',
     }));
 }
 
@@ -167,7 +166,7 @@ export async function autoUpdateDevChartFromTestResult(input: {
     // 매칭되는 개발차트 레코드 찾기
     const { data: devRecord } = await supabase
         .from('development_records')
-        .select('id, physical_test, chemical_test, test_completed_date')
+        .select('id')
         .eq('product_id', input.product_id)
         .eq('color_id', input.color_id)
         .eq('season_id', input.season_id)
@@ -179,10 +178,9 @@ export async function autoUpdateDevChartFromTestResult(input: {
         return { success: true, data: { updated: false } };
     }
 
-    const updateData: Record<string, unknown> = { updated_by: user.id };
-    if (input.physical_test_result) updateData.physical_test = input.physical_test_result;
-    if (input.chemical_test_result) updateData.chemical_test = input.chemical_test_result;
-    if (input.test_completed_date) updateData.test_completed_date = input.test_completed_date;
+    const updateData: TablesUpdate<'development_records'> = { updated_by: user.id };
+    if (input.physical_test_result) updateData.test_physical = input.physical_test_result;
+    if (input.chemical_test_result) updateData.test_chemical = input.chemical_test_result;
 
     await supabase.from('development_records').update(updateData).eq('id', devRecord.id);
 
@@ -210,17 +208,17 @@ export async function registerSampleInbound(input: {
     // 기존 재고 조회
     const { data: existing } = await supabase
         .from('sample_inventory')
-        .select('id, quantity')
+        .select('id, qty_meters')
         .eq('product_id', input.product_id)
         .eq('color_id', input.color_id)
         .eq('season_id', input.season_id)
         .single();
 
     if (existing) {
-        const newQty = Number(existing.quantity) + input.quantity;
+        const newQty = Number(existing.qty_meters) + input.quantity;
         await supabase
             .from('sample_inventory')
-            .update({ quantity: newQty, updated_by: user.id })
+            .update({ qty_meters: newQty, updated_by: user.id })
             .eq('id', existing.id);
     } else {
         await supabase.from('sample_inventory').insert({
@@ -228,11 +226,8 @@ export async function registerSampleInbound(input: {
             color_id: input.color_id,
             factory_id: input.factory_id || null,
             season_id: input.season_id,
-            quantity: input.quantity,
-            unit: input.unit,
-            min_threshold: 10,
-            created_by: user.id,
-            updated_by: user.id,
+            qty_meters: input.quantity,
+            min_threshold_meters: 10,
         });
     }
 
@@ -256,7 +251,7 @@ export async function registerSampleOutbound(input: {
 
     const { data: existing } = await supabase
         .from('sample_inventory')
-        .select('id, quantity')
+        .select('id, qty_meters')
         .eq('product_id', input.product_id)
         .eq('color_id', input.color_id)
         .eq('season_id', input.season_id)
@@ -264,7 +259,7 @@ export async function registerSampleOutbound(input: {
 
     if (!existing) return { success: false, error: 'NOT_FOUND', message: '재고 레코드 없음' };
 
-    const currentQty = Number(existing.quantity) || 0;
+    const currentQty = Number(existing.qty_meters) || 0;
     if (currentQty < input.quantity) {
         return {
             success: false,
@@ -275,7 +270,7 @@ export async function registerSampleOutbound(input: {
 
     await supabase
         .from('sample_inventory')
-        .update({ quantity: currentQty - input.quantity, updated_by: user.id })
+        .update({ qty_meters: currentQty - input.quantity, updated_by: user.id })
         .eq('id', existing.id);
 
     revalidatePath('/inventory');
@@ -297,7 +292,7 @@ export async function carryOverSeasonInventory(input: {
         .from('sample_inventory')
         .select('*')
         .eq('season_id', input.from_season_id)
-        .gt('quantity', 0);
+        .gt('qty_meters', 0);
 
     if (!items || items.length === 0) {
         return { success: false, error: 'NOT_FOUND', message: '이월할 재고가 없습니다' };
@@ -305,22 +300,119 @@ export async function carryOverSeasonInventory(input: {
 
     let carried = 0;
     for (const item of items) {
-        const r = item as Record<string, unknown>;
         await supabase.from('sample_inventory').insert({
-            product_id: r.product_id,
-            color_id: r.color_id,
-            factory_id: r.factory_id || null,
+            product_id: item.product_id,
+            color_id: item.color_id,
+            factory_id: item.factory_id || null,
             season_id: input.to_season_id,
-            quantity: r.quantity,
-            unit: r.unit || 'M',
-            min_threshold: r.min_threshold || 10,
+            qty_meters: item.qty_meters,
+            min_threshold_meters: item.min_threshold_meters || 10,
             notes: `시즌 이월 (${input.from_season_id})`,
-            created_by: user.id,
-            updated_by: user.id,
         });
         carried++;
     }
 
     revalidatePath('/inventory');
     return { success: true, data: { carried } };
+}
+
+/** Stub: getDevelopmentRecords — 개발차트 목록 조회 */
+export async function getDevelopmentRecords(filters?: {
+    brand?: string;
+    season_id?: string;
+    dev_status?: string;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+}): Promise<{ data: Tables<'development_records'>[]; total: number }> {
+    const supabase = await createServerSupabaseClient();
+    const page = filters?.page || 1;
+    const pageSize = filters?.pageSize || 20;
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+
+    let query = supabase
+        .from('development_records')
+        .select('*, products(canonical_name), colors(canonical_name), seasons(code)', {
+            count: 'exact',
+        })
+        .is('deleted_at', null);
+
+    if (filters?.brand) query = query.eq('brand', filters.brand);
+    if (filters?.season_id) query = query.eq('season_id', filters.season_id);
+    if (filters?.dev_status) query = query.eq('dev_status', filters.dev_status);
+    if (filters?.search) query = query.ilike('item_name', `%${filters.search}%`);
+
+    query = query.order('created_at', { ascending: false }).range(from, to);
+    const { data, count } = await query;
+    return { data: data || [], total: count || 0 };
+}
+
+/** Stub: getDevStatusCounts — 개발 상태별 건수 */
+export async function getDevStatusCounts(): Promise<Record<string, number>> {
+    const supabase = await createServerSupabaseClient();
+    const { data } = await supabase
+        .from('development_records')
+        .select('dev_status')
+        .is('deleted_at', null);
+    const counts: Record<string, number> = {};
+    for (const r of (data || []) as Array<{ dev_status: string | null }>) {
+        const status = r.dev_status || 'UNKNOWN';
+        counts[status] = (counts[status] || 0) + 1;
+    }
+    return counts;
+}
+
+/** Stub: getDevelopmentRecord — 단일 개발차트 조회 */
+export async function getDevelopmentRecord(
+    id: string,
+): Promise<Tables<'development_records'> | null> {
+    const supabase = await createServerSupabaseClient();
+    const { data } = await supabase
+        .from('development_records')
+        .select('*, products(canonical_name), colors(canonical_name), seasons(code)')
+        .eq('id', id)
+        .single();
+    return data || null;
+}
+
+/** Stub: getColorComments — 칼라 코멘트 조회 */
+export async function getColorComments(
+    developmentRecordId: string,
+): Promise<Tables<'color_comments'>[]> {
+    const supabase = await createServerSupabaseClient();
+    const { data } = await supabase
+        .from('color_comments')
+        .select('*')
+        .eq('development_record_id', developmentRecordId)
+        .order('comment_date', { ascending: false });
+    return data || [];
+}
+
+/** Stub: updateDevelopmentRecord — 개발차트 업데이트 */
+export async function updateDevelopmentRecord(
+    id: string,
+    input: TablesUpdate<'development_records'>,
+): Promise<ActionResult> {
+    const supabase = await createServerSupabaseClient();
+    const { error } = await supabase.from('development_records').update(input).eq('id', id);
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    revalidatePath('/dev');
+    return { success: true, data: undefined };
+}
+
+/** Stub: updateDevField — 단일 필드 업데이트 */
+export async function updateDevField(
+    id: string,
+    field: string,
+    value: unknown,
+): Promise<ActionResult> {
+    const supabase = await createServerSupabaseClient();
+    const { error } = await supabase
+        .from('development_records')
+        .update({ [field]: value })
+        .eq('id', id);
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    revalidatePath('/dev');
+    return { success: true, data: undefined };
 }

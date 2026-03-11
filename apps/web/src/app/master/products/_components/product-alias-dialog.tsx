@@ -10,13 +10,9 @@ import {
     Button,
     Input,
     Badge,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
+    VirtualDataTable,
 } from '@solto/ui';
+import type { ColumnDef } from '@tanstack/react-table';
 import { Plus, Trash2, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { createProductAlias, verifyProductAlias } from '@/actions/products';
@@ -42,7 +38,7 @@ export function ProductAliasDialog({ open, product, onClose }: Props) {
             .select('*')
             .eq('product_id', product.id)
             .order('created_at', { ascending: false });
-        setAliases((data ?? []) as unknown as ProductAlias[]);
+        setAliases((data ?? []) as ProductAlias[]);
         setLoading(false);
     }, [product]);
 
@@ -86,6 +82,62 @@ export function ProductAliasDialog({ open, product, onClose }: Props) {
         }
     }
 
+    const aliasColumns: ColumnDef<ProductAlias>[] = [
+        {
+            accessorKey: 'alias_name',
+            header: '별칭',
+            cell: ({ row }) => <span className="text-sm">{row.original.alias_name}</span>,
+        },
+        {
+            id: 'confidence',
+            header: '신뢰도',
+            cell: ({ row }) => (
+                <Badge variant="outline">
+                    {((row.original.confidence ?? 0) * 100).toFixed(0)}%
+                </Badge>
+            ),
+        },
+        {
+            id: 'verified',
+            header: '상태',
+            cell: ({ row }) =>
+                row.original.verified ? (
+                    <Badge variant="default">확인됨</Badge>
+                ) : (
+                    <Badge variant="secondary">미확인</Badge>
+                ),
+        },
+        {
+            id: 'actions',
+            header: '액션',
+            cell: ({ row }) => {
+                const a = row.original;
+                return (
+                    <div className="flex gap-1">
+                        {!a.verified && (
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="size-7"
+                                onClick={() => handleVerify(a.id)}
+                            >
+                                <CheckCircle className="size-3.5 text-green-600" />
+                            </Button>
+                        )}
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-7"
+                            onClick={() => handleDelete(a.id)}
+                        >
+                            <Trash2 className="size-3.5 text-destructive" />
+                        </Button>
+                    </div>
+                );
+            },
+        },
+    ];
+
     return (
         <Dialog
             open={open}
@@ -125,57 +177,7 @@ export function ProductAliasDialog({ open, product, onClose }: Props) {
                     <p className="text-sm text-muted-foreground">등록된 별칭이 없습니다</p>
                 ) : (
                     <div className="max-h-64 overflow-auto rounded-md border">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>별칭</TableHead>
-                                    <TableHead>신뢰도</TableHead>
-                                    <TableHead>상태</TableHead>
-                                    <TableHead className="w-20">액션</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {aliases.map((a) => (
-                                    <TableRow key={a.id}>
-                                        <TableCell className="text-sm">{a.alias_name}</TableCell>
-                                        <TableCell>
-                                            <Badge variant="outline">
-                                                {(a.confidence * 100).toFixed(0)}%
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell>
-                                            {a.verified ? (
-                                                <Badge variant="default">확인됨</Badge>
-                                            ) : (
-                                                <Badge variant="secondary">미확인</Badge>
-                                            )}
-                                        </TableCell>
-                                        <TableCell>
-                                            <div className="flex gap-1">
-                                                {!a.verified && (
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="size-7"
-                                                        onClick={() => handleVerify(a.id)}
-                                                    >
-                                                        <CheckCircle className="size-3.5 text-green-600" />
-                                                    </Button>
-                                                )}
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="size-7"
-                                                    onClick={() => handleDelete(a.id)}
-                                                >
-                                                    <Trash2 className="size-3.5 text-destructive" />
-                                                </Button>
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                        <VirtualDataTable data={aliases} columns={aliasColumns} />
                     </div>
                 )}
             </DialogContent>

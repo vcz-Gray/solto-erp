@@ -11,7 +11,7 @@ export async function getLabelTemplates(): Promise<LabelTemplate[]> {
         .select('*')
         .eq('is_active', true)
         .order('brand');
-    return (data || []) as unknown as LabelTemplate[];
+    return (data || []) as LabelTemplate[];
 }
 
 export async function getLabels(filters?: {
@@ -34,7 +34,7 @@ export async function getLabels(filters?: {
     if (filters?.to_date) query = query.lte('created_at', filters.to_date);
 
     const { data } = await query;
-    return (data || []) as unknown as Label[];
+    return (data || []) as Label[];
 }
 
 export async function createLabelBatch(
@@ -80,7 +80,7 @@ export async function createLabelBatch(
     if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
 
     revalidatePath('/labels/history');
-    return { success: true, data: (data || []) as unknown as Label[] };
+    return { success: true, data: (data || []) as Label[] };
 }
 
 /** N: 라벨 템플릿 생성 */
@@ -114,7 +114,7 @@ export async function createLabelTemplate(input: {
         .single();
 
     if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
-    return { success: true, data: data as unknown as LabelTemplate };
+    return { success: true, data: data as LabelTemplate };
 }
 
 /** N: 라벨 인쇄 상태 업데이트 */
@@ -147,7 +147,7 @@ export async function generateLabelsFromShipment(
 
     if (!shipment) return { success: false, error: 'NOT_FOUND', message: '출고 정보 없음' };
 
-    const lines = (shipment.shipment_lines || []) as unknown as Array<{
+    const lines = (shipment.shipment_lines || []) as Array<{
         id: string;
         product_name: string;
         color_name: string;

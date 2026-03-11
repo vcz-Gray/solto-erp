@@ -19,6 +19,7 @@ import {
     DialogFooter,
     Input,
     Label,
+    VirtualDataTable,
 } from '@solto/ui';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -29,7 +30,6 @@ import {
     deleteColor,
     type ColorFilters,
 } from '@/actions/colors';
-import { DataTable } from '@/components/data-table';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 
 // ─── Column definitions ──────────────────────────────────────────────────────
@@ -284,7 +284,7 @@ export default function ColorsPage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-lg font-semibold">칼라 관리</h1>
                 <Button
@@ -329,14 +329,14 @@ export default function ColorsPage() {
                     </SelectContent>
                 </Select>
             </div>
-            <DataTable
-                columns={columnsWithActions}
-                data={colors}
-                searchKey="canonical_name"
-                searchPlaceholder="칼라명, P코드 검색..."
-                loading={loading}
-                emptyMessage="칼라가 없습니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columnsWithActions}
+                    data={colors}
+                    loading={loading}
+                    emptyMessage="칼라가 없습니다"
+                />
+            </div>
             <ColorFormDialog
                 open={formOpen}
                 color={editColor}

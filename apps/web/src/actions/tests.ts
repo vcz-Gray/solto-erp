@@ -1,7 +1,7 @@
 'use server';
 
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { TestResultRecord, TestResultItem } from '@solto/shared';
+import type { TestResultRecord } from '@solto/shared';
 
 export async function getTestResults(filters?: {
     test_type?: string;
@@ -24,17 +24,17 @@ export async function getTestResults(filters?: {
     if (filters?.season_id) query = query.eq('season_id', filters.season_id);
 
     const { data } = await query;
-    return (data || []) as unknown as TestResultRecord[];
+    return (data || []) as TestResultRecord[];
 }
 
-export async function getTestResultItems(testResultId: string): Promise<TestResultItem[]> {
+export async function getTestResultItems(testResultId: string) {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
         .from('test_result_items')
         .select('*')
         .eq('test_result_id', testResultId)
         .order('sort_order');
-    return (data || []) as unknown as TestResultItem[];
+    return data || [];
 }
 
 /** V: 테스트 결과 등록 */
@@ -71,10 +71,9 @@ export async function createTestResult(input: {
             test_type: input.test_type,
             test_institution: input.test_institution,
             test_date: input.test_date,
-            report_number: input.report_number || null,
             overall_result: input.overall_result,
+            pdf_path: '',
             notes: input.notes || null,
-            created_by: user.id,
         })
         .select('id')
         .single();
@@ -85,9 +84,9 @@ export async function createTestResult(input: {
     if (input.items.length > 0) {
         const itemRows = input.items.map((item, idx) => ({
             test_result_id: testResult.id,
-            test_item_name: item.test_item_name,
+            item_name: item.test_item_name,
             standard_value: item.standard_value,
-            actual_value: item.actual_value,
+            measured_value: item.actual_value,
             unit: item.unit || null,
             result: item.result,
             sort_order: idx + 1,
@@ -110,7 +109,7 @@ export async function deleteTestResult(id: string): Promise<{ success: boolean; 
 }
 
 /** V/L-12: 테스트 결과 OCR 파싱 구조 (실제 OCR API 연동 시 확장) */
-export async function parseTestResultFromImage(imageUrl: string): Promise<{
+export async function parseTestResultFromImage(_imageUrl: string): Promise<{
     success: boolean;
     parsed?: {
         test_type: string;

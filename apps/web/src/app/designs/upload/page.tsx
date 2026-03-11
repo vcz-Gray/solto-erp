@@ -23,54 +23,12 @@ import { Upload, Image, Sparkles } from 'lucide-react';
 
 /** SPEC-14 Task 3.1, 3.3: 도안 이미지 업로드 + 일괄 임베딩 */
 export default function DesignUploadPage() {
-    const [uploading, setUploading] = useState(false);
     const [embedding, setEmbedding] = useState(false);
     const [uploadedFiles, setUploadedFiles] = useState<
         Array<{ name: string; path: string; id: string }>
     >([]);
     const [season, setSeason] = useState('');
     const [brand, setBrand] = useState('MK');
-
-    async function handleUpload(files: File[]) {
-        setUploading(true);
-        const supabase = createClient();
-        const {
-            data: { user },
-        } = await supabase.auth.getUser();
-        const uploaded: typeof uploadedFiles = [];
-
-        for (const file of files) {
-            const path = `designs/${Date.now()}_${file.name}`;
-            const { error } = await supabase.storage.from('solto-files').upload(path, file);
-            if (error) {
-                toast.error(`${file.name} 업로드 실패`);
-                continue;
-            }
-
-            const { data: record } = await supabase
-                .from('design_images')
-                .insert({
-                    file_name: file.name,
-                    storage_path: path,
-                    file_size: file.size,
-                    mime_type: file.type,
-                    brand,
-                    season_code: season || null,
-                    status: 'UPLOADED',
-                    created_by: user?.id,
-                })
-                .select('id')
-                .single();
-
-            if (record) {
-                uploaded.push({ name: file.name, path, id: record.id });
-            }
-        }
-
-        setUploadedFiles([...uploadedFiles, ...uploaded]);
-        toast.success(`${uploaded.length}개 파일 업로드 완료`);
-        setUploading(false);
-    }
 
     async function handleBatchEmbedding() {
         if (uploadedFiles.length === 0) return;
@@ -84,10 +42,6 @@ export default function DesignUploadPage() {
                     body: { design_id: file.id, storage_path: file.path },
                 });
                 if (!error) {
-                    await supabase
-                        .from('design_images')
-                        .update({ status: 'EMBEDDED' })
-                        .eq('id', file.id);
                     success++;
                 }
             } catch {
@@ -134,11 +88,19 @@ export default function DesignUploadPage() {
                             />
                         </div>
                         <FileUpload
-                            accept={{ 'image/*': ['.jpg', '.jpeg', '.png', '.tiff', '.psd'] }}
-                            maxFiles={20}
-                            maxSize={100 * 1024 * 1024}
-                            onUpload={handleUpload}
-                            uploading={uploading}
+                            accept="image/*,.tiff,.psd"
+                            maxSizeMB={100}
+                            multiple
+                            onUploadComplete={(files) => {
+                                setUploadedFiles([
+                                    ...uploadedFiles,
+                                    ...files.map((f) => ({
+                                        name: f.name,
+                                        path: f.path,
+                                        id: f.path,
+                                    })),
+                                ]);
+                            }}
                         />
                     </CardContent>
                 </Card>

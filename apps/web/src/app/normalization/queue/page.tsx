@@ -9,10 +9,9 @@ import {
     batchApproveMatches,
     type ConfirmationQueueItem,
 } from '@/actions/normalization';
-import { Badge, Button } from '@solto/ui';
+import { Badge, Button, VirtualDataTable } from '@solto/ui';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { DataTable } from '@/components/data-table';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 
 function confidenceBadge(c: number) {
@@ -161,7 +160,7 @@ export default function QueuePage() {
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                     <h1 className="text-lg font-semibold">매칭 확인 큐</h1>
@@ -174,14 +173,14 @@ export default function QueuePage() {
                     </Button>
                 )}
             </div>
-            <DataTable
-                columns={columns}
-                data={items}
-                loading={loading}
-                pageSize={50}
-                emptyMessage="확인 대기 중인 매칭이 없습니다"
-                emptyDescription="새로운 매칭이 생성되면 여기에 표시됩니다"
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable
+                    columns={columns}
+                    data={items}
+                    loading={loading}
+                    emptyMessage="확인 대기 중인 매칭이 없습니다"
+                />
+            </div>
             <ConfirmDialog
                 open={!!rejectTarget}
                 onOpenChange={(v) => {

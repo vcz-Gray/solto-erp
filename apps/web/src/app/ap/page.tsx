@@ -15,9 +15,9 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    VirtualDataTable,
 } from '@solto/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable } from '@/components/data-table';
 import Link from 'next/link';
 
 const fmt = (n: number) => n.toLocaleString('ko-KR');
@@ -122,7 +122,7 @@ export default function APBalancePage() {
     const totalNet = totalReceivable - totalPayable;
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="h-full overflow-hidden flex flex-col gap-4">
             <h1 className="text-lg font-semibold">업체별 잔액 현황</h1>
             <div className="grid gap-3 sm:grid-cols-3">
                 <Card>
@@ -187,13 +187,9 @@ export default function APBalancePage() {
                     className="w-48"
                 />
             </div>
-            <DataTable
-                columns={columns}
-                data={balances}
-                loading={loading}
-                searchKey="supplier_name"
-                searchPlaceholder="업체명 검색..."
-            />
+            <div className="flex-1 min-h-0">
+                <VirtualDataTable columns={columns} data={balances} loading={loading} />
+            </div>
         </div>
     );
 }

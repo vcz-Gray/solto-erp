@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { getBSRecord, submitBS, approveBS, rejectBS } from '@/actions/bs';
 import type { BSDetail } from '@solto/shared';
+import type { ColumnDef } from '@tanstack/react-table';
 import {
     Card,
     CardContent,
@@ -13,12 +14,7 @@ import {
     Badge,
     Input,
     Label,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
+    VirtualDataTable,
 } from '@solto/ui';
 import {
     AlertDialog,
@@ -56,7 +52,16 @@ export default function BSDetailPage() {
     const fetchDetail = useCallback(async () => {
         setLoading(true);
         const data = await getBSRecord(bsId);
-        setDetail(data);
+        if (data) {
+            setDetail({
+                ...data,
+                lines: [],
+                approval_histories: [],
+                shipment: undefined,
+            } as BSDetail);
+        } else {
+            setDetail(null);
+        }
         setLoading(false);
     }, [bsId]);
 
@@ -90,7 +95,7 @@ export default function BSDetailPage() {
             return;
         }
         setProcessing(true);
-        const result = await rejectBS(bsId, rejectComment);
+        const result = await rejectBS(bsId);
         setProcessing(false);
         if (result.success) {
             toast.success('반려되었습니다');
@@ -118,6 +123,110 @@ export default function BSDetailPage() {
         label: detail.approval_status,
         variant: 'secondary' as const,
     };
+
+    type BSLine = BSDetail['lines'][number];
+    type ApprovalHistory = BSDetail['approval_histories'][number];
+
+    const lineColumns: ColumnDef<BSLine>[] = [
+        {
+            accessorKey: 'line_number',
+            header: '#',
+            cell: ({ row }) => <span className="text-xs">{row.original.line_number}</span>,
+        },
+        {
+            accessorKey: 'po_number',
+            header: 'PO번호',
+            cell: ({ row }) => <span className="text-xs">{row.original.po_number || '-'}</span>,
+        },
+        {
+            accessorKey: 'product_name',
+            header: '제품',
+            cell: ({ row }) => <span className="text-xs">{row.original.product_name || '-'}</span>,
+        },
+        {
+            accessorKey: 'color_name',
+            header: '칼라',
+            cell: ({ row }) => <span className="text-xs">{row.original.color_name || '-'}</span>,
+        },
+        {
+            accessorKey: 'quantity',
+            header: () => <div className="text-right">수량</div>,
+            cell: ({ row }) => <div className="text-right text-xs">{row.original.quantity}</div>,
+        },
+        {
+            accessorKey: 'buying_unit_price',
+            header: () => <div className="text-right">매입단가</div>,
+            cell: ({ row }) => (
+                <div className="text-right text-xs">{fmt(row.original.buying_unit_price)}</div>
+            ),
+        },
+        {
+            accessorKey: 'selling_unit_price',
+            header: () => <div className="text-right">매출단가</div>,
+            cell: ({ row }) => (
+                <div className="text-right text-xs">{fmt(row.original.selling_unit_price)}</div>
+            ),
+        },
+        {
+            accessorKey: 'buying_amount',
+            header: () => <div className="text-right">매입액</div>,
+            cell: ({ row }) => (
+                <div className="text-right text-xs">{fmt(row.original.buying_amount)}</div>
+            ),
+        },
+        {
+            accessorKey: 'selling_amount',
+            header: () => <div className="text-right">매출액</div>,
+            cell: ({ row }) => (
+                <div className="text-right text-xs">{fmt(row.original.selling_amount)}</div>
+            ),
+        },
+        {
+            accessorKey: 'margin',
+            header: () => <div className="text-right">마진</div>,
+            cell: ({ row }) => <div className="text-right text-xs">{fmt(row.original.margin)}</div>,
+        },
+    ];
+
+    const approvalColumns: ColumnDef<ApprovalHistory>[] = [
+        {
+            accessorKey: 'step',
+            header: '단계',
+            cell: ({ row }) => <span className="text-xs">{row.original.step}</span>,
+        },
+        {
+            accessorKey: 'action',
+            header: '결과',
+            cell: ({ row }) => (
+                <Badge variant={row.original.action === 'APPROVE' ? 'default' : 'destructive'}>
+                    {row.original.action === 'APPROVE' ? '승인' : '반려'}
+                </Badge>
+            ),
+        },
+        {
+            id: 'delegate',
+            header: '대리',
+            cell: ({ row }) => (
+                <span className="text-xs">{row.original.is_delegate ? '대리결재' : '-'}</span>
+            ),
+        },
+        {
+            accessorKey: 'comment',
+            header: '코멘트',
+            cell: ({ row }) => <span className="text-xs">{row.original.comment || '-'}</span>,
+        },
+        {
+            accessorKey: 'acted_at',
+            header: '일시',
+            cell: ({ row }) => (
+                <span className="text-xs">
+                    {row.original.acted_at
+                        ? new Date(row.original.acted_at).toLocaleString('ko-KR')
+                        : '-'}
+                </span>
+            ),
+        },
+    ];
 
     return (
         <div className="space-y-4 p-4">
@@ -236,69 +345,7 @@ export default function BSDetailPage() {
                     <CardTitle className="text-sm">B&S 라인</CardTitle>
                 </CardHeader>
                 <CardContent className="p-0">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>#</TableHead>
-                                <TableHead>PO번호</TableHead>
-                                <TableHead>제품</TableHead>
-                                <TableHead>칼라</TableHead>
-                                <TableHead className="text-right">수량</TableHead>
-                                <TableHead className="text-right">매입단가</TableHead>
-                                <TableHead className="text-right">매출단가</TableHead>
-                                <TableHead className="text-right">매입액</TableHead>
-                                <TableHead className="text-right">매출액</TableHead>
-                                <TableHead className="text-right">마진</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {detail.lines.length === 0 ? (
-                                <TableRow>
-                                    <TableCell
-                                        colSpan={10}
-                                        className="py-4 text-center text-xs text-gray-500"
-                                    >
-                                        라인 없음
-                                    </TableCell>
-                                </TableRow>
-                            ) : (
-                                detail.lines.map((line) => (
-                                    <TableRow key={line.id}>
-                                        <TableCell className="text-xs">
-                                            {line.line_number}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {line.po_number || '-'}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {line.product_name || '-'}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {line.color_name || '-'}
-                                        </TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {line.quantity}
-                                        </TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {fmt(line.buying_unit_price)}
-                                        </TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {fmt(line.selling_unit_price)}
-                                        </TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {fmt(line.buying_amount)}
-                                        </TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {fmt(line.selling_amount)}
-                                        </TableCell>
-                                        <TableCell className="text-right text-xs">
-                                            {fmt(line.margin)}
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
+                    <VirtualDataTable data={detail.lines} columns={lineColumns} />
                 </CardContent>
             </Card>
 
@@ -308,46 +355,10 @@ export default function BSDetailPage() {
                         <CardTitle className="text-sm">결재 이력</CardTitle>
                     </CardHeader>
                     <CardContent className="p-0">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>단계</TableHead>
-                                    <TableHead>결과</TableHead>
-                                    <TableHead>대리</TableHead>
-                                    <TableHead>코멘트</TableHead>
-                                    <TableHead>일시</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {detail.approval_histories.map((h) => (
-                                    <TableRow key={h.id}>
-                                        <TableCell className="text-xs">{h.step}</TableCell>
-                                        <TableCell className="text-xs">
-                                            <Badge
-                                                variant={
-                                                    h.action === 'APPROVE'
-                                                        ? 'default'
-                                                        : 'destructive'
-                                                }
-                                            >
-                                                {h.action === 'APPROVE' ? '승인' : '반려'}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {h.is_delegate ? '대리결재' : '-'}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {h.comment || '-'}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {h.acted_at
-                                                ? new Date(h.acted_at).toLocaleString('ko-KR')
-                                                : '-'}
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                        <VirtualDataTable
+                            data={detail.approval_histories}
+                            columns={approvalColumns}
+                        />
                     </CardContent>
                 </Card>
             )}

@@ -163,7 +163,7 @@ function SoftDeleteRecovery() {
         setLoading(true);
         const supabase = createClient();
         const { error } = await supabase
-            .from(table)
+            .from(table as 'products')
             .update({ deleted_at: null })
             .eq('id', recordId);
         setLoading(false);

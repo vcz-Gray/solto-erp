@@ -1,6 +1,6 @@
 // SPEC-11 Task 3: Supabase Realtime 실시간 동기화
 import { createClient } from '@solto/supabase/client';
-import type { RealtimeChannel } from '@supabase/supabase-js';
+import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 
 const supabase = createClient();
 
@@ -14,22 +14,33 @@ export function subscribeToTable(
     filter?: string,
 ): RealtimeChannel {
     const channelName = `${table}_changes_${Date.now()}`;
-    const config: Record<string, unknown> = {
+
+    const channel = supabase.channel(channelName);
+
+    const pgConfig: {
+        event: '*';
+        schema: 'public';
+        table: string;
+        filter?: string;
+    } = {
         event: '*',
         schema: 'public',
         table,
     };
-    if (filter) config.filter = filter;
+    if (filter) pgConfig.filter = filter;
 
-    return supabase
-        .channel(channelName)
-        .on('postgres_changes', config as Parameters<RealtimeChannel['on']>[1], (payload) => {
-            callback({
-                eventType: payload.eventType,
-                new: (payload.new as Record<string, unknown>) || {},
-                old: (payload.old as Record<string, unknown>) || {},
-            });
-        })
+    return channel
+        .on(
+            'postgres_changes',
+            pgConfig,
+            (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
+                callback({
+                    eventType: payload.eventType,
+                    new: (payload.new as Record<string, unknown>) || {},
+                    old: (payload.old as Record<string, unknown>) || {},
+                });
+            },
+        )
         .subscribe();
 }
 

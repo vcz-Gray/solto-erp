@@ -9,10 +9,8 @@ import {
     CommandEmpty,
     CommandGroup,
     CommandItem,
-    CommandSeparator,
 } from '@solto/ui';
 import {
-    Search,
     Package,
     Palette,
     Building2,
