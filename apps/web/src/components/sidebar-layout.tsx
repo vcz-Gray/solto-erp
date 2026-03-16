@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { SidebarProvider, SidebarInset, SidebarTrigger, Separator } from '@solto/ui';
 import { BreadcrumbNav } from '@/components/breadcrumb-nav';
+import { NotificationCenter } from '@/components/notification-center';
 
 const AUTH_PATHS = ['/login', '/register', '/pending'];
 
@@ -21,15 +22,18 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
     const content = childArray.slice(1);
 
     return (
-        <SidebarProvider>
+        <SidebarProvider className="h-screen overflow-hidden">
             {sidebar}
-            <SidebarInset className="flex flex-col h-screen overflow-hidden">
+            <SidebarInset className="flex flex-col h-full min-h-0 overflow-hidden">
                 <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
                     <SidebarTrigger className="-ml-1" />
                     <Separator orientation="vertical" className="mr-2 h-4" />
                     <BreadcrumbNav />
+                    <div className="ml-auto">
+                        <NotificationCenter />
+                    </div>
                 </header>
-                <main className="flex-1 min-h-0 overflow-auto p-4">{content}</main>
+                <div className="flex-1 min-h-0 overflow-auto p-4">{content}</div>
             </SidebarInset>
         </SidebarProvider>
     );

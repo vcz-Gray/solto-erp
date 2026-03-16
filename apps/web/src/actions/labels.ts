@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { ActionResult, Label, LabelTemplate } from '@solto/shared';
+import type { ActionResult, Label, LabelTemplate, TypoItem } from '@solto/shared';
 
 export async function getLabelTemplates(): Promise<LabelTemplate[]> {
     const supabase = await createServerSupabaseClient();
@@ -165,4 +165,146 @@ export async function generateLabelsFromShipment(
     }));
 
     return createLabelBatch(templateId, items);
+}
+
+// --- Submission form (요구사항 16) ---
+
+import type { SubmissionFormData } from '@solto/shared';
+
+export async function generateSubmissionForm(labelData: {
+    item_name: string;
+    color_name: string;
+    t_code?: string;
+    fabric_info: string;
+    supplier_name: string;
+    quantity: number;
+}): Promise<ActionResult<SubmissionFormData>> {
+    return {
+        success: true,
+        data: {
+            item_name: labelData.item_name,
+            color_name: labelData.color_name,
+            t_code: labelData.t_code || null,
+            fabric_info: labelData.fabric_info,
+            supplier_name: labelData.supplier_name,
+            quantity: labelData.quantity,
+            fields: {
+                submission_date: new Date().toISOString().split('T')[0]!,
+                brand: 'COACH',
+            },
+        },
+    };
+}
+
+// --- 라벨 오타 검출 (요구사항 6) ---
+
+import type { TypoCheckResult } from '@solto/shared';
+
+export async function checkLabelTypos(labelId: string): Promise<ActionResult<TypoCheckResult>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    const { data: label } = await supabase
+        .from('labels')
+        .select('id, item_name, color_name, po_number, from_company, to_company')
+        .eq('id', labelId)
+        .single();
+
+    if (!label) return { success: false, error: 'NOT_FOUND', message: '라벨을 찾을 수 없습니다' };
+
+    // Load master data for comparison
+    const { data: products } = await supabase.from('products').select('canonical_name');
+    const { data: colors } = await supabase.from('colors').select('canonical_name');
+    const { data: suppliers } = await supabase.from('suppliers').select('name');
+
+    const productNames = (products || []).map((p) => p.canonical_name as string);
+    const colorNames = (colors || []).map((c) => c.canonical_name as string);
+    const supplierNames = (suppliers || []).map((s) => s.name as string);
+
+    const typos: TypoItem[] = [];
+
+    // Levenshtein distance helper
+    const levenshtein = (a: string, b: string): number => {
+        const m = a.length;
+        const n = b.length;
+        const dp: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+        for (let i = 0; i <= m; i++) dp[i]![0] = i;
+        for (let j = 0; j <= n; j++) dp[0]![j] = j;
+        for (let i = 1; i <= m; i++) {
+            for (let j = 1; j <= n; j++) {
+                dp[i]![j] = Math.min(
+                    dp[i - 1]![j]! + 1,
+                    dp[i]![j - 1]! + 1,
+                    dp[i - 1]![j - 1]! + (a[i - 1] !== b[j - 1] ? 1 : 0),
+                );
+            }
+        }
+        return dp[m]![n]!;
+    };
+
+    const checkField = (value: string | null, masterList: string[], fieldName: string) => {
+        if (!value) return;
+        const normalized = value.trim().toUpperCase();
+        const exact = masterList.find((m) => m.toUpperCase() === normalized);
+        if (exact) return; // Clean
+
+        let bestMatch = '';
+        let bestDist = Infinity;
+        for (const m of masterList) {
+            const dist = levenshtein(normalized, m.toUpperCase());
+            if (dist < bestDist) {
+                bestDist = dist;
+                bestMatch = m;
+            }
+        }
+
+        if (bestDist <= 2 && bestMatch) {
+            typos.push({
+                original: value,
+                suggested: bestMatch,
+                type: 'SPELLING',
+                field: fieldName,
+            });
+        } else if (bestDist > 2) {
+            typos.push({ original: value, suggested: '', type: 'MISSING', field: fieldName });
+        }
+    };
+
+    checkField(label.item_name as string | null, productNames, 'item_name');
+    checkField(label.color_name as string | null, colorNames, 'color_name');
+    checkField(label.to_company as string | null, supplierNames, 'to_company');
+
+    const status = typos.some((t) => t.type === 'MISSING')
+        ? 'ERROR'
+        : typos.length > 0
+          ? 'WARNING'
+          : 'CLEAN';
+
+    await supabase.from('label_typo_checks').insert({
+        label_id: labelId,
+        typos: JSON.stringify(typos),
+        status,
+    });
+
+    revalidatePath('/labels');
+    return { success: true, data: { typos, status } };
+}
+
+export async function getLabelTypoHistory(
+    labelId: string,
+): Promise<
+    ActionResult<Array<{ id: string; typos: unknown; status: string; created_at: string | null }>>
+> {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+        .from('label_typo_checks')
+        .select('id, typos, status, created_at')
+        .eq('label_id', labelId)
+        .order('created_at', { ascending: false });
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return { success: true, data: data || [] };
 }

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createServerSupabaseClient } from '@solto/supabase/server';
+import { createServiceRoleClient } from '@solto/supabase/admin';
 import { registerSchema, loginSchema } from '@solto/shared';
 import type { ActionResult, UserRole } from '@solto/shared';
 
@@ -101,7 +102,7 @@ export async function loginUser(formData: FormData): Promise<ActionResult> {
 }
 
 export async function approveUser(userId: string, role: UserRole): Promise<ActionResult> {
-    const supabase = await createServerSupabaseClient();
+    const supabase = createServiceRoleClient();
 
     const { error } = await supabase
         .from('user_profiles')
@@ -116,7 +117,7 @@ export async function approveUser(userId: string, role: UserRole): Promise<Actio
 }
 
 export async function rejectUser(userId: string, reason: string): Promise<ActionResult> {
-    const supabase = await createServerSupabaseClient();
+    const supabase = createServiceRoleClient();
 
     const { error } = await supabase
         .from('user_profiles')
@@ -171,4 +172,33 @@ export async function resetPassword(email: string): Promise<ActionResult> {
 export async function signOut(): Promise<void> {
     const supabase = await createServerSupabaseClient();
     await supabase.auth.signOut();
+}
+
+// ─── Admin: 사용자 목록 조회 (service role — RLS 우회) ─────────────────────
+
+export async function getPendingUsers() {
+    const supabase = createServiceRoleClient();
+
+    const { data, error } = await supabase
+        .from('user_profiles')
+        .select('id, full_name, email, created_at')
+        .eq('is_active', false)
+        .is('rejection_reason', null)
+        .order('created_at', { ascending: true });
+
+    if (error) return [];
+    return data ?? [];
+}
+
+export async function getActiveUsers() {
+    const supabase = createServiceRoleClient();
+
+    const { data, error } = await supabase
+        .from('user_profiles')
+        .select('id, full_name, email, role, created_at')
+        .eq('is_active', true)
+        .order('created_at', { ascending: false });
+
+    if (error) return [];
+    return data ?? [];
 }

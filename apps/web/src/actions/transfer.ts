@@ -393,3 +393,332 @@ export async function getTransferStockSummary(): Promise<{
         coreColorCount: papers.filter((p) => p.is_core_color).length,
     };
 }
+
+// --- PSD 추출 엑셀 (요구사항 20) ---
+
+import type {
+    PSDExportData,
+    TransferQuantityItem,
+    VNStockImportResult,
+    WeeklyTransferPreview,
+} from '@solto/shared';
+
+export async function exportPSDResults(
+    transferPaperIds: string[],
+): Promise<ActionResult<PSDExportData[]>> {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+        .from('transfer_papers')
+        .select(
+            'id, roll_number, item_name, color_name, plate_count, separation_count, psd_parsed_data',
+        )
+        .in('id', transferPaperIds);
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+
+    const result: PSDExportData[] = (data || []).map((d) => ({
+        transfer_paper_id: d.id,
+        roll_number: d.roll_number,
+        product_name: d.item_name || null,
+        color_name: d.color_name || null,
+        plate_count: d.plate_count || null,
+        separation_count: d.separation_count || null,
+        psd_parsed_data: d.psd_parsed_data as Record<string, unknown> | null,
+        extracted_at: null,
+    }));
+
+    return { success: true, data: result };
+}
+
+// --- 전사지 수량 정리 (요구사항 25) ---
+
+export async function getTransferQuantityByType(
+    planType: string,
+): Promise<ActionResult<TransferQuantityItem[]>> {
+    const supabase = await createServerSupabaseClient();
+
+    const { data: papers, error } = await supabase
+        .from('transfer_papers')
+        .select(
+            'id, roll_number, item_name, color_name, fg_stock, film_stock, product_id, color_id',
+        )
+        .is('deleted_at', null);
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+
+    // Get order lines matching plan type
+    let olQuery = supabase
+        .from('order_lines')
+        .select('product_id, color_id, open_quantity')
+        .is('deleted_at', null)
+        .gt('open_quantity', 0);
+
+    if (planType !== 'ALL') olQuery = olQuery.eq('plan_stage', planType);
+
+    const { data: orderLines } = await olQuery;
+
+    // Aggregate needed qty by product+color
+    const neededMap = new Map<string, number>();
+    for (const ol of orderLines || []) {
+        if (!ol.product_id) continue;
+        const key = `${ol.product_id}_${ol.color_id || ''}`;
+        neededMap.set(key, (neededMap.get(key) || 0) + (ol.open_quantity || 0));
+    }
+
+    const result: TransferQuantityItem[] = (papers || []).map((p) => {
+        const key = `${p.product_id || ''}_${p.color_id || ''}`;
+        const needed = neededMap.get(key) || 0;
+        const current = (p.fg_stock || 0) + (p.film_stock || 0);
+        return {
+            transfer_paper_id: p.id,
+            roll_number: p.roll_number,
+            product_name: p.item_name || '-',
+            color_name: p.color_name || null,
+            needed_qty: needed,
+            current_stock: current,
+            shortage: Math.max(0, needed - current),
+            order_line_ids: [],
+        };
+    });
+
+    result.sort((a, b) => b.shortage - a.shortage);
+    return { success: true, data: result };
+}
+
+// --- 베트남 재고 입력 (요구사항 26) ---
+
+export async function importVNStock(
+    data: { transfer_paper_id: string; fg_stock?: number; film_stock?: number }[],
+): Promise<ActionResult<{ updated: number }>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    let updated = 0;
+    for (const item of data) {
+        const updateData: Record<string, number> = {};
+        if (item.fg_stock !== undefined) updateData.fg_stock = item.fg_stock;
+        if (item.film_stock !== undefined) updateData.film_stock = item.film_stock;
+        if (Object.keys(updateData).length === 0) continue;
+
+        const { error } = await supabase
+            .from('transfer_papers')
+            .update(updateData)
+            .eq('id', item.transfer_paper_id);
+        if (!error) updated++;
+    }
+
+    revalidatePath('/transfer');
+    return { success: true, data: { updated } };
+}
+
+// --- 위클리→전사지 자동 입력 (요구사항 27) ---
+
+export async function importWeeklyToTransfer(filters: {
+    date_from: string;
+    plan_type?: string;
+}): Promise<ActionResult<WeeklyTransferPreview[]>> {
+    const supabase = await createServerSupabaseClient();
+
+    let query = supabase
+        .from('order_lines')
+        .select('id, po_number, product_id, color_id, quantity, open_quantity')
+        .is('deleted_at', null)
+        .gte('created_at', filters.date_from);
+
+    if (filters.plan_type) query = query.eq('plan_stage', filters.plan_type);
+
+    const { data: orderLines, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    if (!orderLines || orderLines.length === 0) return { success: true, data: [] };
+
+    // Match with transfer papers
+    const productIds = [
+        ...new Set(orderLines.map((l) => l.product_id).filter((x): x is string => Boolean(x))),
+    ];
+    const colorIds = [
+        ...new Set(orderLines.map((l) => l.color_id).filter((x): x is string => Boolean(x))),
+    ];
+
+    const { data: papers } = await supabase
+        .from('transfer_papers')
+        .select('id, roll_number, product_id, color_id, item_name, color_name')
+        .in('product_id', productIds.length > 0 ? productIds : ['__none__']);
+
+    const paperMap = new Map<
+        string,
+        { id: string; roll_number: string; item_name: string; color_name: string | null }
+    >();
+    for (const p of papers || []) {
+        const key = `${p.product_id}_${p.color_id || ''}`;
+        paperMap.set(key, {
+            id: p.id,
+            roll_number: p.roll_number,
+            item_name: p.item_name || '-',
+            color_name: p.color_name,
+        });
+    }
+
+    const { data: products } = await supabase
+        .from('products')
+        .select('id, canonical_name')
+        .in('id', productIds.length > 0 ? productIds : ['__none__']);
+    const { data: colors } = await supabase
+        .from('colors')
+        .select('id, canonical_name')
+        .in('id', colorIds.length > 0 ? colorIds : ['__none__']);
+    const productMap = new Map((products || []).map((p) => [p.id, p.canonical_name]));
+    const colorMap = new Map((colors || []).map((c) => [c.id, c.canonical_name]));
+
+    const result: WeeklyTransferPreview[] = orderLines.map((ol) => {
+        const key = `${ol.product_id || ''}_${ol.color_id || ''}`;
+        const paper = paperMap.get(key);
+        return {
+            order_line_id: ol.id,
+            po_number: ol.po_number,
+            transfer_paper_id: paper?.id || null,
+            roll_number: paper?.roll_number || null,
+            product_name: paper?.item_name || productMap.get(ol.product_id || '') || '-',
+            color_name: paper?.color_name || colorMap.get(ol.color_id || '') || null,
+            quantity: ol.open_quantity || ol.quantity,
+            matched: !!paper,
+        };
+    });
+
+    return { success: true, data: result };
+}
+
+// --- 전사지 수량 확정 (요구사항 25) ---
+
+export async function confirmTransferQuantity(
+    items: { transfer_paper_id: string; fg_stock: number; film_stock: number }[],
+): Promise<ActionResult<void>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    for (const item of items) {
+        await supabase
+            .from('transfer_papers')
+            .update({ fg_stock: item.fg_stock, film_stock: item.film_stock })
+            .eq('id', item.transfer_paper_id);
+    }
+
+    revalidatePath('/transfer/quantity-organize');
+    return { success: true, data: undefined };
+}
+
+// --- 베트남 재고 엑셀 업로드 (요구사항 26) ---
+
+export async function importVNStockFromExcel(
+    rows: { roll_number: string; fg_stock?: number; film_stock?: number }[],
+): Promise<ActionResult<{ updated: number; notFound: string[] }>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    let updated = 0;
+    const notFound: string[] = [];
+
+    for (const row of rows) {
+        const { data: paper } = await supabase
+            .from('transfer_papers')
+            .select('id')
+            .eq('roll_number', row.roll_number)
+            .single();
+
+        if (!paper) {
+            notFound.push(row.roll_number);
+            continue;
+        }
+
+        const updateData: Record<string, number> = {};
+        if (row.fg_stock !== undefined) updateData.fg_stock = row.fg_stock;
+        if (row.film_stock !== undefined) updateData.film_stock = row.film_stock;
+
+        const { error } = await supabase
+            .from('transfer_papers')
+            .update(updateData)
+            .eq('id', paper.id);
+        if (!error) updated++;
+    }
+
+    revalidatePath('/transfer/vn-stock');
+    return { success: true, data: { updated, notFound } };
+}
+
+// --- 베트남 재고 입력 이력 (요구사항 26) ---
+
+export async function getVNStockHistory(filters?: {
+    date_from?: string;
+    date_to?: string;
+}): Promise<
+    ActionResult<
+        Array<{
+            id: string;
+            roll_number: string;
+            fg_stock: number;
+            film_stock: number;
+            updated_at: string;
+        }>
+    >
+> {
+    const supabase = await createServerSupabaseClient();
+
+    let query = supabase
+        .from('transfer_papers')
+        .select('id, roll_number, fg_stock, film_stock, updated_at')
+        .is('deleted_at', null)
+        .order('updated_at', { ascending: false })
+        .limit(200);
+
+    if (filters?.date_from) query = query.gte('updated_at', filters.date_from);
+    if (filters?.date_to) query = query.lte('updated_at', filters.date_to);
+
+    const { data, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return {
+        success: true,
+        data: (data || []) as Array<{
+            id: string;
+            roll_number: string;
+            fg_stock: number;
+            film_stock: number;
+            updated_at: string;
+        }>,
+    };
+}
+
+// --- 위클리→전사지 확정 (요구사항 27) ---
+
+export async function confirmWeeklyToTransfer(
+    items: { order_line_id: string; transfer_paper_id: string; quantity: number }[],
+): Promise<ActionResult<{ updated: number }>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    let updated = 0;
+    for (const item of items) {
+        // Create or update transfer_order
+        const { error } = await supabase.from('transfer_orders').insert({
+            transfer_paper_id: item.transfer_paper_id,
+            order_number: `WK-${item.order_line_id.slice(0, 8)}`,
+            quantity: item.quantity,
+            order_status: 'PENDING',
+            created_by: user.id,
+        });
+        if (!error) updated++;
+    }
+
+    revalidatePath('/transfer/weekly-import');
+    return { success: true, data: { updated } };
+}

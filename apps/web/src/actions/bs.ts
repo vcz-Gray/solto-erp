@@ -421,3 +421,409 @@ export async function getBSMonthlyReport(filters?: { month?: string; region?: st
         byBrand: Array.from(brandMap.entries()).map(([brand, v]) => ({ brand, ...v })),
     };
 }
+
+// --- 업체별 B&S 정리 (요구사항 14) ---
+
+import type {
+    BSBySupplierSummary,
+    BSColorRule,
+    VNBSPreview,
+    VNBSConfirmInput,
+    BSSortingPreview,
+    BSSortingConfirm,
+} from '@solto/shared';
+
+export async function getBSBySupplier(filters?: {
+    date_from?: string;
+    date_to?: string;
+    brand?: string;
+    region?: string;
+}): Promise<ActionResult<BSBySupplierSummary[]>> {
+    const supabase = await createServerSupabaseClient();
+    let query = supabase
+        .from('buying_selling')
+        .select('supplier_name, buying_amount, selling_amount, margin')
+        .is('deleted_at', null);
+
+    if (filters?.date_from) query = query.gte('processed_date', filters.date_from);
+    if (filters?.date_to) query = query.lte('processed_date', filters.date_to);
+    if (filters?.brand) query = query.eq('brand', filters.brand);
+    if (filters?.region) query = query.eq('region', filters.region);
+
+    const { data, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+
+    const grouped = new Map<string, BSBySupplierSummary>();
+    for (const row of data || []) {
+        const name = row.supplier_name || '업체 미지정';
+        const existing = grouped.get(name);
+        if (existing) {
+            existing.record_count++;
+            existing.total_buying += row.buying_amount || 0;
+            existing.total_selling += row.selling_amount || 0;
+            existing.total_margin += row.margin || 0;
+        } else {
+            grouped.set(name, {
+                supplier_name: name,
+                record_count: 1,
+                total_buying: row.buying_amount || 0,
+                total_selling: row.selling_amount || 0,
+                total_margin: row.margin || 0,
+                outstanding_amount: 0,
+            });
+        }
+    }
+
+    return { success: true, data: [...grouped.values()] };
+}
+
+// --- B&S 색상 규칙 (요구사항 15) ---
+
+export async function getBSColorRules(): Promise<ActionResult<BSColorRule[]>> {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+        .from('bs_color_rules')
+        .select('*')
+        .eq('is_active', true)
+        .order('sort_position');
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return { success: true, data: (data || []) as BSColorRule[] };
+}
+
+export async function createBSColorRule(input: {
+    category: string;
+    supplier_type?: string;
+    color: string;
+    sort_position: number;
+}): Promise<ActionResult<BSColorRule>> {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+        .from('bs_color_rules')
+        .insert({ ...input, is_active: true })
+        .select()
+        .single();
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return { success: true, data: data as BSColorRule };
+}
+
+export async function updateBSColorRule(
+    id: string,
+    input: Partial<{
+        category: string;
+        supplier_type: string;
+        color: string;
+        sort_position: number;
+        is_active: boolean;
+    }>,
+): Promise<ActionResult<void>> {
+    const supabase = await createServerSupabaseClient();
+    const { error } = await supabase.from('bs_color_rules').update(input).eq('id', id);
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return { success: true, data: undefined };
+}
+
+export async function deleteBSColorRule(id: string): Promise<ActionResult<void>> {
+    const supabase = await createServerSupabaseClient();
+    const { error } = await supabase
+        .from('bs_color_rules')
+        .update({ is_active: false })
+        .eq('id', id);
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return { success: true, data: undefined };
+}
+
+// --- VN B&S 자동 생성 (요구사항 24) ---
+
+export async function generateVNBS(filters?: {
+    date_from?: string;
+    date_to?: string;
+    brand?: string;
+}): Promise<ActionResult<VNBSPreview[]>> {
+    const supabase = await createServerSupabaseClient();
+    let query = supabase
+        .from('shipments')
+        .select('id, supplier_id, invoice_number')
+        .eq('origin', 'VN')
+        .eq('status', 'CONFIRMED');
+
+    if (filters?.date_from) query = query.gte('shipment_date', filters.date_from);
+    if (filters?.date_to) query = query.lte('shipment_date', filters.date_to);
+    if (filters?.brand) query = query.eq('brand', filters.brand);
+
+    const { data: shipments, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    if (!shipments || shipments.length === 0) return { success: true, data: [] };
+
+    const shipmentIds = shipments.map((s) => s.id);
+    const { data: lines } = await supabase
+        .from('shipment_lines')
+        .select(
+            'shipment_id, id, product_name, color_name, shipped_quantity, buying_unit_price, selling_unit_price, buying_amount, selling_amount',
+        )
+        .in('shipment_id', shipmentIds);
+
+    const supplierIds = [
+        ...new Set(shipments.map((s) => s.supplier_id).filter((x): x is string => Boolean(x))),
+    ];
+    const { data: suppliers } = await supabase
+        .from('suppliers')
+        .select('id, name')
+        .in('id', supplierIds.length > 0 ? supplierIds : ['__none__']);
+    const supplierMap = new Map((suppliers || []).map((s) => [s.id, s.name]));
+
+    const grouped = new Map<string, VNBSPreview>();
+    for (const shipment of shipments) {
+        const spName = supplierMap.get(shipment.supplier_id || '') || '미지정';
+        const shipLines = (lines || []).filter((l) => l.shipment_id === shipment.id);
+        const existing = grouped.get(spName) || {
+            supplier_name: spName,
+            lines: [],
+            total_buying: 0,
+            total_selling: 0,
+            total_margin: 0,
+        };
+        for (const line of shipLines) {
+            existing.lines.push({
+                shipment_line_id: line.id,
+                product_name: line.product_name || '-',
+                color_name: line.color_name,
+                quantity: line.shipped_quantity,
+                buying_unit_price: line.buying_unit_price || 0,
+                selling_unit_price: line.selling_unit_price || 0,
+                buying_amount: line.buying_amount || 0,
+                selling_amount: line.selling_amount || 0,
+            });
+            existing.total_buying += line.buying_amount || 0;
+            existing.total_selling += line.selling_amount || 0;
+        }
+        existing.total_margin = existing.total_selling - existing.total_buying;
+        grouped.set(spName, existing);
+    }
+
+    return { success: true, data: [...grouped.values()] };
+}
+
+export async function confirmVNBS(
+    previewData: VNBSConfirmInput[],
+): Promise<ActionResult<{ created: number }>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    let created = 0;
+    for (const preview of previewData) {
+        const totalBuying = preview.lines.reduce((s, l) => s + l.buying_unit_price * l.quantity, 0);
+        const totalSelling = preview.lines.reduce(
+            (s, l) => s + l.selling_unit_price * l.quantity,
+            0,
+        );
+
+        const { data: bs, error } = await supabase
+            .from('buying_selling')
+            .insert({
+                record_type: 'OFFICIAL',
+                region: 'VIETNAM',
+                category: 'BULK',
+                brand: 'MK',
+                supplier_name: preview.supplier_name,
+                total_lines: preview.lines.length,
+                buying_amount: totalBuying,
+                selling_amount: totalSelling,
+                margin: totalSelling - totalBuying,
+                currency: 'USD',
+                approval_status: 'DRAFT',
+                processed_date: new Date().toISOString().split('T')[0],
+                created_by: user.id,
+            })
+            .select('id')
+            .single();
+
+        if (error || !bs) continue;
+
+        const bsLines = preview.lines.map((l, i) => ({
+            bs_id: bs.id,
+            line_number: i + 1,
+            product_name: l.product_name,
+            color_name: l.color_name,
+            quantity: l.quantity,
+            unit: 'M',
+            buying_unit_price: l.buying_unit_price,
+            selling_unit_price: l.selling_unit_price,
+            buying_amount: l.buying_unit_price * l.quantity,
+            selling_amount: l.selling_unit_price * l.quantity,
+            margin: (l.selling_unit_price - l.buying_unit_price) * l.quantity,
+        }));
+
+        await supabase.from('buying_selling_lines').insert(bsLines);
+        created++;
+    }
+
+    revalidatePath('/bs');
+    return { success: true, data: { created } };
+}
+
+// --- B&S 자동 입력 (요구사항 34) ---
+
+export async function generateBSFromInvoiceSorting(
+    sortBy: 'DATE' | 'SUPPLIER' | 'INVOICE',
+    filters?: { date_from?: string; date_to?: string },
+): Promise<ActionResult<BSSortingPreview[]>> {
+    const supabase = await createServerSupabaseClient();
+    let query = supabase
+        .from('shipments')
+        .select('id, invoice_number, supplier_id, shipment_date')
+        .eq('status', 'CONFIRMED');
+
+    if (filters?.date_from) query = query.gte('shipment_date', filters.date_from);
+    if (filters?.date_to) query = query.lte('shipment_date', filters.date_to);
+
+    if (sortBy === 'DATE') query = query.order('shipment_date');
+    else if (sortBy === 'INVOICE') query = query.order('invoice_number');
+
+    const { data: shipments, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    if (!shipments || shipments.length === 0) return { success: true, data: [] };
+
+    const shipmentIds = shipments.map((s) => s.id);
+    const { data: lines } = await supabase
+        .from('shipment_lines')
+        .select(
+            'shipment_id, id, product_name, color_name, shipped_quantity, buying_amount, selling_amount',
+        )
+        .in('shipment_id', shipmentIds);
+
+    const supplierIds = [
+        ...new Set(shipments.map((s) => s.supplier_id).filter((x): x is string => Boolean(x))),
+    ];
+    const { data: suppliers } = await supabase
+        .from('suppliers')
+        .select('id, name')
+        .in('id', supplierIds.length > 0 ? supplierIds : ['__none__']);
+    const supplierMap = new Map((suppliers || []).map((s) => [s.id, s.name]));
+
+    const result: BSSortingPreview[] = shipments.map((shipment) => {
+        const shipLines = (lines || []).filter((l) => l.shipment_id === shipment.id);
+        return {
+            invoice_number: shipment.invoice_number,
+            supplier_name: supplierMap.get(shipment.supplier_id || '') || null,
+            shipment_date: shipment.shipment_date,
+            lines: shipLines.map((l) => ({
+                shipment_line_id: l.id,
+                product_name: l.product_name || '-',
+                color_name: l.color_name,
+                quantity: l.shipped_quantity,
+                buying_amount: l.buying_amount || 0,
+                selling_amount: l.selling_amount || 0,
+            })),
+            total_buying: shipLines.reduce((s, l) => s + (l.buying_amount || 0), 0),
+            total_selling: shipLines.reduce((s, l) => s + (l.selling_amount || 0), 0),
+        };
+    });
+
+    return { success: true, data: result };
+}
+
+export async function confirmBSSorting(
+    previewData: BSSortingConfirm[],
+): Promise<ActionResult<{ created: number }>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    let created = 0;
+    for (const preview of previewData) {
+        const totalBuying = preview.lines.reduce((s, l) => s + l.buying_unit_price * l.quantity, 0);
+        const totalSelling = preview.lines.reduce(
+            (s, l) => s + l.selling_unit_price * l.quantity,
+            0,
+        );
+
+        const { data: bs, error } = await supabase
+            .from('buying_selling')
+            .insert({
+                record_type: 'OFFICIAL',
+                region: 'KOREA',
+                category: 'BULK',
+                brand: 'MK',
+                supplier_name: preview.supplier_name,
+                total_lines: preview.lines.length,
+                buying_amount: totalBuying,
+                selling_amount: totalSelling,
+                margin: totalSelling - totalBuying,
+                currency: 'USD',
+                approval_status: 'DRAFT',
+                processed_date: new Date().toISOString().split('T')[0],
+                created_by: user.id,
+            })
+            .select('id')
+            .single();
+
+        if (error || !bs) continue;
+
+        const bsLines = preview.lines.map((l, i) => ({
+            bs_id: bs.id,
+            line_number: i + 1,
+            product_name: l.product_name,
+            color_name: l.color_name,
+            quantity: l.quantity,
+            unit: 'M',
+            buying_unit_price: l.buying_unit_price,
+            selling_unit_price: l.selling_unit_price,
+            buying_amount: l.buying_unit_price * l.quantity,
+            selling_amount: l.selling_unit_price * l.quantity,
+            margin: (l.selling_unit_price - l.buying_unit_price) * l.quantity,
+        }));
+
+        await supabase.from('buying_selling_lines').insert(bsLines);
+        created++;
+    }
+
+    revalidatePath('/bs');
+    return { success: true, data: { created } };
+}
+
+// --- B&S 업체별 상세 + 내보내기 (요구사항 14) ---
+
+export async function getBSDetailBySupplier(
+    supplierName: string,
+    filters?: { date_from?: string; date_to?: string },
+): Promise<ActionResult<Array<Record<string, unknown>>>> {
+    const supabase = await createServerSupabaseClient();
+
+    let query = supabase
+        .from('buying_selling')
+        .select('*, buying_selling_lines(*)')
+        .eq('supplier_name', supplierName)
+        .order('processed_date', { ascending: false });
+
+    if (filters?.date_from) query = query.gte('processed_date', filters.date_from);
+    if (filters?.date_to) query = query.lte('processed_date', filters.date_to);
+
+    const { data, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return { success: true, data: (data || []) as Array<Record<string, unknown>> };
+}
+
+export async function exportBSBySupplier(
+    supplierName: string,
+    period: { from: string; to: string },
+): Promise<ActionResult<Array<Record<string, unknown>>>> {
+    const supabase = await createServerSupabaseClient();
+
+    const { data, error } = await supabase
+        .from('buying_selling')
+        .select('*, buying_selling_lines(*)')
+        .eq('supplier_name', supplierName)
+        .gte('processed_date', period.from)
+        .lte('processed_date', period.to)
+        .order('processed_date', { ascending: true });
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return { success: true, data: (data || []) as Array<Record<string, unknown>> };
+}

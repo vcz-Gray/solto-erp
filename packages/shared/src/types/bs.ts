@@ -125,3 +125,87 @@ export interface ExchangeRateFilters {
     page?: number;
     pageSize?: number;
 }
+
+// --- 업체별 B&S, 색상 규칙, VN B&S, B&S sorting (요구사항 14, 15, 24, 34) ---
+
+export interface BSBySupplierSummary {
+    supplier_name: string;
+    record_count: number;
+    total_buying: number;
+    total_selling: number;
+    total_margin: number;
+    outstanding_amount: number;
+}
+
+export interface BSColorRule {
+    id: string;
+    category: string;
+    supplier_type: string | null;
+    color: string;
+    sort_position: number;
+    is_active: boolean;
+    created_at: string | null;
+    updated_at: string | null;
+}
+
+export interface VNBSPreview {
+    supplier_name: string;
+    lines: VNBSPreviewLine[];
+    total_buying: number;
+    total_selling: number;
+    total_margin: number;
+}
+
+export interface VNBSPreviewLine {
+    shipment_line_id: string;
+    product_name: string;
+    color_name: string | null;
+    quantity: number;
+    buying_unit_price: number;
+    selling_unit_price: number;
+    buying_amount: number;
+    selling_amount: number;
+}
+
+export interface VNBSConfirmInput {
+    supplier_name: string;
+    lines: Array<{
+        shipment_line_id: string;
+        product_name: string;
+        color_name: string | null;
+        quantity: number;
+        buying_unit_price: number;
+        selling_unit_price: number;
+    }>;
+}
+
+export interface BSSortingPreview {
+    invoice_number: string | null;
+    supplier_name: string | null;
+    shipment_date: string | null;
+    lines: BSSortingLine[];
+    total_buying: number;
+    total_selling: number;
+}
+
+export interface BSSortingLine {
+    shipment_line_id: string;
+    product_name: string;
+    color_name: string | null;
+    quantity: number;
+    buying_amount: number;
+    selling_amount: number;
+}
+
+export interface BSSortingConfirm {
+    invoice_number: string | null;
+    supplier_name: string | null;
+    lines: Array<{
+        shipment_line_id: string;
+        product_name: string;
+        color_name: string | null;
+        quantity: number;
+        buying_unit_price: number;
+        selling_unit_price: number;
+    }>;
+}

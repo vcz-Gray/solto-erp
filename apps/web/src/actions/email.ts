@@ -1,7 +1,14 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { createServerSupabaseClient } from '@solto/supabase/server';
-import type { EmailFilters } from '@solto/shared';
+import type {
+    ActionResult,
+    EmailFilters,
+    GmailLabelRule,
+    WeeklyMailPreview,
+    WeeklyMailLog,
+} from '@solto/shared';
 
 export async function getEmailLogs(filters?: EmailFilters) {
     const supabase = await createServerSupabaseClient();
@@ -159,4 +166,277 @@ export async function classifyUnprocessedEmails(): Promise<{ processed: number }
     }
 
     return { processed };
+}
+
+// --- Gmail 라벨 규칙 (요구사항 13) ---
+
+export async function getGmailLabelRules(): Promise<ActionResult<GmailLabelRule[]>> {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+        .from('gmail_label_rules')
+        .select('*')
+        .order('created_at', { ascending: false });
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return { success: true, data: (data || []) as GmailLabelRule[] };
+}
+
+export async function createGmailLabelRule(input: {
+    rule_name: string;
+    sender_filter?: string;
+    domain_filter?: string;
+    keyword_filter?: string;
+    gmail_label_id: string;
+    gmail_label_name: string;
+    is_active: boolean;
+}): Promise<ActionResult<GmailLabelRule>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    const { data, error } = await supabase
+        .from('gmail_label_rules')
+        .insert({ ...input, created_by: user.id })
+        .select()
+        .single();
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    revalidatePath('/email/rules');
+    return { success: true, data: data as GmailLabelRule };
+}
+
+export async function updateGmailLabelRule(
+    id: string,
+    input: Partial<{
+        rule_name: string;
+        sender_filter: string;
+        domain_filter: string;
+        keyword_filter: string;
+        gmail_label_id: string;
+        gmail_label_name: string;
+        is_active: boolean;
+    }>,
+): Promise<ActionResult<void>> {
+    const supabase = await createServerSupabaseClient();
+    const { error } = await supabase.from('gmail_label_rules').update(input).eq('id', id);
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    revalidatePath('/email/rules');
+    return { success: true, data: undefined };
+}
+
+export async function deleteGmailLabelRule(id: string): Promise<ActionResult<void>> {
+    const supabase = await createServerSupabaseClient();
+    const { error } = await supabase.from('gmail_label_rules').delete().eq('id', id);
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    revalidatePath('/email/rules');
+    return { success: true, data: undefined };
+}
+
+// --- Weekly mail (요구사항 22) ---
+
+export async function generateWeeklyMail(
+    brand: string,
+    weekRange: { start: string; end: string },
+): Promise<ActionResult<WeeklyMailPreview>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    // 주간 데이터 집계
+    const { data: newOrders } = await supabase
+        .from('order_lines')
+        .select('id')
+        .eq('brand', brand)
+        .gte('created_at', weekRange.start)
+        .lte('created_at', weekRange.end);
+
+    const { data: shipped } = await supabase
+        .from('shipments')
+        .select('id, total_quantity')
+        .eq('brand', brand)
+        .eq('status', 'CONFIRMED')
+        .gte('shipment_date', weekRange.start)
+        .lte('shipment_date', weekRange.end);
+
+    const newCount = newOrders?.length || 0;
+    const shippedCount = shipped?.length || 0;
+    const shippedQty = shipped?.reduce((s, r) => s + (r.total_quantity || 0), 0) || 0;
+
+    const subject = `[${brand}] Weekly Report ${weekRange.start} ~ ${weekRange.end}`;
+    const bodyHtml = `<h2>${brand} Weekly Report</h2>
+<p>기간: ${weekRange.start} ~ ${weekRange.end}</p>
+<ul>
+<li>신규 PO: ${newCount}건</li>
+<li>출고 완료: ${shippedCount}건 (${shippedQty.toLocaleString()} YD)</li>
+</ul>`;
+
+    const { data: log } = await supabase
+        .from('weekly_mail_logs')
+        .insert({
+            brand,
+            week_start: weekRange.start,
+            week_end: weekRange.end,
+            subject,
+            body_html: bodyHtml,
+            status: 'DRAFT',
+            created_by: user.id,
+        })
+        .select()
+        .single();
+
+    return {
+        success: true,
+        data: {
+            id: log?.id || '',
+            brand,
+            week_start: weekRange.start,
+            week_end: weekRange.end,
+            subject,
+            body_html: bodyHtml,
+            summary_data: {
+                new_po_count: newCount,
+                shipped_count: shippedCount,
+                open_count: 0,
+                deadline_soon_count: 0,
+            },
+            recipients: [],
+        },
+    };
+}
+
+export async function getWeeklyMailHistory(filters?: {
+    brand?: string;
+    status?: string;
+}): Promise<ActionResult<WeeklyMailLog[]>> {
+    const supabase = await createServerSupabaseClient();
+    let query = supabase
+        .from('weekly_mail_logs')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+    if (filters?.brand) query = query.eq('brand', filters.brand);
+    if (filters?.status) query = query.eq('status', filters.status);
+
+    const { data, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return { success: true, data: (data || []) as WeeklyMailLog[] };
+}
+
+// --- Gmail 라벨 적용 (요구사항 13) ---
+
+export async function applyGmailLabel(
+    ruleId: string,
+    messageIds: string[],
+): Promise<ActionResult<{ applied: number }>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    const { data: rule } = await supabase
+        .from('gmail_label_rules')
+        .select('gmail_label_id, gmail_label_name')
+        .eq('id', ruleId)
+        .single();
+
+    if (!rule) return { success: false, error: 'NOT_FOUND', message: '규칙을 찾을 수 없습니다' };
+
+    // Get Gmail access token from user's oauth
+    const { data: oauth } = await supabase
+        .from('user_oauth_tokens')
+        .select('access_token, refresh_token')
+        .eq('user_id', user.id)
+        .eq('provider', 'google')
+        .single();
+
+    if (!oauth?.access_token)
+        return { success: false, error: 'AUTH_ERROR', message: 'Gmail 인증이 필요합니다' };
+
+    const { applyLabel } = await import('@solto/shared/utils/gmail-client');
+    let applied = 0;
+
+    for (const messageId of messageIds) {
+        try {
+            await applyLabel(oauth.access_token as string, messageId, [
+                rule.gmail_label_id as string,
+            ]);
+            applied++;
+        } catch {
+            // Continue on individual failures
+        }
+    }
+
+    return { success: true, data: { applied } };
+}
+
+// --- Weekly mail 수정/발송 (요구사항 22) ---
+
+export async function updateWeeklyMail(
+    mailId: string,
+    updates: { subject?: string; body_html?: string; recipients?: string[] },
+): Promise<ActionResult<void>> {
+    const supabase = await createServerSupabaseClient();
+    const updateData: Record<string, unknown> = {};
+    if (updates.subject !== undefined) updateData.subject = updates.subject;
+    if (updates.body_html !== undefined) updateData.body_html = updates.body_html;
+    if (updates.recipients !== undefined) updateData.recipients = updates.recipients;
+
+    const { error } = await supabase.from('weekly_mail_logs').update(updateData).eq('id', mailId);
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return { success: true, data: undefined };
+}
+
+export async function sendWeeklyMail(
+    mailId: string,
+): Promise<ActionResult<{ gmail_message_id: string }>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    const { data: mail } = await supabase
+        .from('weekly_mail_logs')
+        .select('*')
+        .eq('id', mailId)
+        .single();
+
+    if (!mail) return { success: false, error: 'NOT_FOUND', message: '메일을 찾을 수 없습니다' };
+
+    const { data: oauth } = await supabase
+        .from('user_oauth_tokens')
+        .select('access_token')
+        .eq('user_id', user.id)
+        .eq('provider', 'google')
+        .single();
+
+    if (!oauth?.access_token)
+        return { success: false, error: 'AUTH_ERROR', message: 'Gmail 인증이 필요합니다' };
+
+    const { sendMessage } = await import('@solto/shared/utils/gmail-client');
+    const recipients = (mail.recipients as string[]) || [];
+    const to = recipients.length > 0 ? recipients.join(', ') : '';
+
+    const result = await sendMessage(
+        oauth.access_token as string,
+        to,
+        mail.subject as string,
+        mail.body_html as string,
+    );
+
+    await supabase
+        .from('weekly_mail_logs')
+        .update({
+            status: 'SENT',
+            sent_at: new Date().toISOString(),
+            gmail_message_id: result.id || '',
+        })
+        .eq('id', mailId);
+
+    revalidatePath('/email/weekly-mail');
+    return { success: true, data: { gmail_message_id: result.id || '' } };
 }

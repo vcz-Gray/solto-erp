@@ -416,3 +416,213 @@ export async function updateDevField(
     revalidatePath('/dev');
     return { success: true, data: undefined };
 }
+
+// --- 코멘트 자동 분류 + 한국어 요약 (요구사항 3, 4, 5) ---
+
+import type { ClassificationResult, ClassificationQueueItem } from '@solto/shared';
+
+export async function classifyComments(
+    commentIds: string[],
+): Promise<ActionResult<ClassificationResult[]>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    const { data: comments } = await supabase
+        .from('color_comments')
+        .select('id, raw_content')
+        .in('id', commentIds);
+
+    if (!comments || comments.length === 0)
+        return { success: false, error: 'NOT_FOUND', message: '코멘트를 찾을 수 없습니다' };
+
+    const { classifyComment } = await import('@/lib/ai-client');
+    const results: ClassificationResult[] = [];
+
+    for (const comment of comments) {
+        const text = (comment.raw_content as string) || '';
+        const result = await classifyComment(text);
+        const autoConfirmed = result.confidence >= 0.85;
+
+        await supabase.from('comment_classifications').insert({
+            color_comment_id: comment.id,
+            classification: result.classification,
+            confidence: result.confidence,
+            auto_confirmed: autoConfirmed,
+            classified_by: user.id,
+        });
+
+        results.push(result);
+    }
+
+    revalidatePath('/dev/comments/classify');
+    return { success: true, data: results };
+}
+
+export async function generateKoreanSummary(
+    commentId: string,
+): Promise<ActionResult<{ summary: string; actionItems: string[] }>> {
+    const supabase = await createServerSupabaseClient();
+    const { data: comment } = await supabase
+        .from('color_comments')
+        .select('raw_content')
+        .eq('id', commentId)
+        .single();
+
+    if (!comment)
+        return { success: false, error: 'NOT_FOUND', message: '코멘트를 찾을 수 없습니다' };
+
+    const { summarizeToKorean } = await import('@/lib/ai-client');
+    const result = await summarizeToKorean((comment.raw_content as string) || '');
+
+    await supabase
+        .from('comment_classifications')
+        .update({ korean_summary: result.summary })
+        .eq('color_comment_id', commentId);
+
+    return { success: true, data: result };
+}
+
+export async function getClassificationQueue(filters?: {
+    status?: string;
+    auto_confirmed?: boolean;
+}): Promise<ActionResult<ClassificationQueueItem[]>> {
+    const supabase = await createServerSupabaseClient();
+
+    let query = supabase
+        .from('comment_classifications')
+        .select(
+            'id, color_comment_id, classification, confidence, auto_confirmed, korean_summary, action_items, dev_chart_updated, created_at',
+        )
+        .order('created_at', { ascending: false });
+
+    if (filters?.status) query = query.eq('classification', filters.status);
+    if (filters?.auto_confirmed !== undefined)
+        query = query.eq('auto_confirmed', filters.auto_confirmed);
+
+    const { data, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+
+    // Fetch related comments
+    const commentIds = (data || []).map((d) => d.color_comment_id).filter(Boolean);
+    const { data: comments } = await supabase
+        .from('color_comments')
+        .select('id, raw_content')
+        .in('id', commentIds.length > 0 ? commentIds : ['__none__']);
+    const commentMap = new Map((comments || []).map((c) => [c.id, c.raw_content as string]));
+
+    const items: ClassificationQueueItem[] = (data || []).map((d) => ({
+        id: d.id,
+        color_comment_id: d.color_comment_id,
+        classification: d.classification,
+        confidence: d.confidence,
+        auto_confirmed: d.auto_confirmed,
+        korean_summary: d.korean_summary,
+        action_items: d.action_items,
+        dev_chart_updated: d.dev_chart_updated ?? false,
+        raw_content: commentMap.get(d.color_comment_id) || null,
+        comment_type: null,
+        development_record_id: null,
+        dev_status: null,
+        item_name: null,
+        created_at: d.created_at,
+    }));
+
+    return { success: true, data: items };
+}
+
+// --- Task 10.3: 개발차트 자동 업데이트 ---
+
+export async function autoUpdateDevChart(
+    classificationId: string,
+): Promise<ActionResult<{ updated: boolean; changes: Record<string, unknown> }>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    const { data: classification } = await supabase
+        .from('comment_classifications')
+        .select('id, color_comment_id, classification, auto_confirmed')
+        .eq('id', classificationId)
+        .single();
+
+    if (!classification)
+        return { success: false, error: 'NOT_FOUND', message: '분류 결과를 찾을 수 없습니다' };
+
+    if (
+        classification.classification !== 'APPROVED' &&
+        classification.classification !== 'REJECTED'
+    ) {
+        return {
+            success: true,
+            data: {
+                updated: false,
+                changes: { reason: 'PENDING/UNCLASSIFIABLE는 자동 업데이트 불가' },
+            },
+        };
+    }
+
+    // Find the related development record via color_comment
+    const { data: comment } = await supabase
+        .from('color_comments')
+        .select('id, development_record_id')
+        .eq('id', classification.color_comment_id)
+        .single();
+
+    if (!comment?.development_record_id) {
+        return {
+            success: true,
+            data: { updated: false, changes: { reason: '연결된 개발 레코드 없음' } },
+        };
+    }
+
+    const { data: devRecord } = await supabase
+        .from('development_records')
+        .select('id, dev_status')
+        .eq('id', comment.development_record_id)
+        .single();
+
+    if (!devRecord)
+        return {
+            success: true,
+            data: { updated: false, changes: { reason: '개발 레코드를 찾을 수 없음' } },
+        };
+
+    const newStatus =
+        classification.classification === 'APPROVED' ? 'CONFIRMED' : 'REVISION_REQUIRED';
+    const oldStatus = devRecord.dev_status;
+
+    await supabase
+        .from('development_records')
+        .update({ dev_status: newStatus, updated_by: user.id })
+        .eq('id', devRecord.id);
+
+    await supabase
+        .from('comment_classifications')
+        .update({ dev_chart_updated: true })
+        .eq('id', classificationId);
+
+    // Audit log
+    await supabase.from('audit_logs').insert({
+        table_name: 'development_records',
+        record_id: devRecord.id,
+        action: 'DEV_STATUS_UPDATE',
+        old_data: { dev_status: oldStatus },
+        new_data: { dev_status: newStatus },
+        user_id: user.id,
+    });
+
+    revalidatePath('/dev');
+    revalidatePath('/dev/comments/classify');
+    return {
+        success: true,
+        data: {
+            updated: true,
+            changes: { old_status: oldStatus, new_status: newStatus, record_id: devRecord.id },
+        },
+    };
+}

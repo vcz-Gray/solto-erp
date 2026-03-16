@@ -280,3 +280,97 @@ export async function exportOrderLines(
 
     return { success: true, data: (data ?? []) as OrderLineRow[] };
 }
+
+// --- 컨펌 만료 오더 자동 구분 (요구사항 12) ---
+
+type ExpiredConfirmOrder = {
+    id: string;
+    po_number: string | null;
+    item_code: string | null;
+    supplier_name: string | null;
+    confirm_expiry_date: string;
+    status: string;
+    expiry_status: 'EXPIRED' | 'UPCOMING_D7' | 'UPCOMING_D3' | 'UPCOMING_D1';
+    days_remaining: number;
+};
+
+export async function getExpiredConfirmOrders(filters?: {
+    brand?: string;
+    season_id?: string;
+    include_upcoming?: boolean;
+}): Promise<ActionResult<ExpiredConfirmOrder[]>> {
+    const ctx = await getUserContext();
+    if (!ctx) return { success: false, error: 'UNAUTHORIZED', message: '인증이 필요합니다' };
+
+    const supabase = await createServerSupabaseClient();
+    let query = supabase
+        .from('order_lines')
+        .select('id, po_number, item_code, supplier_name, confirm_expiry_date, status')
+        .not('confirm_expiry_date', 'is', null)
+        .is('deleted_at', null);
+
+    const brandFilter = getBrandFilter(ctx);
+    if (brandFilter) query = query.in('brand', brandFilter);
+    if (filters?.brand) query = query.eq('brand', filters.brand);
+    if (filters?.season_id) query = query.eq('season_id', filters.season_id);
+
+    const { data, error } = await query.order('confirm_expiry_date', { ascending: true });
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+
+    const now = new Date();
+    const results: ExpiredConfirmOrder[] = [];
+
+    for (const row of data || []) {
+        const expiryDate = new Date(row.confirm_expiry_date as string);
+        const diffMs = expiryDate.getTime() - now.getTime();
+        const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+
+        let expiryStatus: ExpiredConfirmOrder['expiry_status'];
+        if (diffDays < 0) {
+            expiryStatus = 'EXPIRED';
+        } else if (diffDays <= 1) {
+            expiryStatus = 'UPCOMING_D1';
+        } else if (diffDays <= 3) {
+            expiryStatus = 'UPCOMING_D3';
+        } else if (diffDays <= 7) {
+            expiryStatus = 'UPCOMING_D7';
+        } else {
+            continue; // Not expired or upcoming
+        }
+
+        if (!filters?.include_upcoming && expiryStatus !== 'EXPIRED') continue;
+
+        results.push({
+            id: row.id,
+            po_number: row.po_number as string | null,
+            item_code: row.item_code as string | null,
+            supplier_name: row.supplier_name as string | null,
+            confirm_expiry_date: row.confirm_expiry_date as string,
+            status: row.status as string,
+            expiry_status: expiryStatus,
+            days_remaining: Math.max(diffDays, 0),
+        });
+    }
+
+    return { success: true, data: results };
+}
+
+export async function updateConfirmExpiryDate(
+    orderLineId: string,
+    date: string,
+): Promise<ActionResult<void>> {
+    const ctx = await getUserContext();
+    if (!ctx) return { success: false, error: 'UNAUTHORIZED', message: '인증이 필요합니다' };
+
+    const supabase = await createServerSupabaseClient();
+    const { error } = await supabase
+        .from('order_lines')
+        .update({ confirm_expiry_date: date, updated_by: ctx.userId })
+        .eq('id', orderLineId);
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+
+    const kv = getKV();
+    await invalidateCache(kv, CACHE_KEYS.ORDER_LINES);
+    return { success: true, data: undefined };
+}

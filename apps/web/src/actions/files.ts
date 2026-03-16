@@ -124,3 +124,109 @@ export async function getFileDownloadUrl(storagePath: string): Promise<string> {
     const { data } = await supabase.storage.from('solto-files').createSignedUrl(storagePath, 3600);
     return data?.signedUrl || '';
 }
+
+// --- AI 파일 추천 (요구사항 8) ---
+
+type FileRecommendation = {
+    file_id: string;
+    file_name: string;
+    relevance_score: number;
+    entity_type: string;
+    uploaded_at: string;
+};
+
+export async function getFileRecommendations(
+    entityType: string,
+    entityId: string,
+): Promise<ActionResult<FileRecommendation[]>> {
+    const supabase = await createServerSupabaseClient();
+
+    // Get the entity's key identifiers
+    let productId: string | null = null;
+    let colorId: string | null = null;
+    let seasonId: string | null = null;
+
+    if (entityType === 'order_line') {
+        const { data } = await supabase
+            .from('order_lines')
+            .select('product_id, color_id, season_id')
+            .eq('id', entityId)
+            .single();
+        productId = data?.product_id as string | null;
+        colorId = data?.color_id as string | null;
+        seasonId = data?.season_id as string | null;
+    } else if (entityType === 'development_record') {
+        const { data } = await supabase
+            .from('development_records')
+            .select('product_id, color_id, season_id')
+            .eq('id', entityId)
+            .single();
+        productId = data?.product_id as string | null;
+        colorId = data?.color_id as string | null;
+        seasonId = data?.season_id as string | null;
+    } else if (entityType === 'product') {
+        productId = entityId;
+    }
+
+    if (!productId && !colorId && !seasonId) {
+        return { success: true, data: [] };
+    }
+
+    // Find related files
+    const { data: files } = await supabase
+        .from('file_attachments')
+        .select('id, file_name, entity_type, entity_id, uploaded_at')
+        .is('deleted_at', null)
+        .neq('entity_id', entityId)
+        .order('uploaded_at', { ascending: false })
+        .limit(200);
+
+    if (!files || files.length === 0) return { success: true, data: [] };
+
+    // Score each file based on shared attributes
+    const recommendations: FileRecommendation[] = [];
+
+    for (const file of files) {
+        let score = 0;
+        const fileEntityType = file.entity_type as string;
+        const fileEntityId = file.entity_id as string;
+
+        // Check if the file's entity shares product/color/season
+        if (fileEntityType === 'order_line') {
+            const { data: ol } = await supabase
+                .from('order_lines')
+                .select('product_id, color_id, season_id')
+                .eq('id', fileEntityId)
+                .single();
+            if (ol) {
+                if (productId && ol.product_id === productId) score += 0.9;
+                if (colorId && ol.color_id === colorId) score += 0.8;
+                if (seasonId && ol.season_id === seasonId) score += 0.6;
+            }
+        } else if (fileEntityType === 'development_record') {
+            const { data: dr } = await supabase
+                .from('development_records')
+                .select('product_id, color_id, season_id')
+                .eq('id', fileEntityId)
+                .single();
+            if (dr) {
+                if (productId && dr.product_id === productId) score += 0.9;
+                if (colorId && dr.color_id === colorId) score += 0.8;
+                if (seasonId && dr.season_id === seasonId) score += 0.6;
+            }
+        }
+
+        if (score >= 0.7) {
+            recommendations.push({
+                file_id: file.id,
+                file_name: file.file_name as string,
+                relevance_score: Math.min(score, 1),
+                entity_type: fileEntityType,
+                uploaded_at: file.uploaded_at as string,
+            });
+        }
+    }
+
+    recommendations.sort((a, b) => b.relevance_score - a.relevance_score);
+    return { success: true, data: recommendations.slice(0, 20) };
+}

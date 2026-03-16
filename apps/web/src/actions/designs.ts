@@ -113,3 +113,47 @@ export async function deleteDesignImage(id: string): Promise<{ success: boolean;
     if (error) return { success: false, error: error.message };
     return { success: true };
 }
+
+// --- 도안 변경점 하이라이트 (요구사항 7) ---
+
+export async function compareDesigns(
+    imageAId: string,
+    imageBId: string,
+): Promise<{ success: boolean; data?: { imageAUrl: string; imageBUrl: string }; error?: string }> {
+    const supabase = await createServerSupabaseClient();
+
+    const { data: imageA } = await supabase
+        .from('design_images')
+        .select('file_path, thumbnail_path')
+        .eq('id', imageAId)
+        .single();
+
+    const { data: imageB } = await supabase
+        .from('design_images')
+        .select('file_path, thumbnail_path')
+        .eq('id', imageBId)
+        .single();
+
+    if (!imageA || !imageB) return { success: false, error: '도안 이미지를 찾을 수 없습니다' };
+
+    const getUrl = (path: string | null, thumbnail: string | null) => {
+        if (thumbnail) return thumbnail;
+        if (!path) return '';
+        const { data: urlData } = supabase.storage.from('solto-files').getPublicUrl(path);
+        return urlData.publicUrl;
+    };
+
+    return {
+        success: true,
+        data: {
+            imageAUrl: getUrl(
+                imageA.file_path as string | null,
+                imageA.thumbnail_path as string | null,
+            ),
+            imageBUrl: getUrl(
+                imageB.file_path as string | null,
+                imageB.thumbnail_path as string | null,
+            ),
+        },
+    };
+}

@@ -17,3 +17,5 @@ export * from './email';
 export * from './calendar';
 export * from './design';
 export * from './ai';
+export * from './labels';
+export * from './files';

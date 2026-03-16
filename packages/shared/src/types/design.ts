@@ -76,3 +76,12 @@ export interface RepeatPattern {
     created_by: string | null;
     deleted_at: string | null;
 }
+
+// --- 도안 비교 결과 (요구사항 7) ---
+
+export interface CompareResult {
+    diffPercentage: number;
+    changedRegions: number;
+    overlayDataUrl: string;
+    diffDataUrl: string;
+}

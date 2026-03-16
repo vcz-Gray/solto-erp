@@ -183,3 +183,50 @@ export async function sendMessage(
 
     return resp.json();
 }
+
+// --- Gmail API 확장 (요구사항 13, 22) ---
+
+export interface GmailLabel {
+    id: string;
+    name: string;
+    type: 'system' | 'user';
+}
+
+/** Gmail 라벨 적용/제거 */
+export async function applyLabel(
+    accessToken: string,
+    messageId: string,
+    addLabelIds: string[],
+    removeLabelIds?: string[],
+): Promise<void> {
+    const resp = await fetch(`${GMAIL_API_BASE}/messages/${messageId}/modify`, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            addLabelIds,
+            removeLabelIds: removeLabelIds || [],
+        }),
+    });
+    if (!resp.ok) {
+        throw new Error(`Gmail applyLabel failed: ${resp.status}`);
+    }
+}
+
+/** Gmail 라벨 목록 조회 */
+export async function listLabels(accessToken: string): Promise<GmailLabel[]> {
+    const resp = await fetch(`${GMAIL_API_BASE}/labels`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!resp.ok) {
+        throw new Error(`Gmail listLabels failed: ${resp.status}`);
+    }
+    const data = await resp.json();
+    return (data.labels || []).map((l: { id: string; name: string; type: string }) => ({
+        id: l.id,
+        name: l.name,
+        type: l.type === 'system' ? 'system' : 'user',
+    }));
+}

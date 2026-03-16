@@ -8,6 +8,7 @@ export type ErrorCode =
     | 'CONFLICT'
     | 'SEASON_CLOSED'
     | 'DUPLICATE'
+    | 'AUTH_ERROR'
     | 'INTERNAL_ERROR';
 
 export type ActionResult<T = void> =

@@ -179,3 +179,99 @@ export async function getLowStockAlerts(): Promise<
         }))
         .sort((a, b) => b.deficit - a.deficit);
 }
+
+// --- 용도별 m 수 체크 (요구사항 18) ---
+
+type UsageSummary = {
+    usage_type: string;
+    color_name: string;
+    total_used: number;
+    remaining: number;
+    season_code: string | null;
+};
+
+export async function trackSampleUsage(data: {
+    sample_inventory_id: string;
+    usage_type: string;
+    usage_meters: number;
+}): Promise<ActionResult<void>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    // Check stock
+    const { data: inv } = await supabase
+        .from('sample_inventory')
+        .select('qty_meters')
+        .eq('id', data.sample_inventory_id)
+        .single();
+
+    if (!inv) return { success: false, error: 'NOT_FOUND', message: '재고를 찾을 수 없습니다' };
+    if ((inv.qty_meters as number) < data.usage_meters) {
+        return { success: false, error: 'VALIDATION_ERROR', message: '재고가 부족합니다' };
+    }
+
+    await supabase.from('inventory_transactions').insert({
+        sample_inventory_id: data.sample_inventory_id,
+        transaction_type: 'OUT',
+        qty_meters: data.usage_meters,
+        notes: `용도: ${data.usage_type}`,
+        transacted_by: user.id,
+    });
+
+    await supabase
+        .from('sample_inventory')
+        .update({ qty_meters: (inv.qty_meters as number) - data.usage_meters })
+        .eq('id', data.sample_inventory_id);
+
+    revalidatePath('/inventory');
+    return { success: true, data: undefined };
+}
+
+export async function getSampleUsageSummary(filters?: {
+    usage_type?: string;
+    season_id?: string;
+}): Promise<ActionResult<UsageSummary[]>> {
+    const supabase = await createServerSupabaseClient();
+
+    let query = supabase
+        .from('inventory_transactions')
+        .select(
+            'sample_inventory_id, qty_meters, notes, sample_inventory(qty_meters, color_id, season_id, colors(canonical_name), seasons(code))',
+        )
+        .eq('transaction_type', 'OUT');
+
+    if (filters?.usage_type) query = query.ilike('notes', `%${filters.usage_type}%`);
+
+    const { data, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+
+    const grouped = new Map<string, UsageSummary>();
+    for (const row of data || []) {
+        const inv = row.sample_inventory as {
+            qty_meters: number;
+            colors: { canonical_name: string } | null;
+            seasons: { code: string } | null;
+        } | null;
+        const colorName = inv?.colors?.canonical_name || '-';
+        const usageType = ((row.notes as string) || '').replace('용도: ', '') || '기타';
+        const key = `${usageType}_${colorName}`;
+
+        const existing = grouped.get(key);
+        if (existing) {
+            existing.total_used += row.qty_meters as number;
+        } else {
+            grouped.set(key, {
+                usage_type: usageType,
+                color_name: colorName,
+                total_used: row.qty_meters as number,
+                remaining: inv?.qty_meters || 0,
+                season_code: inv?.seasons?.code || null,
+            });
+        }
+    }
+
+    return { success: true, data: [...grouped.values()] };
+}

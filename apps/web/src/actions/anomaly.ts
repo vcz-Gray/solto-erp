@@ -240,3 +240,212 @@ export async function assignAnomaly(
     revalidatePath('/anomaly');
     return { success: true, data: data as AnomalyLog };
 }
+
+// --- 재고 초과 분석 (요구사항 1) ---
+
+import type { StockExcessItem, StockExcessFilters } from '@solto/shared';
+
+/** PO 단위 재고 초과 분석 */
+export async function analyzeStockExcess(poId: string): Promise<ActionResult<StockExcessItem[]>> {
+    const supabase = await createServerSupabaseClient();
+    const { data: lines, error } = await supabase
+        .from('order_lines')
+        .select(
+            'id, po_number, quantity, product_id, color_id, supplier_name, factory_id, season_id',
+        )
+        .eq('purchase_order_id', poId)
+        .is('deleted_at', null);
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    if (!lines || lines.length === 0) return { success: true, data: [] };
+
+    const productIds = [...new Set(lines.map((l) => l.product_id).filter((x): x is string => Boolean(x)))];
+    const { data: inventory } = await supabase
+        .from('sample_inventory')
+        .select('product_id, color_id, qty_meters')
+        .in('product_id', productIds.length > 0 ? productIds : ['__none__']);
+
+    const invMap = new Map<string, number>();
+    for (const inv of inventory || []) {
+        const key = `${inv.product_id}_${inv.color_id || ''}`;
+        invMap.set(key, (invMap.get(key) || 0) + (inv.qty_meters || 0));
+    }
+
+    // 시즌/공장 이름 조회
+    const seasonIds = [...new Set(lines.map((l) => l.season_id).filter((x): x is string => Boolean(x)))];
+    const factoryIds = [...new Set(lines.map((l) => l.factory_id).filter((x): x is string => Boolean(x)))];
+    const { data: seasons } = await supabase
+        .from('seasons')
+        .select('id, code')
+        .in('id', seasonIds.length > 0 ? seasonIds : ['__none__']);
+    const { data: factories } = await supabase
+        .from('factories')
+        .select('id, name')
+        .in('id', factoryIds.length > 0 ? factoryIds : ['__none__']);
+    const seasonMap = new Map((seasons || []).map((s) => [s.id, s.code]));
+    const factoryMap = new Map((factories || []).map((f) => [f.id, f.name]));
+
+    // 제품/칼라 이름 조회
+    const colorIds = [...new Set(lines.map((l) => l.color_id).filter((x): x is string => Boolean(x)))];
+    const { data: products } = await supabase
+        .from('products')
+        .select('id, canonical_name')
+        .in('id', productIds.length > 0 ? productIds : ['__none__']);
+    const { data: colors } = await supabase
+        .from('colors')
+        .select('id, canonical_name')
+        .in('id', colorIds.length > 0 ? colorIds : ['__none__']);
+    const productMap = new Map((products || []).map((p) => [p.id, p.canonical_name]));
+    const colorMap = new Map((colors || []).map((c) => [c.id, c.canonical_name]));
+
+    const result: StockExcessItem[] = lines.map((line) => {
+        const key = `${line.product_id}_${line.color_id || ''}`;
+        const stock = invMap.get(key);
+        if (stock === undefined) {
+            return {
+                order_line_id: line.id,
+                po_number: line.po_number,
+                product_name: productMap.get(line.product_id || '') || line.supplier_name || '-',
+                color_name: colorMap.get(line.color_id || '') || null,
+                order_quantity: line.quantity,
+                current_stock: 0,
+                excess_quantity: 0,
+                excess_ratio: 0,
+                status: 'NO_INVENTORY' as const,
+                factory_name: factoryMap.get(line.factory_id || '') || null,
+                season_code: seasonMap.get(line.season_id || '') || null,
+            };
+        }
+        const excess = stock - line.quantity;
+        const ratio = line.quantity > 0 ? (excess / line.quantity) * 100 : 0;
+        return {
+            order_line_id: line.id,
+            po_number: line.po_number,
+            product_name: productMap.get(line.product_id || '') || line.supplier_name || '-',
+            color_name: colorMap.get(line.color_id || '') || null,
+            order_quantity: line.quantity,
+            current_stock: stock,
+            excess_quantity: excess,
+            excess_ratio: Math.round(ratio * 100) / 100,
+            status:
+                excess > 0
+                    ? ('EXCESS' as const)
+                    : excess < 0
+                      ? ('SHORTAGE' as const)
+                      : ('BALANCED' as const),
+            factory_name: factoryMap.get(line.factory_id || '') || null,
+            season_code: seasonMap.get(line.season_id || '') || null,
+        };
+    });
+
+    return { success: true, data: result };
+}
+
+/** 전체 재고 초과 리포트 */
+export async function getStockExcessReport(
+    filters?: StockExcessFilters,
+): Promise<ActionResult<StockExcessItem[]>> {
+    const supabase = await createServerSupabaseClient();
+    let query = supabase
+        .from('order_lines')
+        .select(
+            'id, po_number, quantity, product_id, color_id, supplier_name, factory_id, season_id',
+        )
+        .is('deleted_at', null)
+        .gt('quantity', 0);
+
+    if (filters?.season_id) query = query.eq('season_id', filters.season_id);
+    if (filters?.brand) query = query.eq('brand', filters.brand);
+    if (filters?.factory_id) query = query.eq('factory_id', filters.factory_id);
+
+    const { data: lines, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    if (!lines || lines.length === 0) return { success: true, data: [] };
+
+    const productIds = [...new Set(lines.map((l) => l.product_id).filter((x): x is string => Boolean(x)))];
+    const { data: inventory } = await supabase
+        .from('sample_inventory')
+        .select('product_id, color_id, qty_meters')
+        .in('product_id', productIds.length > 0 ? productIds : ['__none__']);
+
+    const invMap = new Map<string, number>();
+    for (const inv of inventory || []) {
+        const key = `${inv.product_id}_${inv.color_id || ''}`;
+        invMap.set(key, (invMap.get(key) || 0) + (inv.qty_meters || 0));
+    }
+
+    const seasonIds = [...new Set(lines.map((l) => l.season_id).filter((x): x is string => Boolean(x)))];
+    const factoryIds = [...new Set(lines.map((l) => l.factory_id).filter((x): x is string => Boolean(x)))];
+    const colorIds = [...new Set(lines.map((l) => l.color_id).filter((x): x is string => Boolean(x)))];
+    const { data: seasons } = await supabase
+        .from('seasons')
+        .select('id, code')
+        .in('id', seasonIds.length > 0 ? seasonIds : ['__none__']);
+    const { data: factories } = await supabase
+        .from('factories')
+        .select('id, name')
+        .in('id', factoryIds.length > 0 ? factoryIds : ['__none__']);
+    const { data: products } = await supabase
+        .from('products')
+        .select('id, canonical_name')
+        .in('id', productIds.length > 0 ? productIds : ['__none__']);
+    const { data: colors } = await supabase
+        .from('colors')
+        .select('id, canonical_name')
+        .in('id', colorIds.length > 0 ? colorIds : ['__none__']);
+    const seasonMap = new Map((seasons || []).map((s) => [s.id, s.code]));
+    const factoryMap = new Map((factories || []).map((f) => [f.id, f.name]));
+    const productMap = new Map((products || []).map((p) => [p.id, p.canonical_name]));
+    const colorMap = new Map((colors || []).map((c) => [c.id, c.canonical_name]));
+
+    let result: StockExcessItem[] = lines.map((line) => {
+        const key = `${line.product_id}_${line.color_id || ''}`;
+        const stock = invMap.get(key);
+        if (stock === undefined) {
+            return {
+                order_line_id: line.id,
+                po_number: line.po_number,
+                product_name: productMap.get(line.product_id || '') || '-',
+                color_name: colorMap.get(line.color_id || '') || null,
+                order_quantity: line.quantity,
+                current_stock: 0,
+                excess_quantity: 0,
+                excess_ratio: 0,
+                status: 'NO_INVENTORY' as const,
+                factory_name: factoryMap.get(line.factory_id || '') || null,
+                season_code: seasonMap.get(line.season_id || '') || null,
+            };
+        }
+        const excess = stock - line.quantity;
+        const ratio = line.quantity > 0 ? (excess / line.quantity) * 100 : 0;
+        return {
+            order_line_id: line.id,
+            po_number: line.po_number,
+            product_name: productMap.get(line.product_id || '') || '-',
+            color_name: colorMap.get(line.color_id || '') || null,
+            order_quantity: line.quantity,
+            current_stock: stock,
+            excess_quantity: excess,
+            excess_ratio: Math.round(ratio * 100) / 100,
+            status:
+                excess > 0
+                    ? ('EXCESS' as const)
+                    : excess < 0
+                      ? ('SHORTAGE' as const)
+                      : ('BALANCED' as const),
+            factory_name: factoryMap.get(line.factory_id || '') || null,
+            season_code: seasonMap.get(line.season_id || '') || null,
+        };
+    });
+
+    // 필터: 초과비율 범위
+    if (filters?.min_excess_ratio !== undefined) {
+        result = result.filter((r) => r.excess_ratio >= (filters.min_excess_ratio || 0));
+    }
+    if (filters?.max_excess_ratio !== undefined) {
+        result = result.filter((r) => r.excess_ratio <= (filters.max_excess_ratio || Infinity));
+    }
+
+    result.sort((a, b) => b.excess_ratio - a.excess_ratio);
+    return { success: true, data: result };
+}

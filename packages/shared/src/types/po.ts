@@ -169,3 +169,56 @@ export interface PurchaseOrderDetail extends PurchaseOrder {
     parse_history: POParseHistory[];
     files: FileAttachment[];
 }
+
+// --- 발주 필요 리스트, 오더정리파일, ECV (요구사항 2, 17, 23) ---
+
+export interface ReorderItem {
+    product_id: string;
+    product_name: string;
+    color_name: string | null;
+    order_quantity: number;
+    current_stock: number;
+    shortage: number;
+    moq: number | null;
+    lead_time_days: number | null;
+    recommended_order_qty: number;
+    status: 'NEEDED' | 'SUFFICIENT' | 'UNVERIFIED';
+}
+
+export interface OrderSummaryData {
+    order_line_id: string;
+    po_number: string | null;
+    item_name: string;
+    color_name: string | null;
+    quantity: number;
+    unit_price: number | null;
+    amount: number | null;
+    delivery_date: string | null;
+    status: string | null;
+    plan_stage: string | null;
+}
+
+export interface ECVParseResult {
+    upload_id: string;
+    extracted_count: number;
+    data: ECVExtractedRow[];
+}
+
+export interface ECVExtractedRow {
+    item_name: string;
+    color_name: string | null;
+    quantity: number | null;
+    unit_price: number | null;
+    delivery_date: string | null;
+}
+
+export interface ECVUpload {
+    id: string;
+    file_name: string;
+    file_id: string | null;
+    status: 'PENDING' | 'PARSED' | 'FAILED';
+    extracted_data: unknown | null;
+    error_message: string | null;
+    created_at: string | null;
+    created_by: string | null;
+}

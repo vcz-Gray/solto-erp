@@ -124,3 +124,177 @@ export interface ShipmentDetail extends Shipment {
     season?: { code: string } | null;
     lines: ShipmentLine[];
 }
+
+// --- 위클리 인보이스, 자재 선별, VN 인보이스, 거래명세표, 출고예정, 부킹, 패킹 (요구사항 9~33) ---
+
+export interface InvoicePreview {
+    supplier_name: string;
+    invoice_number: string;
+    lines: InvoicePreviewLine[];
+    total_amount: number;
+    total_lines: number;
+}
+
+export interface InvoicePreviewLine {
+    order_line_id: string;
+    po_number: string | null;
+    product_name: string;
+    color_name: string | null;
+    quantity: number;
+    unit_price: number;
+    amount: number;
+}
+
+export interface InvoiceConfirmInput {
+    supplier_name: string;
+    invoice_number: string;
+    lines: Array<{
+        order_line_id: string;
+        quantity: number;
+        unit_price: number;
+    }>;
+}
+
+export interface MaterialSelection {
+    order_line_id: string;
+    po_number: string | null;
+    product_name: string;
+    color_name: string | null;
+    open_quantity: number;
+    unit: string | null;
+    buying_price: number | null;
+    selling_price: number | null;
+    etd: string | null;
+    priority: number | null;
+    selected: boolean;
+}
+
+export interface VNInvoicePreview {
+    supplier_name: string;
+    invoice_number: string;
+    lines: InvoicePreviewLine[];
+    total_amount: number;
+}
+
+export interface VNInvoiceConfirmInput {
+    invoice_number: string;
+    supplier_name: string;
+    lines: Array<{ order_line_id: string; quantity: number; unit_price: number }>;
+}
+
+export interface TransactionStatementPreview {
+    target: 'SIMONE' | 'PUNGKOOK';
+    statement_number: string;
+    statement_date: string;
+    lines: TransactionStatementLine[];
+    total_amount: number;
+    total_quantity: number;
+    total_rolls: number;
+}
+
+export interface TransactionStatementLine {
+    shipment_line_id: string;
+    item_name: string;
+    color_name: string | null;
+    quantity: number;
+    roll_count: number | null;
+    meters: number | null;
+    unit_price: number;
+    amount: number;
+}
+
+export interface TransactionStatementConfirm {
+    target: 'SIMONE' | 'PUNGKOOK';
+    statement_date: string;
+    lines: Array<{
+        shipment_line_id: string;
+        item_name: string;
+        color_name: string | null;
+        quantity: number;
+        roll_count: number | null;
+        meters: number | null;
+        unit_price: number;
+        amount: number;
+    }>;
+}
+
+export interface ShipmentListItem {
+    order_line_id: string;
+    po_number: string | null;
+    product_name: string;
+    color_name: string | null;
+    order_quantity: number;
+    open_quantity: number;
+    etd: string | null;
+    factory_name: string | null;
+    deadline_status: 'ON_TIME' | 'SOON' | 'OVERDUE' | 'UNSET';
+}
+
+export interface BookingDetailPreview {
+    booking_type: 'PUNGKOOK' | 'FORWARDER';
+    booking_date: string;
+    lines: BookingDetailLine[];
+    total_quantity: number;
+    total_rolls: number;
+    estimated_weight: number;
+}
+
+export interface BookingDetailLine {
+    order_line_id: string;
+    item_name: string;
+    color_name: string | null;
+    quantity: number;
+    roll_count: number | null;
+    weight_kg: number | null;
+    etd: string | null;
+    destination: string | null;
+    ship_method: string | null;
+}
+
+export interface BookingDetailConfirm {
+    booking_type: 'PUNGKOOK' | 'FORWARDER';
+    booking_date: string;
+    factory_id: string | null;
+    forwarder_name: string | null;
+    destination: string | null;
+    ship_method: string | null;
+    lines: Array<{
+        order_line_id: string;
+        item_name: string;
+        color_name: string | null;
+        quantity: number;
+        roll_count: number | null;
+        weight_kg: number | null;
+        etd: string | null;
+    }>;
+}
+
+export interface PackingContractPreview {
+    shipment_id: string;
+    invoice_number: string | null;
+    packing_lines: PackingLine[];
+    contract: ContractInfo;
+    total_rolls: number;
+    total_quantity: number;
+    total_weight: number;
+}
+
+export interface PackingLine {
+    roll_number: string | null;
+    item_name: string;
+    color_name: string | null;
+    meters: number;
+    weight_kg: number | null;
+}
+
+export interface ContractInfo {
+    items: Array<{
+        item_name: string;
+        color_name: string | null;
+        quantity: number;
+        unit_price: number;
+        amount: number;
+    }>;
+    payment_terms: string | null;
+    total_amount: number;
+}

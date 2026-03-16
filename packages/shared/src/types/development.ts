@@ -116,3 +116,35 @@ export interface DevFilters {
     page?: number;
     pageSize?: number;
 }
+
+// --- 코멘트 분류 + 한국어 요약 (요구사항 3, 4, 5) ---
+
+export type CommentClassification = 'APPROVED' | 'REJECTED' | 'PENDING' | 'UNCLASSIFIABLE';
+
+export interface ClassificationResult {
+    classification: CommentClassification;
+    confidence: number;
+    reason: string;
+}
+
+export interface KoreanSummaryResult {
+    summary: string;
+    actionItems: string[];
+}
+
+export interface ClassificationQueueItem {
+    id: string;
+    color_comment_id: string;
+    classification: string;
+    confidence: number;
+    auto_confirmed: boolean;
+    korean_summary: string | null;
+    action_items: unknown | null;
+    dev_chart_updated: boolean;
+    raw_content: string | null;
+    comment_type: string | null;
+    development_record_id: string | null;
+    dev_status: string | null;
+    item_name: string | null;
+    created_at: string | null;
+}

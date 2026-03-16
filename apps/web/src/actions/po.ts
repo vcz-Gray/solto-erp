@@ -839,3 +839,234 @@ export async function collectPOFromEmail(emailId: string): Promise<ActionResult<
     revalidatePath('/po');
     return { success: true, data: { poId: po.id } };
 }
+
+// --- 발주 필요 리스트 (요구사항 2) ---
+
+import type { ReorderItem, OrderSummaryData, ECVParseResult, ECVUpload } from '@solto/shared';
+
+export async function generateReorderList(filters?: {
+    season_id?: string;
+    brand?: string;
+    factory_id?: string;
+}): Promise<ActionResult<ReorderItem[]>> {
+    const supabase = await createServerSupabaseClient();
+
+    let query = supabase
+        .from('order_lines')
+        .select('id, product_id, color_id, quantity, shipped_quantity, supplier_name')
+        .is('deleted_at', null)
+        .gt('quantity', 0);
+
+    if (filters?.season_id) query = query.eq('season_id', filters.season_id);
+    if (filters?.brand) query = query.eq('brand', filters.brand);
+    if (filters?.factory_id) query = query.eq('factory_id', filters.factory_id);
+
+    const { data: lines, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    if (!lines || lines.length === 0) return { success: true, data: [] };
+
+    // 제품별 집계
+    const productAgg = new Map<
+        string,
+        { product_id: string; color_id: string | null; total_qty: number }
+    >();
+    for (const line of lines) {
+        if (!line.product_id) continue;
+        const key = `${line.product_id}_${line.color_id || ''}`;
+        const existing = productAgg.get(key);
+        if (existing) {
+            existing.total_qty += line.quantity - (line.shipped_quantity || 0);
+        } else {
+            productAgg.set(key, {
+                product_id: line.product_id,
+                color_id: line.color_id,
+                total_qty: line.quantity - (line.shipped_quantity || 0),
+            });
+        }
+    }
+
+    const productIds = [...new Set([...productAgg.values()].map((p) => p.product_id))];
+    const colorIds = [
+        ...new Set(
+            [...productAgg.values()].map((p) => p.color_id).filter((x): x is string => Boolean(x)),
+        ),
+    ];
+
+    const { data: products } = await supabase
+        .from('products')
+        .select('id, canonical_name')
+        .in('id', productIds.length > 0 ? productIds : ['__none__']);
+    const { data: colors } = await supabase
+        .from('colors')
+        .select('id, canonical_name')
+        .in('id', colorIds.length > 0 ? colorIds : ['__none__']);
+    const { data: inventory } = await supabase
+        .from('sample_inventory')
+        .select('product_id, color_id, qty_meters')
+        .in('product_id', productIds.length > 0 ? productIds : ['__none__']);
+
+    const productMap = new Map((products || []).map((p) => [p.id, p.canonical_name]));
+    const colorMap = new Map((colors || []).map((c) => [c.id, c.canonical_name]));
+    const invMap = new Map<string, number>();
+    for (const inv of inventory || []) {
+        const key = `${inv.product_id}_${inv.color_id || ''}`;
+        invMap.set(key, (invMap.get(key) || 0) + (inv.qty_meters || 0));
+    }
+
+    const result: ReorderItem[] = [];
+    for (const [key, agg] of productAgg) {
+        const stock = invMap.get(key);
+        const shortage = stock !== undefined ? Math.max(0, agg.total_qty - stock) : agg.total_qty;
+        const recommended = Math.max(shortage, 0); // MOQ not available in current schema
+
+        result.push({
+            product_id: agg.product_id,
+            product_name: productMap.get(agg.product_id) || '-',
+            color_name: colorMap.get(agg.color_id || '') || null,
+            order_quantity: agg.total_qty,
+            current_stock: stock ?? 0,
+            shortage,
+            moq: null,
+            lead_time_days: null,
+            recommended_order_qty: recommended,
+            status: stock === undefined ? 'UNVERIFIED' : shortage > 0 ? 'NEEDED' : 'SUFFICIENT',
+        });
+    }
+
+    result.sort((a, b) => b.shortage - a.shortage);
+    return { success: true, data: result };
+}
+
+// --- 오더정리파일 엑셀 (요구사항 17) ---
+
+export async function exportOrderSummary(filters?: {
+    season_id?: string;
+    plan_stage?: string;
+    brand?: string;
+}): Promise<ActionResult<OrderSummaryData[]>> {
+    const supabase = await createServerSupabaseClient();
+
+    let query = supabase
+        .from('order_lines')
+        .select(
+            'id, po_number, quantity, buying_price, supplier_requested_etd, status, plan_stage, product_id, color_id',
+        )
+        .is('deleted_at', null)
+        .eq('brand', filters?.brand || 'COACH');
+
+    if (filters?.season_id) query = query.eq('season_id', filters.season_id);
+    if (filters?.plan_stage) query = query.eq('plan_stage', filters.plan_stage);
+
+    const { data: lines, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    if (!lines || lines.length === 0) return { success: true, data: [] };
+
+    const productIds = [
+        ...new Set(lines.map((l) => l.product_id).filter((x): x is string => Boolean(x))),
+    ];
+    const colorIds = [
+        ...new Set(lines.map((l) => l.color_id).filter((x): x is string => Boolean(x))),
+    ];
+    const { data: products } = await supabase
+        .from('products')
+        .select('id, canonical_name')
+        .in('id', productIds.length > 0 ? productIds : ['__none__']);
+    const { data: colors } = await supabase
+        .from('colors')
+        .select('id, canonical_name')
+        .in('id', colorIds.length > 0 ? colorIds : ['__none__']);
+    const productMap = new Map((products || []).map((p) => [p.id, p.canonical_name]));
+    const colorMap = new Map((colors || []).map((c) => [c.id, c.canonical_name]));
+
+    const result: OrderSummaryData[] = lines.map((line) => ({
+        order_line_id: line.id,
+        po_number: line.po_number,
+        item_name: productMap.get(line.product_id || '') || '-',
+        color_name: colorMap.get(line.color_id || '') || null,
+        quantity: line.quantity,
+        unit_price: line.buying_price,
+        amount: line.buying_price ? line.quantity * line.buying_price : null,
+        delivery_date: line.supplier_requested_etd,
+        status: line.status,
+        plan_stage: line.plan_stage,
+    }));
+
+    return { success: true, data: result };
+}
+
+// --- ECV 파일 파싱 (요구사항 23) ---
+
+export async function parseECVFile(fileId: string): Promise<ActionResult<ECVParseResult>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    const { data: file } = await supabase
+        .from('file_attachments')
+        .select('storage_path, file_name')
+        .eq('id', fileId)
+        .single();
+
+    if (!file) return { success: false, error: 'NOT_FOUND', message: '파일을 찾을 수 없습니다' };
+
+    // ecv_uploads에 PENDING 상태로 기록
+    const { data: upload, error: insertErr } = await supabase
+        .from('ecv_uploads')
+        .insert({
+            file_name: file.file_name,
+            file_path: file.storage_path,
+            extracted_count: 0,
+            status: 'PENDING',
+            created_by: user.id,
+        })
+        .select()
+        .single();
+
+    if (insertErr || !upload)
+        return {
+            success: false,
+            error: 'INTERNAL_ERROR',
+            message: insertErr?.message || 'Insert failed',
+        };
+
+    // 실제 파싱은 클라이언트에서 SheetJS로 수행 후 결과를 서버에 저장하는 패턴
+    return {
+        success: true,
+        data: { upload_id: upload.id, extracted_count: 0, data: [] },
+    };
+}
+
+export async function getECVUploadHistory(): Promise<ActionResult<ECVUpload[]>> {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+        .from('ecv_uploads')
+        .select('id, file_name, file_id, status, error_message, created_at, created_by')
+        .order('created_at', { ascending: false })
+        .limit(50);
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    return { success: true, data: (data || []) as ECVUpload[] };
+}
+
+// --- ECV 데이터 내보내기 (요구사항 23) ---
+
+export async function exportECVData(
+    uploadId: string,
+): Promise<ActionResult<{ extracted_data: Record<string, unknown>[] }>> {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+        .from('ecv_uploads')
+        .select('extracted_data')
+        .eq('id', uploadId)
+        .single();
+
+    if (error || !data)
+        return { success: false, error: 'NOT_FOUND', message: 'ECV 데이터를 찾을 수 없습니다' };
+
+    return {
+        success: true,
+        data: { extracted_data: (data.extracted_data as Record<string, unknown>[]) || [] },
+    };
+}

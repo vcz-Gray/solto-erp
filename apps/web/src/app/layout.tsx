@@ -5,7 +5,6 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { AuthGuard } from '@/components/auth-guard';
 import { SidebarLayout } from '@/components/sidebar-layout';
 import { GlobalSearch } from '@/components/global-search';
-import { NotificationCenter } from '@/components/notification-center';
 
 export const metadata: Metadata = {
     title: '솔토 ERP',
@@ -23,7 +22,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     </SidebarLayout>
                 </AuthGuard>
                 <GlobalSearch />
-                <NotificationCenter />
                 <Toaster position="top-right" richColors />
             </body>
         </html>

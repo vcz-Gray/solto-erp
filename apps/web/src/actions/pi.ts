@@ -579,3 +579,81 @@ export async function getPIExcelData(piId: string): Promise<{
 
     return { header, lines };
 }
+
+// --- PI 개발 상태 연동 (요구사항 11) ---
+
+type PITargetWithDev = {
+    id: string;
+    po_number: string | null;
+    product_name: string | null;
+    color_name: string | null;
+    quantity: number;
+    unit_price: number | null;
+    amount: number | null;
+    supplier_name: string | null;
+    dev_status: string | null;
+    brand: string | null;
+};
+
+export async function getPITargetsWithDevStatus(): Promise<ActionResult<PITargetWithDev[]>> {
+    const supabase = await createServerSupabaseClient();
+
+    const { data: orderLines, error } = await supabase
+        .from('order_lines')
+        .select(
+            'id, po_number, product_id, color_id, quantity, selling_price, supplier_name, brand, products(canonical_name), colors(canonical_name)',
+        )
+        .eq('pi_sent', false)
+        .is('deleted_at', null)
+        .in('status', ['PENDING', 'PRODUCING'])
+        .order('created_at', { ascending: false });
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+
+    // Fetch dev status for each order line's product+brand
+    const results: PITargetWithDev[] = [];
+    const devCache = new Map<string, string | null>();
+
+    for (const ol of orderLines || []) {
+        const productId = ol.product_id as string | null;
+        const brand = ol.brand as string | null;
+        const cacheKey = `${productId}_${brand}`;
+
+        let devStatus: string | null = null;
+        if (productId && !devCache.has(cacheKey)) {
+            let devQuery = supabase
+                .from('development_records')
+                .select('dev_status')
+                .eq('product_id', productId);
+            if (brand) devQuery = devQuery.eq('brand', brand);
+            const { data: devRec } = await devQuery
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .single();
+            devStatus = (devRec?.dev_status as string) || null;
+            devCache.set(cacheKey, devStatus);
+        } else {
+            devStatus = devCache.get(cacheKey) ?? null;
+        }
+
+        const products = ol.products as { canonical_name: string } | null;
+        const colors = ol.colors as { canonical_name: string } | null;
+
+        results.push({
+            id: ol.id,
+            po_number: ol.po_number as string | null,
+            product_name: products?.canonical_name || null,
+            color_name: colors?.canonical_name || null,
+            quantity: ol.quantity as number,
+            unit_price: ol.selling_price as number | null,
+            amount: ol.selling_price
+                ? (ol.quantity as number) * (ol.selling_price as number)
+                : null,
+            supplier_name: ol.supplier_name as string | null,
+            dev_status: devStatus,
+            brand: brand,
+        });
+    }
+
+    return { success: true, data: results };
+}

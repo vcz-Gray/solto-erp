@@ -23,10 +23,9 @@ import {
 import { LoadingButton } from '@/components/loading-button';
 import { showSuccess, showError } from '@/lib/toast-helpers';
 import { formatDate } from '@/lib/format';
-import { approveUser, rejectUser } from '@/actions/auth';
+import { approveUser, rejectUser, getPendingUsers, getActiveUsers } from '@/actions/auth';
 import { ROLE_LABELS } from '@solto/shared';
 import type { UserRole } from '@solto/shared';
-import { createClient } from '@solto/supabase/client';
 import { Users, ShieldCheck } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -68,24 +67,9 @@ export default function AdminUsersPage() {
     const [rejectLoading, setRejectLoading] = useState(false);
 
     const fetchUsers = useCallback(async () => {
-        const supabase = createClient();
-
-        const [pendingRes, activeRes] = await Promise.all([
-            supabase
-                .from('user_profiles')
-                .select('id, full_name, email, created_at')
-                .eq('is_active', false)
-                .is('rejection_reason', null)
-                .order('created_at', { ascending: true }),
-            supabase
-                .from('user_profiles')
-                .select('id, full_name, email, role, created_at')
-                .eq('is_active', true)
-                .order('created_at', { ascending: false }),
-        ]);
-
-        setPendingUsers(pendingRes.data || []);
-        setActiveUsers(activeRes.data || []);
+        const [pending, active] = await Promise.all([getPendingUsers(), getActiveUsers()]);
+        setPendingUsers(pending);
+        setActiveUsers(active);
         setLoading(false);
     }, []);
 
@@ -107,7 +91,6 @@ export default function AdminUsersPage() {
             const result = await approveUser(approveTarget.id, approveRole);
             if (result.success) {
                 showSuccess(`${approveTarget.full_name}님이 승인되었습니다`);
-                setPendingUsers((prev) => prev.filter((u) => u.id !== approveTarget.id));
                 setApproveTarget(null);
                 fetchUsers();
             } else {
@@ -134,8 +117,8 @@ export default function AdminUsersPage() {
             const result = await rejectUser(rejectTarget.id, rejectReason.trim());
             if (result.success) {
                 showSuccess(`${rejectTarget.full_name}님의 가입이 거부되었습니다`);
-                setPendingUsers((prev) => prev.filter((u) => u.id !== rejectTarget.id));
                 setRejectTarget(null);
+                fetchUsers();
             } else {
                 showError(!result.success ? result.message : '거부 처리에 실패했습니다');
             }
@@ -265,7 +248,7 @@ export default function AdminUsersPage() {
                 </div>
             </section>
 
-            {/* ─── Approve Dialog (with role selection) ────────────────────── */}
+            {/* ─── Approve Dialog ──────────────────────────────────────────── */}
             <Dialog
                 open={!!approveTarget}
                 onOpenChange={(open) => {
@@ -316,7 +299,7 @@ export default function AdminUsersPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* ─── Reject Dialog (with reason textarea) ───────────────────── */}
+            {/* ─── Reject Dialog ──────────────────────────────────────────── */}
             <Dialog
                 open={!!rejectTarget}
                 onOpenChange={(open) => {

@@ -1840,6 +1840,7 @@ export type Database = {
                 Row: {
                     channel: string | null;
                     created_at: string | null;
+                    deadline_alert_days: number | null;
                     deep_link: string | null;
                     entity_id: string | null;
                     entity_type: string | null;
@@ -1854,6 +1855,7 @@ export type Database = {
                 Insert: {
                     channel?: string | null;
                     created_at?: string | null;
+                    deadline_alert_days?: number | null;
                     deep_link?: string | null;
                     entity_id?: string | null;
                     entity_type?: string | null;
@@ -1868,6 +1870,7 @@ export type Database = {
                 Update: {
                     channel?: string | null;
                     created_at?: string | null;
+                    deadline_alert_days?: number | null;
                     deep_link?: string | null;
                     entity_id?: string | null;
                     entity_type?: string | null;
@@ -1892,6 +1895,7 @@ export type Database = {
                     channel: string | null;
                     color_id: string | null;
                     comments: string | null;
+                    confirm_expiry_date: string | null;
                     created_at: string | null;
                     created_by: string | null;
                     deleted_at: string | null;
@@ -1942,6 +1946,7 @@ export type Database = {
                     channel?: string | null;
                     color_id?: string | null;
                     comments?: string | null;
+                    confirm_expiry_date?: string | null;
                     created_at?: string | null;
                     created_by?: string | null;
                     deleted_at?: string | null;
@@ -1992,6 +1997,7 @@ export type Database = {
                     channel?: string | null;
                     color_id?: string | null;
                     comments?: string | null;
+                    confirm_expiry_date?: string | null;
                     created_at?: string | null;
                     created_by?: string | null;
                     deleted_at?: string | null;
@@ -3381,6 +3387,8 @@ export type Database = {
                     season_id: string | null;
                     updated_at: string | null;
                     updated_by: string | null;
+                    usage_type: string | null;
+                    usage_meters: number | null;
                 };
                 Insert: {
                     color_id?: string | null;
@@ -3395,6 +3403,8 @@ export type Database = {
                     season_id?: string | null;
                     updated_at?: string | null;
                     updated_by?: string | null;
+                    usage_type?: string | null;
+                    usage_meters?: number | null;
                 };
                 Update: {
                     color_id?: string | null;
@@ -3409,6 +3419,8 @@ export type Database = {
                     season_id?: string | null;
                     updated_at?: string | null;
                     updated_by?: string | null;
+                    usage_type?: string | null;
+                    usage_meters?: number | null;
                 };
                 Relationships: [
                     {
@@ -4109,6 +4121,7 @@ export type Database = {
             transfer_papers: {
                 Row: {
                     color_id: string | null;
+                    color_name: string | null;
                     created_at: string | null;
                     created_by: string | null;
                     deleted_at: string | null;
@@ -4117,18 +4130,23 @@ export type Database = {
                     group_id: string | null;
                     id: string;
                     is_core_color: boolean | null;
+                    item_name: string | null;
                     min_threshold_fg: number | null;
                     min_threshold_film: number | null;
                     notes: string | null;
                     p_code: string | null;
+                    plan_type: string | null;
                     plate_count: number | null;
                     product_id: string | null;
+                    psd_parsed_data: Json | null;
                     roll_number: string;
+                    separation_count: number | null;
                     updated_at: string | null;
                     updated_by: string | null;
                 };
                 Insert: {
                     color_id?: string | null;
+                    color_name?: string | null;
                     created_at?: string | null;
                     created_by?: string | null;
                     deleted_at?: string | null;
@@ -4137,18 +4155,23 @@ export type Database = {
                     group_id?: string | null;
                     id?: string;
                     is_core_color?: boolean | null;
+                    item_name?: string | null;
                     min_threshold_fg?: number | null;
                     min_threshold_film?: number | null;
                     notes?: string | null;
                     p_code?: string | null;
+                    plan_type?: string | null;
                     plate_count?: number | null;
                     product_id?: string | null;
+                    psd_parsed_data?: Json | null;
                     roll_number: string;
+                    separation_count?: number | null;
                     updated_at?: string | null;
                     updated_by?: string | null;
                 };
                 Update: {
                     color_id?: string | null;
+                    color_name?: string | null;
                     created_at?: string | null;
                     created_by?: string | null;
                     deleted_at?: string | null;
@@ -4157,13 +4180,17 @@ export type Database = {
                     group_id?: string | null;
                     id?: string;
                     is_core_color?: boolean | null;
+                    item_name?: string | null;
                     min_threshold_fg?: number | null;
                     min_threshold_film?: number | null;
                     notes?: string | null;
                     p_code?: string | null;
+                    plan_type?: string | null;
                     plate_count?: number | null;
                     product_id?: string | null;
+                    psd_parsed_data?: Json | null;
                     roll_number?: string;
+                    separation_count?: number | null;
                     updated_at?: string | null;
                     updated_by?: string | null;
                 };
@@ -4530,6 +4557,411 @@ export type Database = {
                     key?: string;
                     value?: string;
                     description?: string | null;
+                    created_at?: string | null;
+                    updated_at?: string | null;
+                };
+                Relationships: [];
+            };
+            transaction_statements: {
+                Row: {
+                    id: string;
+                    statement_number: string;
+                    target: string;
+                    season_id: string | null;
+                    total_amount: number;
+                    status: string;
+                    created_at: string | null;
+                    created_by: string | null;
+                    updated_at: string | null;
+                };
+                Insert: {
+                    id?: string;
+                    statement_number: string;
+                    target: string;
+                    season_id?: string | null;
+                    total_amount?: number;
+                    status?: string;
+                    created_at?: string | null;
+                    created_by?: string | null;
+                    updated_at?: string | null;
+                };
+                Update: {
+                    id?: string;
+                    statement_number?: string;
+                    target?: string;
+                    season_id?: string | null;
+                    total_amount?: number;
+                    status?: string;
+                    created_at?: string | null;
+                    created_by?: string | null;
+                    updated_at?: string | null;
+                };
+                Relationships: [];
+            };
+            transaction_statement_lines: {
+                Row: {
+                    id: string;
+                    statement_id: string;
+                    shipment_line_id: string | null;
+                    product_name: string;
+                    color_name: string | null;
+                    quantity: number;
+                    unit_price: number;
+                    amount: number;
+                    created_at: string | null;
+                };
+                Insert: {
+                    id?: string;
+                    statement_id: string;
+                    shipment_line_id?: string | null;
+                    product_name: string;
+                    color_name?: string | null;
+                    quantity: number;
+                    unit_price: number;
+                    amount: number;
+                    created_at?: string | null;
+                };
+                Update: {
+                    id?: string;
+                    statement_id?: string;
+                    shipment_line_id?: string | null;
+                    product_name?: string;
+                    color_name?: string | null;
+                    quantity?: number;
+                    unit_price?: number;
+                    amount?: number;
+                    created_at?: string | null;
+                };
+                Relationships: [];
+            };
+            booking_details: {
+                Row: {
+                    id: string;
+                    booking_type: string;
+                    booking_number: string | null;
+                    status: string;
+                    total_rolls: number | null;
+                    total_weight: number | null;
+                    created_at: string | null;
+                    created_by: string | null;
+                    updated_at: string | null;
+                };
+                Insert: {
+                    id?: string;
+                    booking_type: string;
+                    booking_number?: string | null;
+                    status?: string;
+                    total_rolls?: number | null;
+                    total_weight?: number | null;
+                    created_at?: string | null;
+                    created_by?: string | null;
+                    updated_at?: string | null;
+                };
+                Update: {
+                    id?: string;
+                    booking_type?: string;
+                    booking_number?: string | null;
+                    status?: string;
+                    total_rolls?: number | null;
+                    total_weight?: number | null;
+                    created_at?: string | null;
+                    created_by?: string | null;
+                    updated_at?: string | null;
+                };
+                Relationships: [];
+            };
+            booking_detail_lines: {
+                Row: {
+                    id: string;
+                    booking_id: string;
+                    order_line_id: string | null;
+                    product_name: string;
+                    color_name: string | null;
+                    quantity: number;
+                    rolls: number | null;
+                    weight: number | null;
+                    etd: string | null;
+                    destination: string | null;
+                    ship_method: string | null;
+                    created_at: string | null;
+                };
+                Insert: {
+                    id?: string;
+                    booking_id: string;
+                    order_line_id?: string | null;
+                    product_name: string;
+                    color_name?: string | null;
+                    quantity: number;
+                    rolls?: number | null;
+                    weight?: number | null;
+                    etd?: string | null;
+                    destination?: string | null;
+                    ship_method?: string | null;
+                    created_at?: string | null;
+                };
+                Update: {
+                    id?: string;
+                    booking_id?: string;
+                    order_line_id?: string | null;
+                    product_name?: string;
+                    color_name?: string | null;
+                    quantity?: number;
+                    rolls?: number | null;
+                    weight?: number | null;
+                    etd?: string | null;
+                    destination?: string | null;
+                    ship_method?: string | null;
+                    created_at?: string | null;
+                };
+                Relationships: [];
+            };
+            bs_color_rules: {
+                Row: {
+                    id: string;
+                    category: string;
+                    supplier_type: string | null;
+                    color: string;
+                    sort_position: number;
+                    is_active: boolean;
+                    created_at: string | null;
+                    updated_at: string | null;
+                };
+                Insert: {
+                    id?: string;
+                    category: string;
+                    supplier_type?: string | null;
+                    color: string;
+                    sort_position?: number;
+                    is_active?: boolean;
+                    created_at?: string | null;
+                    updated_at?: string | null;
+                };
+                Update: {
+                    id?: string;
+                    category?: string;
+                    supplier_type?: string | null;
+                    color?: string;
+                    sort_position?: number;
+                    is_active?: boolean;
+                    created_at?: string | null;
+                    updated_at?: string | null;
+                };
+                Relationships: [];
+            };
+            ecv_uploads: {
+                Row: {
+                    id: string;
+                    file_id: string | null;
+                    file_name: string;
+                    status: 'PARSED' | 'PENDING' | 'FAILED';
+                    extracted_data: Json | null;
+                    error_message: string | null;
+                    created_at: string | null;
+                    created_by: string | null;
+                };
+                Insert: {
+                    id?: string;
+                    file_id?: string | null;
+                    file_name: string;
+                    status?: 'PARSED' | 'PENDING' | 'FAILED';
+                    extracted_data?: Json | null;
+                    error_message?: string | null;
+                    created_at?: string | null;
+                    created_by?: string | null;
+                };
+                Update: {
+                    id?: string;
+                    file_id?: string | null;
+                    file_name?: string;
+                    status?: 'PARSED' | 'PENDING' | 'FAILED';
+                    extracted_data?: Json | null;
+                    error_message?: string | null;
+                    created_at?: string | null;
+                    created_by?: string | null;
+                };
+                Relationships: [];
+            };
+            comment_classifications: {
+                Row: {
+                    id: string;
+                    color_comment_id: string;
+                    classification: string;
+                    confidence: number;
+                    auto_confirmed: boolean;
+                    korean_summary: string | null;
+                    action_items: Json | null;
+                    dev_chart_updated: boolean;
+                    created_at: string | null;
+                    updated_at: string | null;
+                };
+                Insert: {
+                    id?: string;
+                    color_comment_id: string;
+                    classification: string;
+                    confidence: number;
+                    auto_confirmed?: boolean;
+                    korean_summary?: string | null;
+                    action_items?: Json | null;
+                    dev_chart_updated?: boolean;
+                    created_at?: string | null;
+                    updated_at?: string | null;
+                };
+                Update: {
+                    id?: string;
+                    color_comment_id?: string;
+                    classification?: string;
+                    confidence?: number;
+                    auto_confirmed?: boolean;
+                    korean_summary?: string | null;
+                    action_items?: Json | null;
+                    dev_chart_updated?: boolean;
+                    created_at?: string | null;
+                    updated_at?: string | null;
+                };
+                Relationships: [];
+            };
+            label_typo_checks: {
+                Row: {
+                    id: string;
+                    label_id: string;
+                    typos: Json;
+                    status: string;
+                    created_at: string | null;
+                };
+                Insert: {
+                    id?: string;
+                    label_id: string;
+                    typos: Json;
+                    status: string;
+                    created_at?: string | null;
+                };
+                Update: {
+                    id?: string;
+                    label_id?: string;
+                    typos?: Json;
+                    status?: string;
+                    created_at?: string | null;
+                };
+                Relationships: [];
+            };
+            weekly_mail_logs: {
+                Row: {
+                    id: string;
+                    brand: string;
+                    week_start: string;
+                    week_end: string;
+                    subject: string;
+                    body_html: string;
+                    recipients: Json | null;
+                    summary_data: Json | null;
+                    status: string;
+                    gmail_message_id: string | null;
+                    sent_at: string | null;
+                    created_at: string | null;
+                    created_by: string | null;
+                };
+                Insert: {
+                    id?: string;
+                    brand: string;
+                    week_start: string;
+                    week_end: string;
+                    subject: string;
+                    body_html: string;
+                    recipients?: Json | null;
+                    summary_data?: Json | null;
+                    status?: string;
+                    gmail_message_id?: string | null;
+                    sent_at?: string | null;
+                    created_at?: string | null;
+                    created_by?: string | null;
+                };
+                Update: {
+                    id?: string;
+                    brand?: string;
+                    week_start?: string;
+                    week_end?: string;
+                    subject?: string;
+                    body_html?: string;
+                    recipients?: Json | null;
+                    summary_data?: Json | null;
+                    status?: string;
+                    gmail_message_id?: string | null;
+                    sent_at?: string | null;
+                    created_at?: string | null;
+                    created_by?: string | null;
+                };
+                Relationships: [];
+            };
+            gmail_label_rules: {
+                Row: {
+                    id: string;
+                    rule_name: string;
+                    sender_filter: string | null;
+                    domain_filter: string | null;
+                    keyword_filter: string | null;
+                    gmail_label_id: string;
+                    gmail_label_name: string;
+                    is_active: boolean;
+                    created_at: string | null;
+                    created_by: string | null;
+                    updated_at: string | null;
+                };
+                Insert: {
+                    id?: string;
+                    rule_name: string;
+                    sender_filter?: string | null;
+                    domain_filter?: string | null;
+                    keyword_filter?: string | null;
+                    gmail_label_id: string;
+                    gmail_label_name: string;
+                    is_active?: boolean;
+                    created_at?: string | null;
+                    created_by?: string | null;
+                    updated_at?: string | null;
+                };
+                Update: {
+                    id?: string;
+                    rule_name?: string;
+                    sender_filter?: string | null;
+                    domain_filter?: string | null;
+                    keyword_filter?: string | null;
+                    gmail_label_id?: string;
+                    gmail_label_name?: string;
+                    is_active?: boolean;
+                    created_at?: string | null;
+                    created_by?: string | null;
+                    updated_at?: string | null;
+                };
+                Relationships: [];
+            };
+            user_oauth_tokens: {
+                Row: {
+                    id: string;
+                    user_id: string;
+                    provider: string;
+                    access_token: string;
+                    refresh_token: string | null;
+                    expires_at: string | null;
+                    created_at: string | null;
+                    updated_at: string | null;
+                };
+                Insert: {
+                    id?: string;
+                    user_id: string;
+                    provider: string;
+                    access_token: string;
+                    refresh_token?: string | null;
+                    expires_at?: string | null;
+                    created_at?: string | null;
+                    updated_at?: string | null;
+                };
+                Update: {
+                    id?: string;
+                    user_id?: string;
+                    provider?: string;
+                    access_token?: string;
+                    refresh_token?: string | null;
+                    expires_at?: string | null;
                     created_at?: string | null;
                     updated_at?: string | null;
                 };

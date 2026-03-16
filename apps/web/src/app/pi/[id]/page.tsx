@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, use } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { getPIDocument, confirmAndSendPI, resendPI } from '@/actions/pi';
 import type { PIDocumentDetail } from '@solto/shared';
@@ -43,8 +43,8 @@ const SEND_STATUS_BADGE: Record<
     BOUNCED: { label: '반송', variant: 'destructive' },
 };
 
-export default function PIDetailPage({ params }: { params: Promise<{ id: string }> }) {
-    const { id } = use(params);
+export default function PIDetailPage({ params }: { params: { id: string } }) {
+    const { id } = params;
     const router = useRouter();
     const [pi, setPI] = useState<PIDocumentDetail | null>(null);
     const [loading, setLoading] = useState(true);

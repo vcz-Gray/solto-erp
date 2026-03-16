@@ -824,3 +824,737 @@ export async function createDomesticSimpleShipment(input: {
         lines: input.lines,
     });
 }
+
+// --- 위클리 인보이스 (요구사항 9) ---
+
+import type {
+    InvoicePreview,
+    InvoiceConfirmInput,
+    MaterialSelection,
+    VNInvoicePreview,
+    VNInvoiceConfirmInput,
+    TransactionStatementPreview,
+    TransactionStatementConfirm,
+    ShipmentListItem,
+    BookingDetailPreview,
+    BookingDetailConfirm,
+    PackingContractPreview,
+} from '@solto/shared';
+
+export async function generateWeeklyInvoices(filters?: {
+    brand?: string;
+    season_id?: string;
+    supplier_name?: string;
+    date_from?: string;
+    date_to?: string;
+}): Promise<ActionResult<InvoicePreview[]>> {
+    const supabase = await createServerSupabaseClient();
+    let query = supabase
+        .from('order_lines')
+        .select(
+            'id, po_number, supplier_name, quantity, shipped_quantity, buying_price, selling_price, product_id, color_id',
+        )
+        .is('deleted_at', null)
+        .gt('shipped_quantity', 0)
+        .is('invoice_number', null);
+
+    if (filters?.brand) query = query.eq('brand', filters.brand);
+    if (filters?.season_id) query = query.eq('season_id', filters.season_id);
+    if (filters?.supplier_name) query = query.eq('supplier_name', filters.supplier_name);
+
+    const { data: lines, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    if (!lines || lines.length === 0) return { success: true, data: [] };
+
+    const productIds = [
+        ...new Set(lines.map((l) => l.product_id).filter((x): x is string => Boolean(x))),
+    ];
+    const colorIds = [
+        ...new Set(lines.map((l) => l.color_id).filter((x): x is string => Boolean(x))),
+    ];
+    const { data: products } = await supabase
+        .from('products')
+        .select('id, canonical_name')
+        .in('id', productIds.length > 0 ? productIds : ['__none__']);
+    const { data: colors } = await supabase
+        .from('colors')
+        .select('id, canonical_name')
+        .in('id', colorIds.length > 0 ? colorIds : ['__none__']);
+    const productMap = new Map((products || []).map((p) => [p.id, p.canonical_name]));
+    const colorMap = new Map((colors || []).map((c) => [c.id, c.canonical_name]));
+
+    // SP별 그룹핑
+    const grouped = new Map<string, InvoicePreview>();
+    const year = new Date().getFullYear().toString().slice(-2);
+    let seq = 1;
+
+    for (const line of lines) {
+        const sp = line.supplier_name || '미지정';
+        if (!grouped.has(sp)) {
+            grouped.set(sp, {
+                supplier_name: sp,
+                invoice_number: `ST-${year}-K${String(seq++).padStart(4, '0')}`,
+                lines: [],
+                total_amount: 0,
+                total_lines: 0,
+            });
+        }
+        const preview = grouped.get(sp)!;
+        const unitPrice = line.selling_price || 0;
+        const qty = line.shipped_quantity || 0;
+        preview.lines.push({
+            order_line_id: line.id,
+            po_number: line.po_number,
+            product_name: productMap.get(line.product_id || '') || '-',
+            color_name: colorMap.get(line.color_id || '') || null,
+            quantity: qty,
+            unit_price: unitPrice,
+            amount: qty * unitPrice,
+        });
+        preview.total_amount += qty * unitPrice;
+        preview.total_lines++;
+    }
+
+    return { success: true, data: [...grouped.values()] };
+}
+
+export async function confirmWeeklyInvoices(
+    invoiceData: InvoiceConfirmInput[],
+): Promise<ActionResult<{ created: number }>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    let created = 0;
+    for (const invoice of invoiceData) {
+        const totalQty = invoice.lines.reduce((s, l) => s + l.quantity, 0);
+        const totalAmount = invoice.lines.reduce((s, l) => s + l.quantity * l.unit_price, 0);
+
+        const { data: shipment, error } = await supabase
+            .from('shipments')
+            .insert({
+                invoice_number: invoice.invoice_number,
+                brand: 'MK',
+                total_lines: invoice.lines.length,
+                total_quantity: totalQty,
+                total_selling_amount: totalAmount,
+                status: 'CONFIRMED',
+                confirmed_by: user.id,
+                confirmed_at: new Date().toISOString(),
+                created_by: user.id,
+            })
+            .select('id')
+            .single();
+
+        if (error || !shipment) continue;
+
+        for (let i = 0; i < invoice.lines.length; i++) {
+            const line = invoice.lines[i]!;
+            await supabase.from('shipment_lines').insert({
+                shipment_id: shipment.id,
+                order_line_id: line.order_line_id,
+                line_number: i + 1,
+                shipped_quantity: line.quantity,
+                selling_unit_price: line.unit_price,
+                selling_amount: line.quantity * line.unit_price,
+            });
+            await supabase
+                .from('order_lines')
+                .update({ invoice_number: invoice.invoice_number })
+                .eq('id', line.order_line_id);
+        }
+        created++;
+    }
+
+    revalidatePath('/shipment');
+    return { success: true, data: { created } };
+}
+
+// --- 자재 자동 선별 (요구사항 10) ---
+
+export async function autoSelectMaterials(
+    supplierId: string,
+): Promise<ActionResult<MaterialSelection[]>> {
+    const supabase = await createServerSupabaseClient();
+    const { data: supplier } = await supabase
+        .from('suppliers')
+        .select('name')
+        .eq('id', supplierId)
+        .single();
+    if (!supplier)
+        return { success: false, error: 'NOT_FOUND', message: '업체를 찾을 수 없습니다' };
+
+    const { data: lines, error } = await supabase
+        .from('order_lines')
+        .select(
+            'id, po_number, quantity, shipped_quantity, open_quantity, unit, buying_price, selling_price, supplier_requested_etd, order_priority, product_id, color_id',
+        )
+        .eq('supplier_name', supplier.name)
+        .gt('open_quantity', 0)
+        .in('status', ['PENDING', 'PRODUCING'])
+        .is('deleted_at', null)
+        .order('order_priority', { ascending: true, nullsFirst: false })
+        .order('supplier_requested_etd', { ascending: true, nullsFirst: false });
+
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    if (!lines || lines.length === 0) return { success: true, data: [] };
+
+    const productIds = [
+        ...new Set(lines.map((l) => l.product_id).filter((x): x is string => Boolean(x))),
+    ];
+    const colorIds = [
+        ...new Set(lines.map((l) => l.color_id).filter((x): x is string => Boolean(x))),
+    ];
+    const { data: products } = await supabase
+        .from('products')
+        .select('id, canonical_name')
+        .in('id', productIds.length > 0 ? productIds : ['__none__']);
+    const { data: colors } = await supabase
+        .from('colors')
+        .select('id, canonical_name')
+        .in('id', colorIds.length > 0 ? colorIds : ['__none__']);
+    const productMap = new Map((products || []).map((p) => [p.id, p.canonical_name]));
+    const colorMap = new Map((colors || []).map((c) => [c.id, c.canonical_name]));
+
+    const result: MaterialSelection[] = lines.map((line) => ({
+        order_line_id: line.id,
+        po_number: line.po_number,
+        product_name: productMap.get(line.product_id || '') || '-',
+        color_name: colorMap.get(line.color_id || '') || null,
+        open_quantity: line.open_quantity || 0,
+        unit: line.unit,
+        buying_price: line.buying_price,
+        selling_price: line.selling_price,
+        etd: line.supplier_requested_etd,
+        priority: line.order_priority,
+        selected: true,
+    }));
+
+    return { success: true, data: result };
+}
+
+// --- VN 인보이스 (요구사항 21) ---
+
+export async function generateVNInvoiceBySP(filters?: {
+    date_from?: string;
+    date_to?: string;
+    supplier_id?: string;
+}): Promise<ActionResult<VNInvoicePreview[]>> {
+    const supabase = await createServerSupabaseClient();
+    let query = supabase
+        .from('shipments')
+        .select('id, supplier_id, invoice_number')
+        .eq('origin', 'VN')
+        .is('invoice_number', null);
+
+    if (filters?.date_from) query = query.gte('shipment_date', filters.date_from);
+    if (filters?.date_to) query = query.lte('shipment_date', filters.date_to);
+    if (filters?.supplier_id) query = query.eq('supplier_id', filters.supplier_id);
+
+    const { data: shipments, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    if (!shipments || shipments.length === 0) return { success: true, data: [] };
+
+    const shipmentIds = shipments.map((s) => s.id);
+    const { data: lines } = await supabase
+        .from('shipment_lines')
+        .select(
+            'shipment_id, id, product_name, color_name, shipped_quantity, selling_unit_price, selling_amount',
+        )
+        .in('shipment_id', shipmentIds);
+
+    const supplierIds = [
+        ...new Set(shipments.map((s) => s.supplier_id).filter((x): x is string => Boolean(x))),
+    ];
+    const { data: suppliers } = await supabase
+        .from('suppliers')
+        .select('id, name')
+        .in('id', supplierIds.length > 0 ? supplierIds : ['__none__']);
+    const supplierMap = new Map((suppliers || []).map((s) => [s.id, s.name]));
+
+    const year = new Date().getFullYear().toString().slice(-2);
+    let seq = 1;
+    const grouped = new Map<string, VNInvoicePreview>();
+
+    for (const shipment of shipments) {
+        const spName = supplierMap.get(shipment.supplier_id || '') || 'SP 미지정';
+        if (!grouped.has(spName)) {
+            grouped.set(spName, {
+                supplier_name: spName,
+                invoice_number: `ST-${year}-V${String(seq++).padStart(4, '0')}`,
+                lines: [],
+                total_amount: 0,
+            });
+        }
+        const preview = grouped.get(spName)!;
+        const shipLines = (lines || []).filter((l) => l.shipment_id === shipment.id);
+        for (const line of shipLines) {
+            preview.lines.push({
+                order_line_id: line.id,
+                po_number: null,
+                product_name: line.product_name || '-',
+                color_name: line.color_name,
+                quantity: line.shipped_quantity,
+                unit_price: line.selling_unit_price || 0,
+                amount: line.selling_amount || 0,
+            });
+            preview.total_amount += line.selling_amount || 0;
+        }
+    }
+
+    return { success: true, data: [...grouped.values()] };
+}
+
+// --- 출고예정 리스트 (요구사항 30, 31) ---
+
+export async function generateShipmentListByTarget(
+    target: 'SIMONE' | 'PUNGKOOK',
+    filters?: { season_id?: string; date_from?: string; date_to?: string },
+): Promise<ActionResult<ShipmentListItem[]>> {
+    const supabase = await createServerSupabaseClient();
+    const targetName = target === 'SIMONE' ? '시몬느' : '풍국';
+
+    let query = supabase
+        .from('order_lines')
+        .select(
+            'id, po_number, quantity, open_quantity, supplier_requested_etd, factory_id, product_id, color_id',
+        )
+        .ilike('supplier_name', `%${targetName}%`)
+        .gt('open_quantity', 0)
+        .is('deleted_at', null)
+        .order('supplier_requested_etd', { ascending: true, nullsFirst: false });
+
+    if (filters?.season_id) query = query.eq('season_id', filters.season_id);
+
+    const { data: lines, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+    if (!lines || lines.length === 0) return { success: true, data: [] };
+
+    const productIds = [
+        ...new Set(lines.map((l) => l.product_id).filter((x): x is string => Boolean(x))),
+    ];
+    const colorIds = [
+        ...new Set(lines.map((l) => l.color_id).filter((x): x is string => Boolean(x))),
+    ];
+    const factoryIds = [
+        ...new Set(lines.map((l) => l.factory_id).filter((x): x is string => Boolean(x))),
+    ];
+    const { data: products } = await supabase
+        .from('products')
+        .select('id, canonical_name')
+        .in('id', productIds.length > 0 ? productIds : ['__none__']);
+    const { data: colors } = await supabase
+        .from('colors')
+        .select('id, canonical_name')
+        .in('id', colorIds.length > 0 ? colorIds : ['__none__']);
+    const { data: factories } = await supabase
+        .from('factories')
+        .select('id, name')
+        .in('id', factoryIds.length > 0 ? factoryIds : ['__none__']);
+    const productMap = new Map((products || []).map((p) => [p.id, p.canonical_name]));
+    const colorMap = new Map((colors || []).map((c) => [c.id, c.canonical_name]));
+    const factoryMap = new Map((factories || []).map((f) => [f.id, f.name]));
+
+    const now = new Date();
+    const result: ShipmentListItem[] = lines.map((line) => {
+        let deadlineStatus: ShipmentListItem['deadline_status'] = 'UNSET';
+        if (line.supplier_requested_etd) {
+            const etd = new Date(line.supplier_requested_etd);
+            const diff = Math.ceil((etd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+            if (diff < 0) deadlineStatus = 'OVERDUE';
+            else if (diff <= 7) deadlineStatus = 'SOON';
+            else deadlineStatus = 'ON_TIME';
+        }
+        return {
+            order_line_id: line.id,
+            po_number: line.po_number,
+            product_name: productMap.get(line.product_id || '') || '-',
+            color_name: colorMap.get(line.color_id || '') || null,
+            order_quantity: line.quantity,
+            open_quantity: line.open_quantity || 0,
+            etd: line.supplier_requested_etd,
+            factory_name: factoryMap.get(line.factory_id || '') || null,
+            deadline_status: deadlineStatus,
+        };
+    });
+
+    return { success: true, data: result };
+}
+
+// --- 거래명세표 (요구사항 28, 29) ---
+
+export async function generateTransactionStatement(
+    target: 'SIMONE' | 'PUNGKOOK',
+    filters?: { date_from?: string; date_to?: string; season_id?: string },
+): Promise<ActionResult<TransactionStatementPreview>> {
+    const supabase = await createServerSupabaseClient();
+    const targetName = target === 'SIMONE' ? '시몬느' : '풍국';
+
+    let query = supabase
+        .from('shipments')
+        .select('id, invoice_number, shipment_date')
+        .eq('status', 'CONFIRMED')
+        .ilike('supplier_id', `%${targetName}%`);
+
+    if (filters?.date_from) query = query.gte('shipment_date', filters.date_from);
+    if (filters?.date_to) query = query.lte('shipment_date', filters.date_to);
+
+    const { data: shipments, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+
+    const shipmentIds = (shipments || []).map((s) => s.id);
+    const { data: lines } = await supabase
+        .from('shipment_lines')
+        .select(
+            'id, product_name, color_name, shipped_quantity, roll_count, weight_kg, selling_unit_price, selling_amount',
+        )
+        .in('shipment_id', shipmentIds.length > 0 ? shipmentIds : ['__none__']);
+
+    const year = new Date().getFullYear().toString().slice(-2);
+    const statementLines = (lines || []).map((l) => ({
+        shipment_line_id: l.id,
+        item_name: l.product_name || '-',
+        color_name: l.color_name,
+        quantity: l.shipped_quantity,
+        roll_count: l.roll_count,
+        meters: l.weight_kg, // meters stored in weight field for some records
+        unit_price: l.selling_unit_price || 0,
+        amount: l.selling_amount || 0,
+    }));
+
+    return {
+        success: true,
+        data: {
+            target,
+            statement_number: `ST-${year}-G0001`,
+            statement_date: new Date().toISOString().split('T')[0]!,
+            lines: statementLines,
+            total_amount: statementLines.reduce((s, l) => s + l.amount, 0),
+            total_quantity: statementLines.reduce((s, l) => s + l.quantity, 0),
+            total_rolls: statementLines.reduce((s, l) => s + (l.roll_count || 0), 0),
+        },
+    };
+}
+
+// --- 부킹 디테일 (요구사항 32, 35) ---
+
+export async function generateBookingDetail(
+    type: 'PUNGKOOK' | 'FORWARDER',
+    filters?: { date_from?: string; date_to?: string },
+): Promise<ActionResult<BookingDetailPreview>> {
+    const supabase = await createServerSupabaseClient();
+
+    let query = supabase
+        .from('order_lines')
+        .select(
+            'id, quantity, open_quantity, supplier_requested_etd, factory_id, product_id, color_id',
+        )
+        .gt('open_quantity', 0)
+        .is('deleted_at', null);
+
+    if (type === 'PUNGKOOK') {
+        query = query.ilike('supplier_name', '%풍국%');
+    }
+
+    query = query.order('supplier_requested_etd', { ascending: true, nullsFirst: false });
+
+    const { data: lines, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+
+    const productIds = [
+        ...new Set((lines || []).map((l) => l.product_id).filter((x): x is string => Boolean(x))),
+    ];
+    const colorIds = [
+        ...new Set((lines || []).map((l) => l.color_id).filter((x): x is string => Boolean(x))),
+    ];
+    const { data: products } = await supabase
+        .from('products')
+        .select('id, canonical_name')
+        .in('id', productIds.length > 0 ? productIds : ['__none__']);
+    const { data: colors } = await supabase
+        .from('colors')
+        .select('id, canonical_name')
+        .in('id', colorIds.length > 0 ? colorIds : ['__none__']);
+    const productMap = new Map((products || []).map((p) => [p.id, p.canonical_name]));
+    const colorMap = new Map((colors || []).map((c) => [c.id, c.canonical_name]));
+
+    const bookingLines = (lines || []).map((l) => ({
+        order_line_id: l.id,
+        item_name: productMap.get(l.product_id || '') || '-',
+        color_name: colorMap.get(l.color_id || '') || null,
+        quantity: l.open_quantity || 0,
+        roll_count: null,
+        weight_kg: null,
+        etd: l.supplier_requested_etd,
+        destination: null,
+        ship_method: null,
+    }));
+
+    return {
+        success: true,
+        data: {
+            booking_type: type,
+            booking_date: new Date().toISOString().split('T')[0]!,
+            lines: bookingLines,
+            total_quantity: bookingLines.reduce((s, l) => s + l.quantity, 0),
+            total_rolls: 0,
+            estimated_weight: 0,
+        },
+    };
+}
+
+// --- 패킹리스트/Contract (요구사항 33) ---
+
+export async function generatePackingAndContract(
+    shipmentId: string,
+): Promise<ActionResult<PackingContractPreview>> {
+    const supabase = await createServerSupabaseClient();
+    const { data: shipment } = await supabase
+        .from('shipments')
+        .select('id, invoice_number, payment_terms')
+        .eq('id', shipmentId)
+        .single();
+
+    if (!shipment)
+        return { success: false, error: 'NOT_FOUND', message: '출고 건을 찾을 수 없습니다' };
+
+    const { data: lines } = await supabase
+        .from('shipment_lines')
+        .select(
+            'product_name, color_name, shipped_quantity, roll_count, weight_kg, selling_unit_price, selling_amount',
+        )
+        .eq('shipment_id', shipmentId);
+
+    const packingLines = (lines || []).map((l) => ({
+        roll_number: null,
+        item_name: l.product_name || '-',
+        color_name: l.color_name,
+        meters: l.shipped_quantity,
+        weight_kg: l.weight_kg,
+    }));
+
+    const contractItems = (lines || []).map((l) => ({
+        item_name: l.product_name || '-',
+        color_name: l.color_name,
+        quantity: l.shipped_quantity,
+        unit_price: l.selling_unit_price || 0,
+        amount: l.selling_amount || 0,
+    }));
+
+    return {
+        success: true,
+        data: {
+            shipment_id: shipmentId,
+            invoice_number: shipment.invoice_number,
+            packing_lines: packingLines,
+            contract: {
+                items: contractItems,
+                payment_terms: shipment.payment_terms,
+                total_amount: contractItems.reduce((s, i) => s + i.amount, 0),
+            },
+            total_rolls: (lines || []).reduce((s, l) => s + (l.roll_count || 0), 0),
+            total_quantity: (lines || []).reduce((s, l) => s + l.shipped_quantity, 0),
+            total_weight: (lines || []).reduce((s, l) => s + (l.weight_kg || 0), 0),
+        },
+    };
+}
+
+// --- 확정 액션들 ---
+
+export async function confirmVNInvoice(invoiceData: {
+    supplier_name: string;
+    invoice_number: string;
+    shipment_ids: string[];
+}): Promise<ActionResult<void>> {
+    const supabase = await createServerSupabaseClient();
+    for (const shipmentId of invoiceData.shipment_ids) {
+        await supabase
+            .from('shipments')
+            .update({ invoice_number: invoiceData.invoice_number })
+            .eq('id', shipmentId);
+    }
+    revalidatePath('/shipment/vn-invoice');
+    return { success: true, data: undefined };
+}
+
+export async function confirmTransactionStatement(data: {
+    target_company: string;
+    statement_date: string;
+    lines: Array<{
+        shipment_line_id: string;
+        item_name: string;
+        color_name: string;
+        quantity: number;
+        unit_price: number;
+    }>;
+}): Promise<ActionResult<{ statement_id: string }>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    // Generate statement number
+    const year = new Date().getFullYear().toString().slice(-2);
+    const { count } = await supabase
+        .from('transaction_statements')
+        .select('id', { count: 'exact' })
+        .ilike('statement_number', `ST-${year}-G%`);
+    const seq = String((count || 0) + 1).padStart(4, '0');
+    const statementNumber = `ST-${year}-G${seq}`;
+
+    const totalAmount = data.lines.reduce((s, l) => s + l.quantity * l.unit_price, 0);
+
+    const { data: stmt, error } = await supabase
+        .from('transaction_statements')
+        .insert({
+            statement_number: statementNumber,
+            target: data.target_company,
+            total_amount: totalAmount,
+            status: 'CONFIRMED',
+            created_by: user.id,
+        })
+        .select('id')
+        .single();
+
+    if (error || !stmt)
+        return { success: false, error: 'INTERNAL_ERROR', message: error?.message || '생성 실패' };
+
+    for (const line of data.lines) {
+        await supabase.from('transaction_statement_lines').insert({
+            statement_id: stmt.id,
+            shipment_line_id: line.shipment_line_id,
+            product_name: line.item_name,
+            color_name: line.color_name,
+            quantity: line.quantity,
+            unit_price: line.unit_price,
+            amount: line.quantity * line.unit_price,
+        });
+    }
+
+    revalidatePath('/shipment/transaction-statement');
+    return { success: true, data: { statement_id: stmt.id } };
+}
+
+export async function confirmBookingDetail(data: {
+    booking_type: string;
+    booking_date: string;
+    lines: Array<{
+        order_line_id: string;
+        item_name: string;
+        color_name: string;
+        quantity: number;
+        roll_count?: number;
+        weight_kg?: number;
+        etd?: string;
+    }>;
+}): Promise<ActionResult<{ booking_id: string }>> {
+    const supabase = await createServerSupabaseClient();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'UNAUTHORIZED', message: '로그인 필요' };
+
+    const totalQty = data.lines.reduce((s, l) => s + l.quantity, 0);
+    const totalRolls = data.lines.reduce((s, l) => s + (l.roll_count || 0), 0);
+
+    const { data: booking, error } = await supabase
+        .from('booking_details')
+        .insert({
+            booking_type: data.booking_type,
+            total_rolls: totalRolls,
+            total_weight: data.lines.reduce((s, l) => s + (l.weight_kg || 0), 0),
+            status: 'CONFIRMED',
+            created_by: user.id,
+        })
+        .select('id')
+        .single();
+
+    if (error || !booking)
+        return { success: false, error: 'INTERNAL_ERROR', message: error?.message || '생성 실패' };
+
+    for (const line of data.lines) {
+        await supabase.from('booking_detail_lines').insert({
+            booking_id: booking.id,
+            order_line_id: line.order_line_id,
+            product_name: line.item_name,
+            color_name: line.color_name,
+            quantity: line.quantity,
+            rolls: line.roll_count || null,
+            weight: line.weight_kg || null,
+            etd: line.etd || null,
+        });
+    }
+
+    revalidatePath('/shipment/booking');
+    return { success: true, data: { booking_id: booking.id } };
+}
+
+export async function generateForwarderBooking(filters?: {
+    date_from?: string;
+    date_to?: string;
+}): Promise<
+    ActionResult<
+        Array<{
+            factory_name: string;
+            etd: string;
+            lines: Array<{
+                order_line_id: string;
+                item_name: string;
+                color_name: string;
+                quantity: number;
+            }>;
+        }>
+    >
+> {
+    const supabase = await createServerSupabaseClient();
+
+    let query = supabase
+        .from('order_lines')
+        .select(
+            'id, item_code, supplier_name, factory_confirmed_etd, open_quantity, products(canonical_name), colors(canonical_name)',
+        )
+        .not('factory_confirmed_etd', 'is', null)
+        .gt('open_quantity', 0)
+        .is('deleted_at', null)
+        .order('factory_confirmed_etd', { ascending: true });
+
+    if (filters?.date_from) query = query.gte('factory_confirmed_etd', filters.date_from);
+    if (filters?.date_to) query = query.lte('factory_confirmed_etd', filters.date_to);
+
+    const { data, error } = await query;
+    if (error) return { success: false, error: 'INTERNAL_ERROR', message: error.message };
+
+    // Group by factory + ETD
+    const groups = new Map<
+        string,
+        {
+            factory_name: string;
+            etd: string;
+            lines: Array<{
+                order_line_id: string;
+                item_name: string;
+                color_name: string;
+                quantity: number;
+            }>;
+        }
+    >();
+    for (const ol of data || []) {
+        const factory = (ol.supplier_name as string) || '미지정';
+        const etd = (ol.factory_confirmed_etd as string) || '';
+        const key = `${factory}_${etd}`;
+        if (!groups.has(key)) groups.set(key, { factory_name: factory, etd, lines: [] });
+        const products = ol.products as { canonical_name: string } | null;
+        const colors = ol.colors as { canonical_name: string } | null;
+        groups.get(key)!.lines.push({
+            order_line_id: ol.id,
+            item_name: products?.canonical_name || (ol.item_code as string) || '-',
+            color_name: colors?.canonical_name || '-',
+            quantity: ol.open_quantity as number,
+        });
+    }
+
+    return { success: true, data: [...groups.values()] };
+}

@@ -85,3 +85,29 @@ export interface AnomalyFilters {
     from_date?: string;
     to_date?: string;
 }
+
+// --- 재고 초과 분석 (요구사항 1) ---
+
+export type StockExcessStatus = 'EXCESS' | 'SHORTAGE' | 'BALANCED' | 'NO_INVENTORY';
+
+export interface StockExcessItem {
+    order_line_id: string;
+    po_number: string | null;
+    product_name: string;
+    color_name: string | null;
+    order_quantity: number;
+    current_stock: number;
+    excess_quantity: number;
+    excess_ratio: number;
+    status: StockExcessStatus;
+    factory_name: string | null;
+    season_code: string | null;
+}
+
+export interface StockExcessFilters {
+    season_id?: string;
+    brand?: string;
+    factory_id?: string;
+    min_excess_ratio?: number;
+    max_excess_ratio?: number;
+}
