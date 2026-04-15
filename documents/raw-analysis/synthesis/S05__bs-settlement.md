@@ -1,0 +1,159 @@
+# S05: B&S / 정산 / 경리
+
+> **목적**: Buying & Selling, 물품대(매출채권/매입채무), 경리 프로세스를 통합 정리한다.
+
+---
+
+## 1. B&S (Buying & Selling) 보고서
+
+### 1.1 한국 B&S (SHP-002, ACC-001)
+
+```
+BUYING AND SELLING REPORT
+                            담당  차장  사장
+DATE | INV NO. | ETD | ITEM | THICK. | Q'TY | FAC.(₩) | U/PRICE | AMOUNT | BUYER($) | U/PRICE | AMOUNT
+```
+
+- **Buying(매입) = 원화(₩)**: 공장(유성/씨원/선우) → 솔토
+- **Selling(매출) = USD($)**: 솔토 → SP
+- **마진 = USD 매출 - KRW 매입 (환율 적용)**
+- **결재**: 담당 → 차장 → 사장(CEO)
+
+### 1.2 베트남 B&S (SHP-009, ACC-002, VNF-002)
+
+동일 양식이지만 **컬럼 라벨이 역전!**:
+- 한국: FAC(매입) + BUYER(매출)
+- 베트남: **BUYER(매입=FULIN)** + **FAC(매출=SP)**
+- 실제 데이터 흐름은 동일 (공장에서 사서 SP에 팔기)
+
+**T-코드 사용**: 베트남 B&S는 아이템을 T-코드로 표기 (한국은 MK Article Name)
+**Plan month 표기**: 소계 행에 "2025 APR PLAN" 등 기재
+
+### 1.3 B&S 원천 = 위클리
+
+**SHP-003 (A1 구현 설명)에서 확인된 매핑**:
+| B&S 필드 | 위클리 컬럼 |
+|---------|-----------|
+| 출고 날짜 | SUPPLIER ACTUAL ETD |
+| 인보이스 번호 | IVOICE# |
+| 아이템 | MK ARTICLE NAME |
+| 출고 수량 | Q'ty |
+| 공장 | 시트 구분 (W=유성, M=씨원, S=씨앤에스) |
+| 공장 단가 | (Buying) Unit Price |
+| SP | FACTORY NAME |
+
+→ **8개 필드 매핑으로 B&S 자동 생성 가능**
+
+### 1.4 마진 정의 (INT-007 #64)
+
+**Selling - Buying 차액 = 마진** (명시적 정의)
+- 한국: USD 매출(Selling) - KRW 매입(Buying) × 환율
+- 베트남: USD 매출 - USD 매입 (환율 변동 없음)
+- 샘플: Solto Price vs Fulin Price 차이 = 샘플 마진 (VNV-007)
+
+### 1.5 B&S 분류 관리 (INT-005 #47, VNF-002)
+
+- 경리팀: **B&S SP 정리 시트 / FULIN 정리 시트 별도 분류** (INT-005 #47)
+- VN: **브랜드별 B&S 별도 시트** (Coach/MK/KS, VNF-002)
+→ ERP에서: `brand` + `entity_type(SP/FULIN)` 필터로 통합 관리
+
+### 1.4 부가 항목 (SHP-002, SHP-006)
+
+| 항목 | 내용 | 위치 |
+|------|------|------|
+| 택배비 | 샘플 배송 비용 | Selling에 포함 |
+| 수출용 파렛 | 팔레트 비용 | Buying에 포함 |
+| 부가세 (SEA/AIR) | 부가가치세 | Buying에 포함 |
+| 통관비 | | Buying에 포함 |
+| COURIER FEE | SP에 청구 | Selling에 포함 |
+
+---
+
+## 2. 물품대 (ACC-003)
+
+### 2.1 구조 (6시트)
+
+| 시트 | 내용 | 성격 |
+|------|------|------|
+| 결제내역(입금) | SP별 매출채권 | **256컬럼!** (날짜별 입금 추적) |
+| 결제내역(출금-유성) | 유성 매입채무 | 665행 |
+| 결제내역(출금-씨원) | 씨원 매입채무 | 429행 |
+| 결제내역(출금-선우) | 선우 매입채무 | 285행 |
+| 결제내역(FULIN매출) | FULIN 전사지 매출 | 207행 |
+| 결제내역(FULIN매입) | FULIN PVC 매입 | 1,490행 |
+
+### 2.2 입금 추적 (256컬럼!)
+
+```
+거래처 | INV DATE | ETD | INV NO | DESC | Q'TY | AMOUNT | [입금일1] | [입금일2] | ...
+COACH INC | 2026-01-20 | | STDN-2601-01 | SAMPLE | 10 | 241.8 | | |
+```
+
+→ **엑셀 256컬럼 한계** — 날짜별 입금을 컬럼으로 확장
+→ **DB 전환 시**: `payments` 테이블 (invoice_id, payment_date, amount)
+
+### 2.3 B&S → 물품대 연결 = 경리팀 최대 업무
+
+> "가장 시간이 오래 걸리는 업무" (INT-003)
+
+```
+출고팀: B&S 작성 (위클리 기반)
+  → 경리팀: B&S → 물품대 전환 (수작업!)
+    → 입금 추적 + 출금 추적
+```
+
+→ **ERP 최대 효과**: B&S 등록 → 물품대 자동 생성 → 입금/출금 자동 추적
+→ **DUE DATE 미수금 자동 집계** 요구 (INT-003 #27)
+→ **세무사 3개월 주기 제출**: 인보이스 + CONTRACT FILE (INT-003 #25)
+
+---
+
+## 3. FULIN 양방향 거래
+
+```
+솔토 → FULIN: 전사지(PP Film) 매출 (SHP-017~019, ACC-003 FULIN매출)
+FULIN → 솔토: PVC 원단 매입 (ACC-003 FULIN매입, 1,490행!)
+```
+
+→ FULIN과는 **매출과 매입이 동시에 발생** — 상계(netting) 가능성
+
+---
+
+## 4. 결제 조건 종합
+
+| SP 유형 | 결제 조건 | 출처 |
+|---------|---------|------|
+| MK SP (대부분) | T/T 60일 | INT-008 |
+| Coach, KS SP | T/T 90일 | COD-008 |
+| CNDEGRE | T/T **30일** | PO-015 |
+| FULIN | T/T **30일** | SHP-017 |
+| HUA QIANG | **선불 (TT BEFORE)** | PO-025 |
+| PROPERWELL | **선불** | MKD-004 |
+
+---
+
+## 5. Debit Note (VN → KR 내부 비용 청구)
+
+| 문서 | 내용 | 출처 |
+|------|------|------|
+| DTP SAMPLE DEBIT NOTE | DTP 샘플 비용 VN→KR | VND-004 |
+| DESIGN DEBIT NOTE | 디자인 작업비 VN→KR | VND-005 |
+| DTP BULK PAYMENT | DTP 벌크 결제 VN→KR | VND-007 |
+
+| **리컬러 비용** | ML 재고 재염색 비용 | VNP-007 |
+
+→ **Intercompany 내부 거래** — 솔토 KR ↔ SKS(VN DTP)
+→ 리컬러 비용도 VN↔KR 내부 비용 발생 (VNP-007)
+
+---
+
+## 6. 이 문서에서 연결된 1차 원천
+
+| 주제 | 핵심 1차 문서 |
+|------|-----------|
+| 한국 B&S | SHP-002, ACC-001, SHP-003(매핑), SHP-006(샘플) |
+| 베트남 B&S | SHP-009, ACC-002, VNF-002 |
+| 물품대 | ACC-003 (256컬럼), ACC-005/006(정리법 이미지) |
+| FULIN 양방향 | ACC-003 FULIN매출/매입, SHP-017~019 |
+| 결제 조건 | PO-015/025, MKD-004, INT-008, COD-008 |
+| Debit Note | VND-004/005/007 |
