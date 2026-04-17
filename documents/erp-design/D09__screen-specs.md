@@ -6,6 +6,91 @@
 
 ---
 
+## 메뉴 구조 (2026-04-17 재편, 12그룹 → 8그룹)
+
+매뉴얼 8단계 업무 플로우 기반으로 재구성. CEO 원칙 "옵션 최소화" 준수.
+
+### 사이드바 (업무 프로세스 메뉴)
+
+```
+📊 대시보드
+   └── 대시보드 (/)                         ← CEO/역할별 KPI
+
+📋 오더 관리 (①②③)
+   ├── 통합 위클리 (/weekly)                 ← 핵심 화면 (38필드)
+   ├── PO 수신함 (/po/inbox)                ← Gmail 수집 + 수동
+   ├── PO 파싱 (/po/parse)                  ← AI 자동 매핑
+   ├── PI 관리 (/pi)                         ← SP별 PI 생성·발송
+   ├── 정규화 사전 (/normalization/dictionary) ← 토큰 매핑 관리
+   └── 정규화 큐 (/normalization/queue)       ← 미매칭 승인
+
+🏭 생산 관리 (④⑤)
+   ├── STPO 발주 (/production/stpo)          ← ML 차감 + 공장 발주
+   ├── ML 관리 (/inventory/ml)               ← 잔여재고·리컬러
+   ├── 전사지 관리 (/production/film)         ← 5종 수량 + KR↔VN 이송
+   └── DTP/잉크 (/production/dtp)            ← VN Design 전용
+
+🚢 출하 관리 (⑥⑦)
+   ├── 출하 스케줄 (/shipment)               ← 칸반 4단계
+   └── 인보이스 (/shipment/invoice)          ← K/V/G/0 자동 채번
+
+💰 정산 (⑧)
+   ├── B&S (/finance/bs)                     ← 매입매출 + CEO 결재
+   ├── 물품대 (/finance/receivables)         ← 매출채권·미수금
+   └── Debit Note (/finance/debit-notes)     ← VN→KR 내부비용
+
+🧪 개발/품질
+   ├── 컬러 트라이얼 (/development/trials)    ← MK/Coach 개발
+   ├── 테스트 결과 (/quality/tests)           ← SGS/FULIN 5+1항목
+   ├── NC 관리 (/quality/nc)                 ← 불량·보상(CPS)
+   ├── 라벨 관리 (/labels)                   ← Coach/MK/KS 라벨 생성
+   └── Backing 재고 (/inventory/backing)     ← VN PDT 전용
+
+⚙️ 시스템 관리
+   ├── 아이템 마스터 (/master/items)
+   ├── 거래선(SP) (/master/suppliers)
+   ├── 컬러 마스터 (/master/colors)
+   ├── 가격 관리 (/master/prices)
+   ├── 코드 관리 (/admin/codes)              ← 18카테고리 code_master
+   └── 사용자 관리 (/admin/users)
+
+🤖 AI
+   └── AI 어시스턴트 (/ai)                   ← Phase 4
+```
+
+### 헤더 (개인/유틸리티 메뉴 — 전 직원 공통)
+
+```
+[공지]  [조직도]  [🔔 알림 3]  [Admin ▼]
+                                ├── 내 프로필
+                                ├── 알림 설정
+                                ├── 언어 설정
+                                └── 로그아웃
+```
+
+| 항목 | URL | 설명 |
+|------|-----|------|
+| 공지 | /announcements | 전사 공지 (시스템 점검, 업무 공지) |
+| 조직도 | /org-chart | 전 직원 조회용 (편집은 시스템 관리) |
+| 알림 | /notifications | 내 알림 센터 (미수금 경고, PI 미발행 등) |
+| 내 프로필 | /profile | 프로필 편집 (사진, 연락처, 직무) |
+| 알림 설정 | /profile/notifications | 알림 채널·빈도 설정 |
+| 언어 설정 | /profile/language | UI 언어 선택 (ko/en/vi) |
+
+### 재편 사유
+
+| 변경 | 이전 | 이후 | 사유 |
+|------|------|------|------|
+| 정규화 | 독립 그룹 | 오더 관리 흡수 | PO 파싱의 일부 (매뉴얼 1단계) |
+| ML | 개발/품질 | 생산 관리 이동 | STPO 발주 시 ML 차감 (매뉴얼 4단계) |
+| 라벨 | 독립 그룹 | 개발/품질 흡수 | 개발팀 업무 (매뉴얼 Part 3.5) |
+| 조직도 | 사이드바 | **헤더** 이동 | 전 직원 공통, 업무 메뉴와 성격 다름 |
+| 마스터 | 독립 그룹 | 시스템 관리 흡수 | 관리자 기능 |
+| i18n/알림규칙/Audit | 사이드바 | **제거** (Phase 2+) | 미구현 기능, 옵션 최소화 |
+| 알림/프로필/공지/로그아웃 | 사이드바 하단 | **헤더** 이동 | 개인 메뉴는 헤더가 표준 UX |
+
+---
+
 ## Screen 01: PO 수신함
 
 ### 1.1 화면 목적
@@ -644,6 +729,41 @@ D08 통합 위클리 38필드 기반. 솔토 ERP에서 가장 많이 사용되�
 
 **프리셋**: 역할별 기본 컬럼 구성을 미리 정의. D03 역할별 뷰와 연동.
 **저장**: 사용자별 컬럼 설정은 user_profiles.ui_settings JSONB에 저장.
+
+### 3.6a 기본 표시 컬럼 목록 (구현 필수 — 이 목록에 있는 것은 반드시 표시)
+
+**🔒 고정 컬럼 (5개)** — 항상 좌측 고정, 가로 스크롤 시에도 보임:
+
+| # | 컬럼명 | DB 필드 | 표시 형태 |
+|---|--------|---------|---------|
+| 1 | 상태 | status | 아이콘 (⚪🔵🟡🟠🟢🔴) |
+| 2 | 브랜드 | brand | 컬러 뱃지 (MK=파랑/Coach=보라/KS=핑크/국내=회색) |
+| 3 | 거래선(SP) | sp_id → kr_display_name | 텍스트, 볼드 |
+| 4 | 아이템 | item_id → common_name (MK: MK ARTICLE NAME) | 텍스트 |
+| 5 | 컬러 | color_id → color_name_en | 텍스트, 작은 글씨 |
+
+**📋 기본 표시 컬럼 (13개)** — 스크롤 영역, 기본 표시:
+
+| # | 컬럼명 | DB 필드 | 표시 형태 | 출처 |
+|---|--------|---------|---------|------|
+| 6 | PO# | po_number | 모노스페이스, 길면 말줄임 | MKO-001 col2 |
+| 7 | 구분 | division | 텍스트 (OUTLET/MAINLINE) | MKO-001 col23 |
+| 8 | 오더 수량 | order_qty_m | 숫자 (천단위 콤마) | MKO-001 col5 |
+| 9 | 출고 수량 | shipped_qty_m | 숫자 | MKO-001 col6 |
+| 10 | 잔여 수량 | open_qty_m | 숫자, **잔여>0 주황 강조** | MKO-001 col7 |
+| 11 | Selling | selling_price | 통화 (USD or KRW) | MKO-001 col16 |
+| 12 | Buying | buying_price | 통화 | MKO-001 col18 |
+| 13 | 공장 납기 | confirmed_xmill | 날짜 | MKO-001 col11 |
+| 14 | SP 납기 | sp_request_date | 날짜 | MKO-001 col10 |
+| 15 | 공장 | factory_id → factory_code | 텍스트, **미배정 빨강** | MKO-001 시트명 |
+| 16 | 목적지 | ship_to_destination | 텍스트 | MKO-001 col20 |
+| 17 | 운송 | ship_mode | 텍스트 (SEA/AIR) | MKO-001 col21 |
+| 18 | PI | pi_issued | 체크 (✅/-) | MKO-001 col14 |
+
+**합계: 고정 5 + 기본 13 = 18개 컬럼** (위클리 최초 로드 시 표시되는 컬럼)
+
+→ **구현 시 이 18개가 반드시 테이블에 표시되어야 함.**
+→ 나머지 20개 (INV#, STPO, ML, B&S, 테스트 등)는 컬럼 설정에서 사용자가 추가 가능.
 
 ### 3.7 인라인 편집
 
@@ -2698,6 +2818,295 @@ AI가 반환하는 데이터도 D03 §5 권한 매트릭스 적용:
 ---
 
 (Screen 16~20 풀 스펙은 위에 정의됨)
+
+---
+
+## Screen M1: 마스터 데이터 관리 (아이템/업체/컬러/가격)
+
+### M1.1 화면 목적
+Phase 0 핵심 — 아이템, 업체(SP), 컬러, 가격을 관리하는 화면.
+기존 프로젝트에는 `/master/products`, `/master/colors`, `/master/suppliers`, `/master/factories`, `/master/seasons` 5개 화면이 있었음.
+현재 설계에서 누락 → 추가.
+
+### M1.2 URL
+`/master` (메인) + `/master/items`, `/master/suppliers`, `/master/colors`, `/master/prices`
+
+### M1.3 참조 체인
+```
+[3차] D04 §1 items, item_aliases, color_variants, business_partners, price_lists
+[3차] D01 §2.1 Item/ItemAlias/ColorVariant/BusinessPartner 엔티티
+[2차] S01 전체 (마스터 데이터 체계)
+[1차] VNP-014 (솔토 전체 아이템 스펙 1,013행)
+[1차] MKO-002 (SP 목록)
+[1차] VNS-005 (SP별 Material Code 4체계)
+[기존] apps/web/src/_archive/app_old/master/* (5개 화면)
+[기존] apps/web/src/_archive/actions_old/products.ts (387줄)
+[기존] apps/web/src/_archive/actions_old/suppliers.ts
+[기존] apps/web/src/_archive/actions_old/colors.ts
+```
+
+### M1.4 화면 구성
+
+#### `/master/items` — 아이템 마스터
+
+```
+┌── 아이템 마스터 ──────────────────────────────────────────────────────┐
+│                                                                        │
+│  [+ 아이템 추가]  [Excel 가져오기]  [Excel 내보내기]                    │
+│  검색: [아이템명/코드...]  소재: [전체▼]  상태: [전체▼]                │
+│                                                                        │
+│  ┌── 테이블 ─────────────────────────────────────────────────────┐    │
+│  │ ID       │통칭          │소재│두께 │폭   │HS코드    │원산지│상태│    │
+│  │ SOLTO-001│Softer PVC 1.15│PVC│1.15│139.5│39211200 │KR   │ACTIVE│   │
+│  │ SOLTO-002│Nappa PU 0.78  │PU │0.78│150  │39211391 │KR   │ACTIVE│   │
+│  └───────────────────────────────────────────────────────────────┘    │
+│                                                                        │
+│  아이템 클릭 → 상세 패널:                                              │
+│  ┌── 상세 ──────────────────────────────────────────────────────┐    │
+│  │  기본 정보 (편집 가능): 통칭, 소재, 두께, 폭, 조성, 배킹 등    │    │
+│  │  Alias 목록: Coach T-79788-88 / MK SIG SM / FABMKS0000294   │    │
+│  │  [+ Alias 추가]                                               │    │
+│  │  연결된 컬러: BROWN, BLACK, NAVY, ... (컬러 카드)              │    │
+│  │  가격: Selling $10.20 / Buying $7.25 / FOB $8.55             │    │
+│  └──────────────────────────────────────────────────────────────┘    │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+**핵심**: 아이템 1개를 클릭하면 **Alias(이름 변형) + 컬러 + 가격**을 통합 조회 가능.
+→ INT-005 MK개발팀 #4 "개발/컨펌/TEST 통합 조회"의 마스터 데이터 버전.
+
+#### `/master/suppliers` — 거래선(SP) 마스터
+
+```
+┌── 거래선 마스터 ──────────────────────────────────────────────────────┐
+│                                                                        │
+│  뷰: [전체] [그룹] [공장] [포워더]  검색: [업체명...]                   │
+│                                                                        │
+│  ┌── 테이블 ─────────────────────────────────────────────────────┐    │
+│  │ ID     │법인명              │KR표기      │국가│유형  │결제  │브랜드│    │
+│  │ BP-001 │SUPERL (CAMBODIA)   │SUPERL(CAM)│KH │고객  │TT_60│MK,COACH│ │
+│  │ BP-002 │㈜유성 C&F           │유성       │KR │공장  │     │       │    │
+│  └───────────────────────────────────────────────────────────────┘    │
+│                                                                        │
+│  SP 클릭 → 그룹 계층 표시 (parent → children)                          │
+│  + 연결된 오더 현황 / 미수금 현황 / NC 이력 요약                       │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+**핵심**: SP 그룹 → 법인 → 공장 계층을 한 화면에서 관리.
+→ INT-001 "STELLA 하나인데 공장이 3개... 같이 묶여야 됨" 해결.
+
+### M1.5 API 명세
+
+#### `GET /api/master/items`
+```typescript
+{ search?: string, material_type?: string, status?: string, page?: number }
+→ { items: Item[], total: number }
+```
+
+#### `POST /api/master/items`
+```typescript
+{ item_id: string, common_name: string, material_type: string, ... }
+→ { item: Item }
+```
+
+#### `GET /api/master/items/{item_id}/aliases`
+```typescript
+→ { aliases: ItemAlias[] }
+```
+
+#### `GET /api/master/suppliers`
+```typescript
+{ search?: string, bp_type?: string, country?: string }
+→ { partners: BusinessPartner[], total: number }
+```
+
+---
+
+## Screen M2: Description 정규화 관리
+
+### M2.1 화면 목적
+토큰 사전 관리 + 미매칭 alias 확인 큐 + 매칭 통계.
+기존에 `/normalization/*` 3개 화면이 있었음.
+D06 §3.2 정규화 엔진의 관리 UI.
+
+### M2.2 URL
+`/normalization` (메인) + `/normalization/dictionary` (토큰 사전) + `/normalization/queue` (확인 큐)
+
+### M2.3 참조 체인
+```
+[3차] D06 §3.2 Description 정규화 엔진
+[3차] D04 §8.1 token_dictionary
+[3차] D09 Screen 02 (PO 파싱 정규화 3단계)
+[2차] S01 §1.2 (Description 정규화 규칙)
+[1차] INT-001 "업체마다 이름이 다 틀리고... 수기로 정리합니다"
+[1차] RPT-001 (Description 정규화 분석 보고서)
+[1차] INT-006 §48 (MK 약어 조합 규칙)
+[기존] apps/web/src/_archive/app_old/normalization/* (3개 화면)
+[기존] apps/web/src/_archive/actions_old/normalization.ts (412줄)
+```
+
+### M2.4 화면 구성
+
+#### `/normalization/dictionary` — 토큰 사전
+
+```
+┌── 토큰 사전 ──────────────────────────────────────────────────────────┐
+│                                                                        │
+│  카테고리: [전체▼]  검색: [토큰...]  [+ 토큰 추가]                     │
+│                                                                        │
+│  ┌── 테이블 ─────────────────────────────────────────────────────┐    │
+│  │ 토큰        │카테고리       │정규화 형태   │동의어              │ 순위│  │
+│  │ SIG         │PRODUCT_TYPE  │SIGNATURE    │SIG,SIGNATURE,시그  │ 10 │  │
+│  │ SM          │QUALITY       │SM           │SM,SMALL            │ 5  │  │
+│  │ DBLSD       │SIDED         │DOUBLE SIDED │DBLSD,DOUBLE SIDED  │ 3  │  │
+│  │ NAPPA PU    │BACKING       │NAPPA_PU     │NAPPA PU,나파PU     │ 2  │  │
+│  └───────────────────────────────────────────────────────────────┘    │
+│                                                                        │
+│  카테고리: BRAND_PREFIX / PRODUCT_TYPE / QUALITY / THICKNESS /          │
+│           WIDTH / SIDED / BACKING / PATTERN / MODIFIER / SEPARATOR     │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+#### `/normalization/queue` — 미매칭 확인 큐
+
+```
+┌── 확인 큐 (미매칭 Alias) ─────────────────────────────────────────────┐
+│                                                                        │
+│  미확인: 3건  확인완료: 45건  거부: 2건                                │
+│                                                                        │
+│  ┌── 대기 목록 ──────────────────────────────────────────────────┐   │
+│  │ 원본 Description             │ AI 추천 아이템    │신뢰도│ 출처 SP│ │
+│  │ MK SIG COATED TWILL SM (OUT) │ MK SIG SM (95%)  │ 0.95│ JS    │ │
+│  │   [✓ 승인]  [✗ 거부]  [다른 아이템 선택]                      │ │
+│  │─────────────────────────────────────────────────────────────│ │
+│  │ 棕色 SAFFIANO 0.8mm          │ 후보 3개 제시     │ 0.72│ POWER │ │
+│  │   [후보 1: SAFFIANO 0.8 (82%)]  [후보 2: SAFFIANO 0.6 (78%)] │ │
+│  │   [직접 검색]  [신규 아이템 등록]                              │ │
+│  └───────────────────────────────────────────────────────────────┘   │
+│                                                                        │
+│  ※ 승인 시 → item_aliases에 자동 등록 → 다음번 자동 매칭               │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+→ **D09 Screen 02(PO 파싱)의 정규화 부분을 독립 관리 화면으로 분리.**
+→ PO 파싱 시 미매칭 건이 여기에 쌓이고, 담당자가 일괄 처리.
+
+### M2.5 API 명세
+
+#### `GET /api/normalization/dictionary`
+```typescript
+{ category?: string, search?: string }
+→ { tokens: TokenDictItem[], total: number }
+```
+
+#### `GET /api/normalization/queue`
+```typescript
+{ status?: 'pending' | 'approved' | 'rejected' }
+→ { items: UnmatchedAlias[], total: number }
+```
+
+#### `POST /api/normalization/queue/{id}/approve`
+```typescript
+{ item_id: string, register_alias: boolean }
+→ { alias_id: number }
+```
+
+---
+
+## Screen M3: 라벨 관리
+
+### M3.1 화면 목적
+원단 라벨 + submission form 자동 생성.
+기존에 `/labels/*` 4개 화면 + `labels.ts` (310줄) + `label-templates.ts` + `label-pdf.tsx` 존재.
+INT-005: MK개발팀 #3 + 코치개발팀 #1 — 양팀 모두 요청.
+
+### M3.2 URL
+`/labels` (목록) + `/labels/create` (생성)
+
+### M3.3 참조 체인
+```
+[3차] D09 Screen 03 §3.8 행 컨텍스트 메뉴 "라벨 생성"
+[2차] S06 §1.2 (Coach 라벨: FOB 단가 포함, 1시트 2라벨)
+[2차] S02 §6 (라벨 + submission form 세트 생성 요구)
+[1차] COD-002 (KS 라벨 양식)
+[1차] COD-003 (Coach 라벨 양식: ST-RPFT115(S)-BX-E08)
+[1차] INT-005 MK개발 #3 (라벨 자동 생성), 코치개발 #1 (라벨+submission)
+[기존] apps/web/src/_archive/app_old/labels/* (4개)
+[기존] apps/web/src/_archive/actions_old/labels.ts (310줄)
+[기존] apps/web/src/_archive/lib_old/label-templates.ts
+[기존] apps/web/src/_archive/lib_old/label-pdf.tsx
+```
+
+### M3.4 화면 구성
+
+```
+┌── 라벨 관리 ──────────────────────────────────────────────────────────┐
+│                                                                        │
+│  [+ 라벨 생성]  [일괄 생성]  [이력]                                    │
+│                                                                        │
+│  ┌── 생성 폼 ────────────────────────────────────────────────────┐   │
+│  │ 브랜드: [MK ▼] / [Coach ▼] / [KS ▼]                          │   │
+│  │ 아이템: [검색 선택...]     컬러: [검색 선택...]                │   │
+│  │ 시즌: [FA FY27 ▼]        SP: [검색 선택...]                   │   │
+│  │                                                                │   │
+│  │ ← 선택 시 자동 채움:                                          │   │
+│  │ CM#: T-79788-88 (Coach) / Article: MK SIG SM (MK)            │   │
+│  │ P코드: P25888            Description: Softer1.15mm...         │   │
+│  │ FOB 단가: $10.20         SUPPLIER ARTICLE NO.: ST-RPFT115    │   │
+│  │                                                                │   │
+│  │ [미리보기]  [PDF 생성]  [라벨 + Submission 세트 생성]           │   │
+│  └────────────────────────────────────────────────────────────────┘   │
+│                                                                        │
+│  ※ Coach 라벨 ≠ KS 라벨 (별도 양식, COD-002/003)                      │
+│  ※ Coach 라벨에 FOB 단가 포함 ($10.2)                                  │
+│  ※ 1시트 2라벨 병렬 인쇄 구조                                          │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+### M3.5 API 명세
+
+#### `POST /api/labels/generate`
+```typescript
+{ brand: string, item_id: string, color_id: string, season: string, sp_id: string }
+→ { label_pdf_url: string, submission_pdf_url?: string }
+```
+
+---
+
+## 기존 코드 재활용 목록 (아카이브 → 현재 적용)
+
+### 즉시 재활용 가능 (구조 그대로, 스키마만 수정)
+
+| 기존 파일 | 줄 수 | 용도 | 적용 대상 | 수정 사항 |
+|---------|------|------|---------|---------|
+| `components_old/data-table.tsx` | 269 | TanStack Table 래퍼 | 전체 테이블 화면 | 타입만 새 스키마로 |
+| `components_old/global-search.tsx` | 241 | ⌘K 검색 (cmdk) | 헤더 GlobalSearch | 검색 대상 테이블 수정 |
+| `components_old/file-upload.tsx` | 155 | 드래그&드롭 업로드 | PO 업로드 `/po/inbox` | Storage 경로만 수정 |
+| `components_old/empty-state.tsx` | 34 | 빈 화면 안내 | 전 화면 | 그대로 사용 |
+| `components_old/error-state.tsx` | 22 | 에러 화면 | Error Boundary | 그대로 사용 |
+| `components_old/confirm-dialog.tsx` | 66 | 확인 다이얼로그 | 삭제/결재/취소 | 그대로 사용 |
+| `components_old/loading-button.tsx` | 21 | 로딩 버튼 | 전 액션 버튼 | 그대로 사용 |
+| `lib_old/toast-helpers.ts` | ~50 | Toast 유틸 | D10 §15 | sonner 래퍼 |
+| `lib_old/realtime.ts` | ~50 | Supabase Realtime | D10 §8 | 채널명만 수정 |
+
+### 참조 후 재작성 필요 (로직은 참고, 스키마/타입 전면 교체)
+
+| 기존 파일 | 줄 수 | 참조 대상 | 비고 |
+|---------|------|---------|------|
+| `lib_old/weekly-columns.ts` | ~100 | 위클리 컬럼 정의 | D08 38필드로 재정의 완료 (현재 page.tsx에 내장) |
+| `actions_old/order-lines.ts` | 376 | 위클리 CRUD 로직 | D04 sales_orders 스키마로 전면 재작성 |
+| `actions_old/shipment.ts` | 1,560 | 출하 비즈니스 로직 | 가장 방대 — 부분 재활용 |
+| `actions_old/bs.ts` | 829 | B&S 자동 생성 | SHP-003 매핑 로직 재활용 |
+| `actions_old/po.ts` | 1,072 | PO 파싱 | D06 정규화 엔진으로 재설계 |
+| `actions_old/normalization.ts` | 412 | 정규화 로직 | D06 §3.2 기반 재작성 |
+| `actions_old/labels.ts` | 310 | 라벨 생성 | PDF 생성 로직 재활용 |
+| `lib_old/label-templates.ts` | ~80 | 라벨 템플릿 | Coach/KS/MK 양식 재활용 |
+| `lib_old/label-pdf.tsx` | ~100 | 라벨 PDF | @react-pdf 로직 재활용 |
+| `lib_old/pi-excel.ts` | ~80 | PI Excel 생성 | xlsx 로직 재활용 |
+| `lib_old/ai-client.ts` | ~100 | AI SDK | Vercel AI SDK로 업그레이드 |
+| `components_old/notification-center.tsx` | 182 | 헤더 알림벨 | 새 notifications 테이블에 맞춰 수정 |
+| `components_old/app-sidebar.tsx` | 680 | 사이드바 | 현재 새로 작성됨 — 즐겨찾기 기능만 참조 |
 
 ---
 

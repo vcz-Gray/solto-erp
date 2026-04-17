@@ -8,7 +8,7 @@
 ## 현재 상태
 
 **시작일:** 2026-04-14  
-**마지막 업데이트:** 2026-04-15 (2차 갭 반영 완료!)  
+**마지막 업데이트:** 2026-04-16 (현업 요구사항 역검증 + 문서 체계 보강)  
 **1차 진행률:** 204 / 204개 파일 실질 분석 완료 ✅
 **2차 진행률:** S01~S08 Synthesis 8개 문서 작성 완료 ✅
 **2차 검증:** 전체 완료! ~201개 검증 → **~402건 누락** → synthesis/_GAPS.md에 기록
@@ -75,6 +75,61 @@
     - 환율: 한국수출입은행 Open API 자동 조회 + 매일 KST 09:30 스케줄 + 실패 시 전일 환율 폴백
     - Soft Delete: deleted_at + RLS 자동필터 (INT-002 "ARCHIVED 삭제 금지" 반영)
     - Feature Flags: Phase별 점진 배포 제어 (AI파싱/코멘트요약/CEO대시보드v2 등)
+
+**★ Phase 0 구현 착수 (2026-04-15):**
+  - 기존 코드 아카이브 완료 (75 migrations + 35 actions + 170 pages + 31 components + 9 libs → _archive/)
+  - **9개 새 Migration 작성** (52개 테이블 + 104 인덱스 + RLS + Audit 트리거 + 채번 시퀀스)
+  - **Shared Types** 5개 (api, auth, code-master, master-data) — **any 타입 0건**
+  - **Shared Utils** 3개 (format 7개 포매터, errors 3개 에러 클래스, constants)
+  - **Supabase Types** 수동 작성 (Database 타입, 핵심 테이블 Row/Insert/Update + Relationships)
+  - **Middleware** 업데이트 (D10 기반: Maintenance Mode, 역할별 라우트 접근, 보안 헤더)
+  - **RBAC** getUserContext (D03 역할×브랜드 + 필드 가시성)
+  - **Action Wrapper** createAction (인증+권한+에러+감사 자동)
+  - **Auth 페이지** 3개 (로그인, 가입=Server Action, 승인대기)
+  - **Dashboard** 사이드바(역할별 메뉴 필터) + 메인 페이지
+  - 타입 체크: ✅ shared + web 모두 통과
+
+**★ 퍼블리싱 완료 → 현업 역검증 (2026-04-16):**
+  - 25개 화면 목업 데이터 기반 퍼블리싱 (빌드 통과, 28페이지)
+  - **INT-005 역검증**: 33개 요구 중 ✅ 25(33%), ⚠️ 12(16%), 🔴 38(51%)
+  - **MKO-001 위클리 컬럼 검증**: 32컬럼 중 14개만 표시 (44%) → 18개 기본 표시 필요
+  - **근본 원인**: 구현 시 D09/D07/D08/1차 문서를 Read로 열어보지 않고 기억에 의존
+  - **해결**: CLAUDE.md §3.2 화면별 참조 체인 추가, §1.1 "구현 전 문서 열기" 절대 규칙
+  - **D09 보완**: §3.6a "기본 표시 18컬럼 목록" 정리 표 추가
+
+**★ 디자인 리뉴얼 + M1/M2/M3 화면 추가 (2026-04-16~17):**
+  - **3개 신규 화면 그룹** 추가: M1(마스터 데이터 4화면), M2(정규화 2화면), M3(라벨 1화면)
+  - **디자인 전면 리뉴얼**:
+    - Inter 폰트, 다크 사이드바(Lucide 아이콘 30개), card-elevated 유틸리티
+    - `erp-table` CSS 컴포넌트 (uppercase 헤더, 제브라 스트라이핑, nowrap)
+    - `badge-status` 9색 pill 시스템 (ring-inset 스타일)
+    - `erp-input`/`erp-select`/`erp-btn` 폼 컨트롤 통일
+  - **재활용 컴포넌트** 4개 아카이브 → 마이그레이션 (data-table, empty-state, confirm-dialog, loading-button)
+  - **총 31개 라우트**, TypeScript 통과, 전 라우트 200 OK
+
+**★ Server Action 템플릿 + DB 연결 (2026-04-17):**
+  - **Server Action 8개 파일** 생성 (master-data, orders, production, logistics, finance, dev-quality, normalization, admin)
+    - 조회 액션 대부분 완성, 생성/수정 액션 템플릿 (TODO 마킹)
+  - **리모트 DB 리셋** → D04 migration 9개 적용 (51개 테이블 + code_master 18카테고리 86개 seed)
+  - **`supabase gen types` 완료** → 3,407줄 자동 생성 타입, `as unknown as` 단언 전부 제거
+  - **useAction 훅** 작성 (로딩/에러/빈 상태 + mock fallback 패턴)
+  - **`/master/items` DB 연결 완료** — 레퍼런스 구현 (Server Action → service role client → 실제 DB)
+  - `createAction` 래퍼 보완 (public 옵션 → 비인증 접근 지원)
+
+**★ D09 역검증 (2026-04-17):**
+  - Screen 01~10 + 11~20 + M1~M3 + N1~N5 전수 검증
+  - **필드 완성도 ~55%, 기능 완성도 ~13%** (전 화면 mock 데이터, DB 연결 0→1개)
+  - 핵심 갭 TOP 10 식별: 인라인 편집, PO 파싱, PI 위저드, CEO 결재, 필터, 등록 폼, 상세 페이지 등
+  - 모든 페이지에 Server Action 존재하나 연결 안 됨 → `/master/items`를 레퍼런스로 패턴 확립
+
+**다음:**
+  1. **나머지 페이지 DB 연결** — master/items 패턴 따라 순차 전환
+  2. **인증 플로우** — 로그인/가입 실제 연결 → public 액션을 인증 필수로 전환
+  3. **위클리 인라인 편집** (D09 §3.7) — 가장 많이 쓰는 화면의 핵심 기능
+  4. **등록/수정 폼** — react-hook-form + zod 패턴 확립
+  5. **INT-005 미반영 건 보완** — 팀별 요구사항
+  4. DB 연동 후 실제 데이터 기반 화면 전환
+
   - **D09: 화면별 상세 기능 요구사항 정의서** 작성 완료
     - Screen 01: PO 수신함 (Gmail 동기화 + 수동 업로드, 3 API)
     - Screen 02: PO 파싱 상세 (AI OCR + 정규화 3단계 + 학습 피드백, 3 API, 8 에지케이스)

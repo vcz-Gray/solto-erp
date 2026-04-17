@@ -1,0 +1,309 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Refined light theme — warm grey undertone for premium feel */
+    --background: 220 14% 96%;
+    --foreground: 224 71% 4%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 71% 4%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 71% 4%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 220 9% 46%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 46%;
+    --accent: 220 14% 96%;
+    --accent-foreground: 224 71% 4%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --ring: 221 83% 53%;
+    --radius: 0.625rem;
+
+    /* Sidebar — dark elevated style */
+    --sidebar-background: 224 71% 4%;
+    --sidebar-foreground: 213 31% 91%;
+    --sidebar-primary: 221 83% 53%;
+    --sidebar-primary-foreground: 210 40% 98%;
+    --sidebar-accent: 215 28% 17%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 215 28% 17%;
+    --sidebar-ring: 221 83% 53%;
+    --sidebar-muted: 220 9% 46%;
+
+    /* ERP table */
+    --table-cell-padding: 0.5rem;
+    --base-font-size: 0.875rem;
+    --row-shipped: 142 76% 95%;
+    --row-cancelled: 0 0% 95%;
+  }
+
+  .dark {
+    --background: 224 71% 4%;
+    --foreground: 210 40% 98%;
+    --card: 215 28% 9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 215 28% 9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 215 28% 17%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 215 28% 17%;
+    --muted-foreground: 218 11% 65%;
+    --accent: 215 28% 17%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 63% 31%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 215 28% 17%;
+    --input: 215 28% 17%;
+    --ring: 224 64% 33%;
+
+    --sidebar-background: 224 71% 3%;
+    --sidebar-foreground: 213 31% 91%;
+    --sidebar-primary: 221 83% 53%;
+    --sidebar-primary-foreground: 210 40% 98%;
+    --sidebar-accent: 215 28% 12%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 215 28% 12%;
+    --sidebar-ring: 221 83% 53%;
+
+    --row-shipped: 142 76% 8%;
+    --row-cancelled: 0 0% 12%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-size: var(--base-font-size);
+    font-feature-settings: "rlig" 1, "calt" 1, "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+/* Premium card elevation */
+@layer utilities {
+  .card-elevated {
+    @apply bg-card rounded-xl border shadow-sm;
+    box-shadow:
+      0 1px 2px 0 rgb(0 0 0 / 0.03),
+      0 1px 6px -1px rgb(0 0 0 / 0.02);
+  }
+
+  .card-elevated:hover {
+    box-shadow:
+      0 1px 3px 0 rgb(0 0 0 / 0.06),
+      0 2px 8px -1px rgb(0 0 0 / 0.04);
+  }
+
+  .glass {
+    backdrop-filter: blur(12px) saturate(180%);
+    -webkit-backdrop-filter: blur(12px) saturate(180%);
+  }
+}
+
+/* ─── ERP Data Table System ─── */
+@layer components {
+  /* Table wrapper — used inside card-elevated */
+  .erp-table {
+    @apply w-full text-sm;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  /* Header row */
+  .erp-table thead th {
+    @apply text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground;
+    padding: 10px 14px;
+    background: hsl(var(--muted) / 0.5);
+    border-bottom: 1px solid hsl(var(--border));
+    white-space: nowrap;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  .erp-table thead th:first-child {
+    border-top-left-radius: calc(var(--radius) - 1px);
+  }
+
+  .erp-table thead th:last-child {
+    border-top-right-radius: calc(var(--radius) - 1px);
+  }
+
+  /* Alignment helpers (applied on th/td) */
+  .erp-table [data-align="center"],
+  .erp-table .text-center { text-align: center; }
+  .erp-table [data-align="right"],
+  .erp-table .text-right { text-align: right; }
+
+  /* Body rows */
+  .erp-table tbody tr {
+    transition: background-color 0.1s ease;
+  }
+
+  .erp-table tbody tr:hover {
+    background: hsl(var(--primary) / 0.03);
+  }
+
+  /* Zebra striping — every other row */
+  .erp-table tbody tr:nth-child(even) {
+    background: hsl(var(--muted) / 0.25);
+  }
+
+  .erp-table tbody tr:nth-child(even):hover {
+    background: hsl(var(--primary) / 0.04);
+  }
+
+  /* Cells */
+  .erp-table tbody td {
+    padding: 10px 14px;
+    border-bottom: 1px solid hsl(var(--border) / 0.5);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  /* Last row no border */
+  .erp-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  /* Clickable row */
+  .erp-table tbody tr.cursor-pointer:hover {
+    background: hsl(var(--primary) / 0.05);
+  }
+
+  .erp-table tbody tr[data-selected="true"],
+  .erp-table tbody tr.row-selected {
+    background: hsl(var(--primary) / 0.06);
+  }
+
+  /* Monospace cells */
+  .erp-table .cell-mono {
+    font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.75rem;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* ─── Status Badge System ─── */
+@layer components {
+  .badge-status {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium leading-none;
+    letter-spacing: 0.01em;
+  }
+
+  .badge-green  { @apply bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/10; }
+  .badge-yellow { @apply bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/10; }
+  .badge-red    { @apply bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/10; }
+  .badge-blue   { @apply bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/10; }
+  .badge-purple { @apply bg-purple-50 text-purple-700 ring-1 ring-inset ring-purple-600/10; }
+  .badge-orange { @apply bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-600/10; }
+  .badge-gray   { @apply bg-gray-100 text-gray-600 ring-1 ring-inset ring-gray-500/10; }
+  .badge-cyan   { @apply bg-cyan-50 text-cyan-700 ring-1 ring-inset ring-cyan-600/10; }
+  .badge-pink   { @apply bg-pink-50 text-pink-700 ring-1 ring-inset ring-pink-600/10; }
+}
+
+/* ─── Form Controls (consistent across ERP) ─── */
+@layer components {
+  .erp-input {
+    @apply h-8 rounded-lg border bg-card px-3 text-xs transition-shadow;
+    @apply placeholder:text-muted-foreground;
+    @apply focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/30;
+  }
+
+  .erp-select {
+    @apply h-8 rounded-lg border bg-card px-2 pr-7 text-xs appearance-none cursor-pointer;
+    @apply focus:outline-none focus:ring-2 focus:ring-primary/20;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+    background-position: right 0.35rem center;
+    background-repeat: no-repeat;
+    background-size: 1.25em 1.25em;
+  }
+
+  .erp-btn {
+    @apply h-8 px-3.5 rounded-lg text-xs font-medium transition-all duration-150;
+    @apply focus:outline-none focus:ring-2 focus:ring-primary/20;
+  }
+
+  .erp-btn-primary {
+    @apply erp-btn bg-primary text-primary-foreground shadow-sm;
+    @apply hover:opacity-90 active:scale-[0.98];
+  }
+
+  .erp-btn-secondary {
+    @apply erp-btn border bg-card;
+    @apply hover:bg-muted/60 active:bg-muted;
+  }
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted-foreground) / 0.2);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.35);
+}
+
+/* Selection */
+::selection {
+  background: hsl(var(--primary) / 0.15);
+  color: hsl(var(--foreground));
+}
+
+/* Print styles */
+@media print {
+  .no-print,
+  nav,
+  aside {
+    display: none !important;
+  }
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+  body {
+    font-size: 9pt;
+  }
+  .print-break-before {
+    page-break-before: always;
+  }
+  .print-avoid-break {
+    page-break-inside: avoid;
+  }
+  .print-landscape {
+    @page {
+      size: A4 landscape;
+    }
+  }
+}

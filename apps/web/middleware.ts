@@ -1,96 +1,118 @@
-import { createMiddlewareClient } from '@solto/supabase/middleware';
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
+import { createMiddlewareClient } from '@solto/supabase/middleware'
+import type { Database } from '@solto/supabase/types'
+import { NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
 
-// Rate limiting: IP별 요청 카운트 (메모리 기반, Edge 인스턴스별)
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const RATE_LIMIT = 60; // 분당 60회
-const RATE_WINDOW = 60_000; // 1분
-
-// 인증 불필요 경로
-const PUBLIC_PATHS = ['/login', '/register', '/pending', '/api/health'];
-
-// 관리자 전용 경로
-const ADMIN_PATHS = ['/admin'];
-
-function isPublicPath(pathname: string): boolean {
-    return PUBLIC_PATHS.some((p) => pathname.startsWith(p));
-}
+// ============================================================
+// Rate Limiting (D10 §1.1 Layer 1)
+// ============================================================
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>()
+const RATE_LIMIT = 60
+const RATE_WINDOW = 60_000
 
 function checkRateLimit(ip: string): boolean {
-    const now = Date.now();
-    const entry = rateLimitMap.get(ip);
+  const now = Date.now()
+  const entry = rateLimitMap.get(ip)
+  if (!entry || now > entry.resetAt) {
+    rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW })
+    return true
+  }
+  entry.count++
+  return entry.count <= RATE_LIMIT
+}
 
-    if (!entry || now > entry.resetAt) {
-        rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW });
-        return true;
-    }
+// ============================================================
+// 경로 분류
+// ============================================================
+const PUBLIC_PATHS = ['/login', '/register', '/pending', '/api/health', '/maintenance']
+const ADMIN_PATHS = ['/admin']
+const MAINTENANCE_MODE = process.env.MAINTENANCE_MODE === 'true'
 
-    entry.count++;
-    return entry.count <= RATE_LIMIT;
+function isPublicPath(pathname: string): boolean {
+  return PUBLIC_PATHS.some((p) => pathname.startsWith(p))
+}
+
+// D03 §1.2: 메뉴 접근 권한 (역할별 라우트 제한)
+const ROUTE_ACCESS: Record<string, string[]> = {
+  '/admin':      ['admin'],
+  '/finance':    ['admin', 'executive', 'accounting', 'shipping', 'vn_finance', 'vn_sales'],
+  '/quality':    ['admin', 'executive', 'mk_dev', 'coach_dev', 'vn_pdt_test', 'vn_pdt_mk', 'vn_pdt_quality', 'vn_dev'],
 }
 
 function hasRouteAccess(role: string, pathname: string): boolean {
-    // 관리자 페이지는 admin만 접근 가능
-    if (ADMIN_PATHS.some((p) => pathname.startsWith(p))) {
-        return role === 'admin';
+  for (const [routePrefix, allowedRoles] of Object.entries(ROUTE_ACCESS)) {
+    if (pathname.startsWith(routePrefix)) {
+      return allowedRoles.includes(role)
     }
-    // 그 외 모든 페이지는 인증된 사용자 접근 가능
-    return true;
+  }
+  return true // 명시되지 않은 경로는 인증만 확인
 }
 
+// ============================================================
+// Middleware 본체
+// ============================================================
 export async function middleware(req: NextRequest) {
-    const { pathname } = req.nextUrl;
+  const { pathname } = req.nextUrl
 
-    // 1. Rate Limiting
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-    if (!checkRateLimit(ip)) {
-        return new NextResponse('Too Many Requests', { status: 429 });
-    }
+  // 0. Maintenance Mode (D10 §26)
+  if (MAINTENANCE_MODE && !pathname.startsWith('/maintenance') && !pathname.startsWith('/api/health')) {
+    return NextResponse.redirect(new URL('/maintenance', req.url))
+  }
 
-    // 2. 공개 경로는 인증 불필요
-    if (isPublicPath(pathname)) {
-        const response = NextResponse.next();
-        const supabase = createMiddlewareClient(req, response);
-        await supabase.auth.getUser();
-        return response;
-    }
+  // 1. Rate Limiting
+  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
+  if (!checkRateLimit(ip)) {
+    return new NextResponse('Too Many Requests', { status: 429 })
+  }
 
-    // 3. Supabase Auth 세션 검증 (getUser로 JWT 실제 검증)
-    const response = NextResponse.next();
-    const supabase = createMiddlewareClient(req, response);
-    const {
-        data: { user },
-        error,
-    } = await supabase.auth.getUser();
+  // 2. 공개 경로
+  if (isPublicPath(pathname)) {
+    const response = NextResponse.next()
+    const supabase = createMiddlewareClient(req, response)
+    await supabase.auth.getUser()
+    return response
+  }
 
-    if (error || !user) {
-        const loginUrl = new URL('/login', req.url);
-        loginUrl.searchParams.set('redirect', pathname);
-        return NextResponse.redirect(loginUrl);
-    }
+  // 3. 인증 검증
+  const response = NextResponse.next()
+  const supabase = createMiddlewareClient(req, response)
+  const { data: { user }, error } = await supabase.auth.getUser()
 
-    // 4. is_active 확인
-    const role = user.app_metadata?.role as string | undefined;
-    const { data: profile } = await supabase
-        .from('user_profiles')
-        .select('is_active')
-        .eq('id', user.id)
-        .single();
+  if (error || !user) {
+    const loginUrl = new URL('/login', req.url)
+    loginUrl.searchParams.set('redirect', pathname)
+    return NextResponse.redirect(loginUrl)
+  }
 
-    if (!profile?.is_active) {
-        return NextResponse.redirect(new URL('/pending', req.url));
-    }
+  // 4. 활성 상태 확인
+  type ProfileRow = Pick<
+    Database['public']['Tables']['user_profiles']['Row'],
+    'is_active' | 'role' | 'locale' | 'timezone'
+  >
+  const { data: profile } = await supabase
+    .from('user_profiles')
+    .select('is_active, role, locale, timezone')
+    .eq('id', user.id)
+    .single<ProfileRow>()
 
-    // 5. 역할 기반 접근 제어
-    const userRole = role || 'user';
-    if (!hasRouteAccess(userRole, pathname)) {
-        return new NextResponse('Forbidden', { status: 403 });
-    }
+  if (!profile?.is_active) {
+    return NextResponse.redirect(new URL('/pending', req.url))
+  }
 
-    return response;
+  // 5. 역할 기반 라우트 접근 제어
+  const userRole = profile.role || 'viewer'
+  if (!hasRouteAccess(userRole, pathname)) {
+    return new NextResponse('Forbidden', { status: 403 })
+  }
+
+  // 6. 보안 헤더 (D10 §13)
+  response.headers.set('X-Frame-Options', 'DENY')
+  response.headers.set('X-Content-Type-Options', 'nosniff')
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+
+  return response
 }
 
 export const config = {
-    matcher: ['/((?!_next/static|_next/image|favicon.ico|api/health).*)'],
-};
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|api/health).*)'],
+}

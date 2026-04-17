@@ -1,116 +1,99 @@
-// 마스터 데이터 타입 정의
+/**
+ * 마스터 데이터 타입 (D04 §1)
+ */
 
-export type Brand = 'MK' | 'COACH' | 'KS';
-export type ProductType = 'SIGNATURE' | 'PRINT' | 'SOLID' | 'METALLIC' | 'FLOATER' | 'SAFFIANO';
-export type UnitType = 'M' | 'YD' | 'KG';
-export type ActiveStatus = 'ACTIVE' | 'INACTIVE';
-export type ProductStatus = 'ACTIVE' | 'INACTIVE' | 'DEVELOPING';
-export type SeasonType = 'Spring' | 'Fall' | 'Trans' | 'Resort' | 'Holiday';
-export type SeasonStatus = 'ACTIVE' | 'CLOSED';
-export type FactoryType = '원단' | '전사지' | '가공';
-export type POFormat = 'PDF' | 'XLS' | 'XLSX' | 'EMAIL' | 'IMG';
-
-export interface Product {
-    id: string;
-    internal_code: string;
-    canonical_name: string;
-    brand: Brand;
-    product_type: ProductType;
-    thickness_mm: number | null;
-    width_cm: number | null;
-    backing_type: string | null;
-    is_double_sided: boolean;
-    coach_t_code: string | null;
-    moq: number | null;
-    unit: UnitType;
-    status: ProductStatus;
-    created_at: string;
-    updated_at: string;
-    created_by: string | null;
-    updated_by: string | null;
-    deleted_at: string | null;
+/** 아이템 */
+export interface Item {
+  item_id: string
+  common_name: string
+  material_type: string
+  thickness_mm: number | null
+  weight_gsm: number | null
+  full_width_cm: number | null
+  cutable_width_cm: number | null
+  composition: string | null
+  backing_type: string | null
+  backing_code: string | null
+  film_code: string | null
+  pattern_scale: string | null
+  has_script: string | null
+  hs_code: string
+  country_of_origin: string
+  is_recycled: boolean
+  old_cm_number: string | null
+  new_cm_number: string | null
+  moq_sample_m: number
+  moq_production_m: number
+  lead_time_sample_weeks: number
+  lead_time_production_weeks: number
+  pdt_leadtime_weeks: number | null
+  m_per_roll: number | null
+  kg_per_roll: number | null
+  kg_per_m: number | null
+  status: 'ACTIVE' | 'ARCHIVED' | 'DISCONTINUED'
 }
 
-export interface ProductAlias {
-    id: string;
-    product_id: string;
-    supplier_id: string | null;
-    alias_name: string;
-    confidence: number | null;
-    verified: boolean | null;
-    verified_by: string | null;
-    verified_at: string | null;
-    created_at: string | null;
+/** 아이템 Alias */
+export interface ItemAlias {
+  alias_id: number
+  item_id: string
+  context_type: 'BRAND' | 'SP' | 'INTERNAL'
+  context_id: string
+  alias_code: string | null
+  alias_name: string | null
+  alias_type: string
+  is_primary: boolean
 }
 
-export interface Color {
-    id: string;
-    canonical_name: string;
-    p_code: string | null;
-    hex_code: string | null;
-    brand: Brand;
-    status: ActiveStatus;
-    created_at: string;
-    updated_at: string;
-    created_by: string | null;
-    updated_by: string | null;
-    deleted_at: string | null;
+/** 컬러 변형 */
+export interface ColorVariant {
+  color_id: string
+  item_id: string
+  color_name_en: string
+  color_name_zh_tw: string | null
+  color_name_zh_cn: string | null
+  pantone_code: string | null
+  coach_p_code: string | null
+  coach_cmp: string | null
+  pu_color_code: string | null
+  season_introduced: string | null
+  season_expiry: string | null
+  status: 'ACTIVE' | 'CARRY_OVER' | 'EXPIRED' | 'ARCHIVED'
 }
 
-export interface ColorAlias {
-    id: string;
-    color_id: string;
-    supplier_id: string | null;
-    alias_name: string;
-    confidence: number;
-    verified: boolean;
-    verified_by: string | null;
-    verified_at: string | null;
-    created_at: string;
+/** 거래처 (SP/공장/포워더 통합) */
+export interface BusinessPartner {
+  bp_id: string
+  bp_type: string
+  bp_level: string
+  parent_bp_id: string | null
+  legal_name: string
+  kr_display_name: string | null
+  vn_display_name: string | null
+  country: string
+  address: string | null
+  currency: string
+  payment_terms: string
+  payment_terms_days: number | null
+  solto_vendor_code: string | null
+  po_prefix: string | null
+  material_code_system: string | null
+  fob_port: string | null
+  tax_id: string | null
+  has_own_erp: boolean
+  contact_name: string | null
+  contact_email: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  brands?: string[]  // bp_brands JOIN 결과
 }
 
-export interface Supplier {
-    id: string;
-    name: string;
-    short_name: string;
-    country: string | null;
-    region: string | null;
-    brand_domain: string[] | null;
-    po_format: string | null;
-    payment_terms: string | null;
-    contact_email: string | null;
-    contact_name: string | null;
-    sap_vendor_no: string | null;
-    group_id: string | null;
-    status: string | null;
-    created_at: string | null;
-    updated_at: string | null;
-    created_by: string | null;
-    updated_by: string | null;
-    deleted_at: string | null;
-}
-
-export interface Factory {
-    id: string;
-    name: string;
-    location: string | null;
-    country: string | null;
-    factory_type: FactoryType | null;
-    capacity_monthly: number | null;
-    specialties: string[] | null;
-    status: ActiveStatus;
-    created_at: string;
-    updated_at: string;
-}
-
-export interface Season {
-    id: string;
-    code: string;
-    brand: string;
-    year: number;
-    season_type: string;
-    fy_code: string | null;
-    status: string | null;
-    created_at: string | null;
-    updated_at: string | null;
+/** 솔토 법인 */
+export interface SoltoEntity {
+  entity_id: string
+  legal_name: string
+  entity_type: 'CORPORATION' | 'PERSONAL' | 'VN_DTP'
+  functional_currency: string
+  tax_id: string | null
+  bank_account: string | null
+  routing_rule: string | null
 }
