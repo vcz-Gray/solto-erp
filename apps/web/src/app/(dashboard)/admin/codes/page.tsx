@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * 코드 관리 (code_master) — D09 Screen 19
+ * 코드 관리 — D09 Screen 19
  * 참조: D04a code_master 18카테고리, D09 §19 좌측 카테고리 + 우측 코드
  *
  * ★ DB 연결 완료 — getCodeMaster Server Action 사용
@@ -56,7 +56,7 @@ export default function CodesPage() {
     <div className="p-6 space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">코드 관리 (code_master)</h1>
+          <h1 className="text-xl font-semibold tracking-tight">코드 관리</h1>
           <p className="text-sm text-muted-foreground mt-0.5">18개 카테고리 룩업 코드를 관리합니다</p>
         </div>
       </div>

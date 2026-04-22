@@ -46,6 +46,9 @@ interface MenuItem {
     href: string;
     icon: LucideIcon;
     roles?: string[];
+    /** 활성 상태 판별용 prefix (기본: href). 하위 페이지가 있는 메뉴에서 사용.
+     *  예: PO 관리(href=/po)는 /po/parse/[id]에서도 활성 → matchPrefix='/po' */
+    matchPrefix?: string;
 }
 
 interface MenuGroup {
@@ -76,26 +79,17 @@ const MENU_GROUPS: MenuGroup[] = [
     },
 
     // ── ①②③ 오더 관리 (핵심 플로우) ──
+    // PO 파싱(/po/parse)은 PO 관리에서 행 클릭으로 진입하는 하위 화면 (D09 §1.4)
+    // 미매칭 확인(/product-codes/queue)는 PO 파싱 중 미매칭 발생 시 진입
+    // 제품 코드 관리(/product-codes) — 오더 관리 그룹 내
     {
         label: '오더 관리',
         defaultOpen: true,
         items: [
             { label: '통합 위클리', href: '/weekly', icon: CalendarRange },
-            { label: 'PO 수신함', href: '/po/inbox', icon: Mail },
-            { label: 'PO 파싱', href: '/po/parse', icon: ScanSearch },
+            { label: 'PO 관리', href: '/po', icon: Mail },
             { label: 'PI 관리', href: '/pi', icon: FileText },
-            {
-                label: '정규화 사전',
-                href: '/normalization/dictionary',
-                icon: BookOpen,
-                roles: ['admin', 'mk_order', 'coach_order'],
-            },
-            {
-                label: '정규화 큐',
-                href: '/normalization/queue',
-                icon: ListChecks,
-                roles: ['admin', 'mk_order', 'coach_order'],
-            },
+            { label: '제품 코드 관리', href: '/product-codes', icon: BookOpen, roles: ['admin', 'mk_order', 'coach_order'] },
         ],
     },
 
@@ -308,9 +302,10 @@ function SidebarGroup({
     group: MenuGroup & { items: MenuItem[] };
     pathname: string;
 }) {
-    const hasActiveChild = group.items.some(
-        (item) => pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)),
-    );
+    const hasActiveChild = group.items.some((item) => {
+        const prefix = item.matchPrefix ?? item.href;
+        return pathname === item.href || (prefix !== '/' && pathname.startsWith(prefix));
+    });
     const [isOpen, setIsOpen] = useState(group.defaultOpen ?? hasActiveChild);
 
     return (
@@ -327,9 +322,10 @@ function SidebarGroup({
             {isOpen && (
                 <div className="mt-0.5 space-y-0.5">
                     {group.items.map((item) => {
+                        const prefix = item.matchPrefix ?? item.href;
                         const isActive =
                             pathname === item.href ||
-                            (item.href !== '/' && pathname.startsWith(item.href));
+                            (prefix !== '/' && pathname.startsWith(prefix));
                         const Icon = item.icon;
 
                         return (

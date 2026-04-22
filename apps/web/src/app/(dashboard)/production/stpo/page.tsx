@@ -20,7 +20,7 @@ export default function STPOPage() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">STPO (공장 발주)</h1>
+        <h1 className="text-2xl font-bold">STPO 발주</h1>
         <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">
           + 새 STPO 생성
         </button>

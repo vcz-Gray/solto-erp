@@ -23,7 +23,7 @@ export default function POInboxPage() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">PO 수신함</h1>
+        <h1 className="text-2xl font-bold">PO 관리</h1>
         <div className="flex gap-3">
           <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">
             수동 업로드

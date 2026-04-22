@@ -20,6 +20,7 @@ import {
   Globe,
   ChevronDown,
 } from 'lucide-react'
+import { Breadcrumb } from '@/components/breadcrumb'
 
 interface HeaderProps {
   userName: string
@@ -39,8 +40,8 @@ export function Header({ userName, userRole }: HeaderProps) {
 
   return (
     <header className="h-12 border-b bg-card flex items-center justify-between px-5 shrink-0">
-      {/* 좌측: 빈공간 (또는 브레드크럼) */}
-      <div />
+      {/* 좌측: 브레드크럼 */}
+      <Breadcrumb />
 
       {/* 우측: 개인/유틸리티 메뉴 */}
       <div className="flex items-center gap-1">

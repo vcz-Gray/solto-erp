@@ -15,7 +15,7 @@ export default function MLPage() {
 
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-bold">ML (잔여재고) 관리</h1>
+      <h1 className="text-2xl font-bold">ML 관리</h1>
 
       <div className="grid gap-4 md:grid-cols-3">
         <div className="card-elevated p-4">

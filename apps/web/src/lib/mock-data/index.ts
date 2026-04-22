@@ -337,7 +337,7 @@ export const MOCK_NC = [
 export const MOCK_NOTIFICATIONS = [
   { id: '1', type: 'SYSTEM', category: 'receivable_overdue', title: '미수금 60일 초과', body: 'JS CORPORATION $28,000 (72일 경과)', link: '/finance/receivables', is_read: false, created_at: '2026-04-15T10:23:00Z' },
   { id: '2', type: 'SYSTEM', category: 'pi_overdue', title: 'PI 3일 초과 미발행', body: 'SO-2026-000002, SO-2026-000005 — 2건', link: '/weekly?pi_overdue=true', is_read: false, created_at: '2026-04-15T09:50:00Z' },
-  { id: '3', type: 'TASK', category: 'po_parsed', title: 'PO 파싱 완료', body: 'POWER LOONG — 2건', link: '/po/inbox', is_read: false, created_at: '2026-04-15T09:30:00Z' },
+  { id: '3', type: 'TASK', category: 'po_parsed', title: 'PO 파싱 완료', body: 'POWER LOONG — 2건', link: '/po', is_read: false, created_at: '2026-04-15T09:30:00Z' },
   { id: '4', type: 'APPROVAL', category: 'bs_approval', title: 'B&S 결재 요청', body: '4월 2주차 B&S 결재 요청 (출고팀)', link: '/finance/bs', is_read: true, created_at: '2026-04-14T16:00:00Z' },
 ]
 

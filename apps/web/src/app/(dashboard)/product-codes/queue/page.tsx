@@ -59,8 +59,8 @@ export default function NormalizationQueuePage() {
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">확인 큐 (미매칭 Alias)</h1>
-          <p className="text-sm text-muted-foreground mt-1">PO 파싱 시 자동 매칭 실패한 Description을 확인/승인합니다</p>
+          <h1 className="text-2xl font-bold">미매칭 확인</h1>
+          <p className="text-sm text-muted-foreground mt-1">PO 파싱 시 자동 매칭에 실패한 원단명을 확인하고 매핑합니다</p>
         </div>
       </div>
 

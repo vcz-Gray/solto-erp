@@ -22,7 +22,7 @@ const LOW_THRESHOLD = 0.05
 export default function DTPPage() {
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-bold">DTP / 잉크 관리</h1>
+      <h1 className="text-2xl font-bold">DTP/잉크</h1>
       <p className="text-sm text-muted-foreground">VN Design팀 — SKS INTERNATIONAL CO., LTD.</p>
 
       {/* 잉크 재고 */}

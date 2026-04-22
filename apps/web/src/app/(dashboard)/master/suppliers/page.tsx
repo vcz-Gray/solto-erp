@@ -45,7 +45,7 @@ export default function MasterSuppliersPage() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">거래선(SP) 마스터</h1>
+        <h1 className="text-2xl font-bold">거래선(SP)</h1>
         <div className="flex gap-2">
           <button className="erp-btn-primary">+ 거래선 추가</button>
           <button className="erp-btn-secondary">Excel 내보내기</button>

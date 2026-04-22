@@ -18,11 +18,11 @@
 
 📋 오더 관리 (①②③)
    ├── 통합 위클리 (/weekly)                 ← 핵심 화면 (38필드)
-   ├── PO 수신함 (/po/inbox)                ← Gmail 수집 + 수동
+   ├── PO 관리 (/po)                ← Gmail 수집 + 수동
    ├── PO 파싱 (/po/parse)                  ← AI 자동 매핑
    ├── PI 관리 (/pi)                         ← SP별 PI 생성·발송
-   ├── 정규화 사전 (/normalization/dictionary) ← 토큰 매핑 관리
-   └── 정규화 큐 (/normalization/queue)       ← 미매칭 승인
+   ├── 정규화 사전 (/product-codes) ← 토큰 매핑 관리
+   └── 정규화 큐 (/product-codes/queue)       ← 미매칭 승인
 
 🏭 생산 관리 (④⑤)
    ├── STPO 발주 (/production/stpo)          ← ML 차감 + 공장 발주
@@ -91,14 +91,14 @@
 
 ---
 
-## Screen 01: PO 수신함
+## Screen 01: PO 관리
 
 ### 1.1 화면 목적
 SP로부터 이메일/수동으로 수신된 PO 파일을 관리하는 진입점.
 Gmail API 자동 수집 + 수동 업로드 두 경로.
 
 ### 1.2 URL
-`/po/inbox`
+`/po`
 
 ### 1.3 접근 권한
 - R01(MK 오더), R02(Coach 오더): 전체 접근
@@ -108,7 +108,7 @@ Gmail API 자동 수집 + 수동 업로드 두 경로.
 ### 1.4 화면 레이아웃
 
 ```
-┌── PO 수신함 ──────────────────────────────────────────────────────────┐
+┌── PO 관리 ──────────────────────────────────────────────────────────┐
 │                                                                        │
 │  [수동 업로드 ▲]  [Gmail 동기화 🔄]  필터: [상태 ▼] [기간 ▼] [SP ▼]   │
 │                                                                        │
@@ -188,8 +188,8 @@ Gmail에서 새 PO 이메일 동기화.
 }
 ```
 
-#### `GET /api/po/inbox`
-PO 수신함 목록 조회.
+#### `GET /api/po`
+PO 관리 목록 조회.
 
 ```typescript
 // Query params
@@ -466,7 +466,7 @@ AI가 파싱한 PO 결과를 사용자가 확인/수정하고, 아이템 정규�
 │  - SO-2026-004568: MK SIG MD / BLACK / 300m               │
 │  - SO-2026-004569: MK SAFFIANO 0.8 / BROWN / 200m        │
 │                                                            │
-│  [위클리에서 보기]  [PO 수신함으로]  [다음 PO 파싱]          │
+│  [위클리에서 보기]  [PO 관리으로]  [다음 PO 파싱]          │
 └────────────────────────────────────────────────────────────┘
 ```
 
@@ -2926,12 +2926,12 @@ Phase 0 핵심 — 아이템, 업체(SP), 컬러, 가격을 관리하는 화면.
 ## Screen M2: Description 정규화 관리
 
 ### M2.1 화면 목적
-토큰 사전 관리 + 미매칭 alias 확인 큐 + 매칭 통계.
+제품 코드 관리 + 미매칭 alias 확인 큐 + 매칭 통계.
 기존에 `/normalization/*` 3개 화면이 있었음.
 D06 §3.2 정규화 엔진의 관리 UI.
 
 ### M2.2 URL
-`/normalization` (메인) + `/normalization/dictionary` (토큰 사전) + `/normalization/queue` (확인 큐)
+`/normalization` (메인) + `/product-codes` (토큰 사전) + `/product-codes/queue` (확인 큐)
 
 ### M2.3 참조 체인
 ```
@@ -2948,7 +2948,7 @@ D06 §3.2 정규화 엔진의 관리 UI.
 
 ### M2.4 화면 구성
 
-#### `/normalization/dictionary` — 토큰 사전
+#### `/product-codes` — 토큰 사전
 
 ```
 ┌── 토큰 사전 ──────────────────────────────────────────────────────────┐
@@ -2968,7 +2968,7 @@ D06 §3.2 정규화 엔진의 관리 UI.
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-#### `/normalization/queue` — 미매칭 확인 큐
+#### `/product-codes/queue` — 미매칭 확인 큐
 
 ```
 ┌── 확인 큐 (미매칭 Alias) ─────────────────────────────────────────────┐
@@ -2994,19 +2994,19 @@ D06 §3.2 정규화 엔진의 관리 UI.
 
 ### M2.5 API 명세
 
-#### `GET /api/normalization/dictionary`
+#### `GET /api/product-codes`
 ```typescript
 { category?: string, search?: string }
 → { tokens: TokenDictItem[], total: number }
 ```
 
-#### `GET /api/normalization/queue`
+#### `GET /api/product-codes/queue`
 ```typescript
 { status?: 'pending' | 'approved' | 'rejected' }
 → { items: UnmatchedAlias[], total: number }
 ```
 
-#### `POST /api/normalization/queue/{id}/approve`
+#### `POST /api/product-codes/queue/{id}/approve`
 ```typescript
 { item_id: string, register_alias: boolean }
 → { alias_id: number }
@@ -3082,7 +3082,7 @@ INT-005: MK개발팀 #3 + 코치개발팀 #1 — 양팀 모두 요청.
 |---------|------|------|---------|---------|
 | `components_old/data-table.tsx` | 269 | TanStack Table 래퍼 | 전체 테이블 화면 | 타입만 새 스키마로 |
 | `components_old/global-search.tsx` | 241 | ⌘K 검색 (cmdk) | 헤더 GlobalSearch | 검색 대상 테이블 수정 |
-| `components_old/file-upload.tsx` | 155 | 드래그&드롭 업로드 | PO 업로드 `/po/inbox` | Storage 경로만 수정 |
+| `components_old/file-upload.tsx` | 155 | 드래그&드롭 업로드 | PO 업로드 `/po` | Storage 경로만 수정 |
 | `components_old/empty-state.tsx` | 34 | 빈 화면 안내 | 전 화면 | 그대로 사용 |
 | `components_old/error-state.tsx` | 22 | 에러 화면 | Error Boundary | 그대로 사용 |
 | `components_old/confirm-dialog.tsx` | 66 | 확인 다이얼로그 | 삭제/결재/취소 | 그대로 사용 |
