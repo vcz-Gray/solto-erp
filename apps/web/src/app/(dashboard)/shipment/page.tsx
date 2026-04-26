@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import { formatDate } from '@solto/shared'
 
 const MOCK_SHIPMENTS = [
@@ -10,33 +11,37 @@ const MOCK_SHIPMENTS = [
 ]
 
 const PIPELINE_STAGES = ['BOOKING_REQUESTED', 'PACKED', 'SHIPPED', 'DELIVERED'] as const
-const STAGE_LABELS: Record<string, string> = {
-  BOOKING_REQUESTED: '부킹 대기', PACKED: '패킹 완료', SHIPPED: '출하 완료', DELIVERED: '인도',
+const STAGE_KEYS: Record<string, string> = {
+  BOOKING_REQUESTED: 'kanban_booking',
+  PACKED: 'kanban_packing',
+  SHIPPED: 'kanban_shipped',
+  DELIVERED: 'kanban_delivered',
 }
 
 export default function ShipmentPage() {
+  const t = useTranslations('shipment')
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">출하 스케줄</h1>
+        <h1 className="text-2xl font-bold">{t('title')}</h1>
         <div className="flex gap-3">
-          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">+ 출하 등록</button>
-          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">자동 부킹</button>
+          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('register')}</button>
+          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('auto_booking')}</button>
         </div>
       </div>
 
-      {/* 칸반 뷰 */}
       <div className="grid grid-cols-4 gap-4">
-        {PIPELINE_STAGES.map(stage => {
-          const items = MOCK_SHIPMENTS.filter(s => s.status === stage)
+        {PIPELINE_STAGES.map((stage) => {
+          const items = MOCK_SHIPMENTS.filter((s) => s.status === stage)
           return (
             <div key={stage} className="space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">{STAGE_LABELS[stage]}</h3>
+                <h3 className="text-sm font-semibold">{t(STAGE_KEYS[stage]!)}</h3>
                 <span className="text-xs bg-muted px-1.5 py-0.5 rounded">{items.length}</span>
               </div>
               <div className="space-y-2 min-h-[100px]">
-                {items.map(s => (
+                {items.map((s) => (
                   <div key={s.id} className="card-elevated p-3 hover:shadow-md transition-shadow cursor-pointer">
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-sm font-medium">{s.sp}</span>
@@ -47,17 +52,17 @@ export default function ShipmentPage() {
                       }`}>{s.brand}</span>
                     </div>
                     <p className="text-xs text-muted-foreground">{s.qty}m / {s.mode}</p>
-                    <p className="text-xs text-muted-foreground">ETD: {formatDate(s.etd)}</p>
+                    <p className="text-xs text-muted-foreground">{t('etd')}: {formatDate(s.etd)}</p>
                     {s.cutoff && (
                       <p className="text-xs text-orange-600 font-medium mt-1">
-                        ⚠️ Cutoff: {s.cutoff}
+                        ⚠️ {t('cutoff')}: {s.cutoff}
                       </p>
                     )}
                   </div>
                 ))}
                 {items.length === 0 && (
                   <div className="flex items-center justify-center h-20 text-xs text-muted-foreground border border-dashed rounded">
-                    없음
+                    {t('empty_stage')}
                   </div>
                 )}
               </div>

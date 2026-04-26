@@ -1,14 +1,17 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import { MOCK_ORG } from '@/lib/mock-data'
 
 export default function OrgChartPage() {
+  const t = useTranslations('org_chart')
+
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-bold">조직도</h1>
+      <h1 className="text-2xl font-bold">{t('title')}</h1>
 
       <div className="space-y-8">
-        {MOCK_ORG.departments.map(dept => (
+        {MOCK_ORG.departments.map((dept) => (
           <div key={dept.id} className="space-y-4">
             <div className="flex items-center gap-2">
               <span className="text-xl">{dept.location === 'KR' ? '🇰🇷' : '🇻🇳'}</span>
@@ -17,7 +20,7 @@ export default function OrgChartPage() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {dept.children.map(team => (
+              {dept.children.map((team) => (
                 <div key={team.id} className="card-elevated p-4">
                   <h3 className="font-semibold mb-3">{team.name}</h3>
                   {team.members.length > 0 ? (
@@ -39,7 +42,7 @@ export default function OrgChartPage() {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-sm text-muted-foreground">인원 미등록</p>
+                    <p className="text-sm text-muted-foreground">{t('no_members')}</p>
                   )}
                 </div>
               ))}

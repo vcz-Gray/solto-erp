@@ -1916,6 +1916,44 @@ export type Database = {
           },
         ]
       }
+      password_reset_tokens: {
+        Row: {
+          created_at: string | null
+          email: string
+          expires_at: string
+          ip_address: string | null
+          token: string
+          used_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          email: string
+          expires_at: string
+          ip_address?: string | null
+          token?: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          email?: string
+          expires_at?: string
+          ip_address?: string | null
+          token?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "password_reset_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payables: {
         Row: {
           amount: number
@@ -3021,6 +3059,38 @@ export type Database = {
         }
         Relationships: []
       }
+      system_settings: {
+        Row: {
+          description: string | null
+          key: string
+          updated_at: string | null
+          updated_by: string | null
+          value: Json
+        }
+        Insert: {
+          description?: string | null
+          key: string
+          updated_at?: string | null
+          updated_by?: string | null
+          value: Json
+        }
+        Update: {
+          description?: string | null
+          key?: string
+          updated_at?: string | null
+          updated_by?: string | null
+          value?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "system_settings_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       test_results: {
         Row: {
           abrasion_taber: string | null
@@ -3148,12 +3218,64 @@ export type Database = {
         }
         Relationships: []
       }
+      user_audit_events: {
+        Row: {
+          created_at: string | null
+          event_type: string
+          id: string
+          ip_address: string | null
+          metadata: Json | null
+          performed_by: string | null
+          user_agent: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          event_type: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json | null
+          performed_by?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          event_type?: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json | null
+          performed_by?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_audit_events_performed_by_fkey"
+            columns: ["performed_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_audit_events_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_profiles: {
         Row: {
+          approval_status: string | null
           approved_at: string | null
           approved_by: string | null
           avatar_url: string | null
           created_at: string | null
+          deactivated_at: string | null
+          deactivated_by: string | null
+          deactivation_reason: string | null
           deleted_at: string | null
           department_id: string | null
           display_name: string | null
@@ -3164,18 +3286,28 @@ export type Database = {
           last_login_at: string | null
           locale: string | null
           location: string | null
+          mfa_backup_codes: string[] | null
+          mfa_enabled: boolean | null
+          mfa_enrolled_at: string | null
+          mfa_required: boolean | null
+          mfa_secret: string | null
           notification_settings: Json | null
           phone: string | null
+          rejection_reason: string | null
           role: string
           timezone: string | null
           ui_settings: Json | null
           updated_at: string | null
         }
         Insert: {
+          approval_status?: string | null
           approved_at?: string | null
           approved_by?: string | null
           avatar_url?: string | null
           created_at?: string | null
+          deactivated_at?: string | null
+          deactivated_by?: string | null
+          deactivation_reason?: string | null
           deleted_at?: string | null
           department_id?: string | null
           display_name?: string | null
@@ -3186,18 +3318,28 @@ export type Database = {
           last_login_at?: string | null
           locale?: string | null
           location?: string | null
+          mfa_backup_codes?: string[] | null
+          mfa_enabled?: boolean | null
+          mfa_enrolled_at?: string | null
+          mfa_required?: boolean | null
+          mfa_secret?: string | null
           notification_settings?: Json | null
           phone?: string | null
+          rejection_reason?: string | null
           role?: string
           timezone?: string | null
           ui_settings?: Json | null
           updated_at?: string | null
         }
         Update: {
+          approval_status?: string | null
           approved_at?: string | null
           approved_by?: string | null
           avatar_url?: string | null
           created_at?: string | null
+          deactivated_at?: string | null
+          deactivated_by?: string | null
+          deactivation_reason?: string | null
           deleted_at?: string | null
           department_id?: string | null
           display_name?: string | null
@@ -3208,14 +3350,27 @@ export type Database = {
           last_login_at?: string | null
           locale?: string | null
           location?: string | null
+          mfa_backup_codes?: string[] | null
+          mfa_enabled?: boolean | null
+          mfa_enrolled_at?: string | null
+          mfa_required?: boolean | null
+          mfa_secret?: string | null
           notification_settings?: Json | null
           phone?: string | null
+          rejection_reason?: string | null
           role?: string
           timezone?: string | null
           ui_settings?: Json | null
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "user_profiles_deactivated_by_fkey"
+            columns: ["deactivated_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "user_profiles_department_id_fkey"
             columns: ["department_id"]

@@ -161,3 +161,40 @@ VNS-017에서 발견한 25개 포워더 + SP별 Cut-off/ETD/T/T:
 | Cut-off/포워더 | VNS-017(25개+시간+VESSEL), PO-020(AWOT), INT-005(부킹자동화), INT-007(NSE/SPC) |
 | 국내 출하 | INT-001(원화/세금계산서), SHP-013(거래명세표), INT-002(SIMONE 분리출고) |
 | PACKING STATUS | VNS-002(pending/packed/shipped) |
+
+---
+
+## 🆕 2026-04-22 INT-010 추가 반영
+
+### 실출하일 자동 반영 (핵심 흐름)
+
+**기존**: 위클리의 `actual_ship_date` 필드는 수기 입력
+
+**변경**: 인보이스 발행이 **진실의 원천(Source of Truth)**이 되고, 위클리는 조회만
+```
+인보이스 발행 → shipments.actual_ship_date 기록
+             ↓
+위클리 actual_ship_date 필드 자동 갱신
+```
+
+### 분할 출고 (1 Order → N Shipments)
+
+같은 주문 내에서도 여러 번 출고가 나갈 수 있다 (인보이스도 여러 개).
+
+**표시 요구**:
+1. 위클리 한 행의 실출하일 컬럼에 **복수 날짜** 표시
+   - 예: `2026-03-10, 2026-03-25` 또는 축약 `3/10 외 1건`
+2. 실출하일 컬럼 클릭 시 **분할 출고 상세 팝오버** — 각 인보이스별 날짜·수량
+3. 분할 출고 시 **출고 수량 + 잔여 수량** 동시 표시
+   - 예: 1,000m 완료 + 500m 예정
+
+**스키마 관계**:
+- `sales_orders` ↔ `shipments` = 1:N
+- `shipments` ↔ `invoices` = 1:1 또는 1:N (1 출하 = 복수 인보이스 가능, 법인/개인 구분)
+
+**위클리 집계 쿼리 필요**:
+- `actual_ship_dates[]`: shipments 집계
+- `shipped_qty_total`: shipments의 qty 합계
+- `remaining_qty`: order_qty - shipped_qty_total
+
+**출처**: INT-010 §7

@@ -341,3 +341,39 @@ MK SIG SEMI LUX SM + BROWN
 | 포워더 | VNS-017(25개), PO-020(AWOT), INT-007 |
 | 컬러 | PO-004/007/008/023(다국어), VNV-002(PU COLOR CODE), VNS-003(KS T코드), COD-006(SR#/PO-CODE) |
 | 원단 물성 | VNS-007/008/009(GW/CBM), VNP-005(PVC/PU/GP4) |
+
+
+---
+
+## 🆕 2026-04-22 INT-010 추가 반영
+
+### 컬러 유효성 관리 (신규 요구)
+
+**현실**: 같은 "BROWN" 컬러도 매년 바이어(MK/Coach) 컨펌 재승인이 필요하다. 유효기간이 끝나면 해당 컬러로 새 오더 진행 불가.
+
+**요구**:
+- 위클리 각 행의 컬러 옆에 **유효성 상태 칩** 표시
+  - 🟢 유효 / 🟡 만료 임박 (D-30) / 🔴 만료 / ⚪ 미컨펌
+- MK 컬러 스탠다드는 **4시즌 유효** (기존 확인 사항)
+
+**스키마 보완 필요**:
+- `color_variants.confirmed_at` (바이어 승인일)
+- `color_variants.expires_at` (유효기간 종료일)
+- `color_variants.buyer_approval_id` (승인 이력 FK)
+
+### 단가 관리 대폭 확장 (핵심)
+
+**현실**: 단가는 같은 제품이어도 **기간·재고 유형·수량 구간**에 따라 다르게 설정된다. 같은 PO 내에서도 서로 다른 단가로 수량을 나눌 수 있다.
+
+**단가 결정 요인**:
+1. **기간**: 시즌별/연도별 조정
+2. **재고 유형**: 신규 생산 단가 vs ML 재고 단가 (ML은 이전 시즌 단가 유지)
+3. **수량 구간**: 볼륨 할인
+4. **특수 조건**: 써차지(긴급 생산 가산금), Tooling cost (Coach)
+
+**스키마 보완 필요**:
+- `price_lists` 확장: item_id + sp_id + effective_from/to + **price_source** (NEW/ML/CARRY_OVER) + volume_tier
+- `sales_orders.price_source` 필드 추가 → 위클리/PI 행 분리 기준
+- 같은 PO 내 단가 분리 → 위클리에 **동일 po_number로 복수 행**
+
+**출처**: INT-010 §3, §4

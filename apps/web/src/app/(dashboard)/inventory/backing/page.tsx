@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import { formatNumber, formatDate } from '@solto/shared'
 
 const MOCK_BACKING = [
@@ -12,55 +13,57 @@ const MOCK_BACKING = [
 const LOW_THRESHOLD = 100
 
 export default function BackingPage() {
-  const lowStock = MOCK_BACKING.filter(b => b.est_after < LOW_THRESHOLD)
+  const t = useTranslations('backing')
+
+  const lowStock = MOCK_BACKING.filter((b) => b.est_after < LOW_THRESHOLD)
 
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-bold">Backing 재고 (FULIN)</h1>
-      <p className="text-sm text-muted-foreground">FULIN Backing 소재 재고 관리 — 보고 체인: FULIN → Selena(VN) → James(KR)</p>
+      <h1 className="text-2xl font-bold">{t('title')}</h1>
+      <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
 
       <div className="grid gap-4 md:grid-cols-3">
         <div className="card-elevated p-4">
-          <p className="text-sm text-muted-foreground">총 Backing 아이템</p>
-          <p className="text-2xl font-bold">{MOCK_BACKING.length}종</p>
+          <p className="text-sm text-muted-foreground">{t('kpi_total')}</p>
+          <p className="text-2xl font-bold">{MOCK_BACKING.length}</p>
         </div>
         <div className="card-elevated p-4">
-          <p className="text-sm text-muted-foreground">부족 경고</p>
-          <p className="text-2xl font-bold text-red-600">{lowStock.length}건</p>
+          <p className="text-sm text-muted-foreground">{t('kpi_low')}</p>
+          <p className="text-2xl font-bold text-red-600">{lowStock.length}</p>
         </div>
         <div className="card-elevated p-4">
-          <p className="text-sm text-muted-foreground">생산 진행</p>
-          <p className="text-2xl font-bold">{MOCK_BACKING.filter(b => b.producing > 0).length}건</p>
+          <p className="text-sm text-muted-foreground">{t('kpi_producing')}</p>
+          <p className="text-2xl font-bold">{MOCK_BACKING.filter((b) => b.producing > 0).length}</p>
         </div>
       </div>
 
       <div className="flex gap-3">
-        <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">재고 업데이트</button>
-        <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">발주 요청</button>
-        <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">James에게 보고</button>
+        <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('update_stock')}</button>
+        <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('request_order')}</button>
+        <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('report_to_kr')}</button>
       </div>
 
       <div className="card-elevated">
         <table className="erp-table">
           <thead>
             <tr>
-              <th className="text-left">Backing 아이템</th>
-              <th className="text-left">공급자</th>
-              <th className="text-right">현재 재고(m)</th>
-              <th className="text-right">현재 생산(m)</th>
-              <th className="text-right">예상 잔여(m)</th>
-              <th className="text-right">다음 LOT(m)</th>
-              <th className="text-left">입고 예정</th>
-              <th className="text-center">상태</th>
+              <th className="text-left">{t('col_item')}</th>
+              <th className="text-left">{t('col_supplier')}</th>
+              <th className="text-right">{t('col_stock')}</th>
+              <th className="text-right">{t('col_producing')}</th>
+              <th className="text-right">{t('col_est_after')}</th>
+              <th className="text-right">{t('col_next_lot')}</th>
+              <th className="text-left">{t('col_next_date')}</th>
+              <th className="text-center">{t('col_status')}</th>
             </tr>
           </thead>
           <tbody>
-            {MOCK_BACKING.map(b => {
+            {MOCK_BACKING.map((b) => {
               const isLow = b.est_after < LOW_THRESHOLD
               return (
                 <tr key={b.id} className={`border-t hover:bg-muted/30 ${isLow ? 'bg-red-50' : ''}`}>
                   <td className="font-medium">{b.item}</td>
-                  <td className="">{b.supplier}</td>
+                  <td>{b.supplier}</td>
                   <td className="text-right cell-mono">{formatNumber(b.stock)}</td>
                   <td className="text-right cell-mono">{b.producing > 0 ? formatNumber(b.producing) : '-'}</td>
                   <td className={`p-2 text-right font-mono ${isLow ? 'text-red-600 font-bold' : ''}`}>
@@ -71,8 +74,8 @@ export default function BackingPage() {
                   <td className="text-xs">{formatDate(b.next_date)}</td>
                   <td className="text-center">
                     {isLow
-                      ? <span className="badge-status badge-red">발주 필요</span>
-                      : <span className="badge-status badge-green">정상</span>}
+                      ? <span className="badge-status badge-red">{t('status_low')}</span>
+                      : <span className="badge-status badge-green">{t('status_normal')}</span>}
                   </td>
                 </tr>
               )

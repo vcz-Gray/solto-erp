@@ -6,10 +6,8 @@ import {
     LayoutDashboard,
     CalendarRange,
     Mail,
-    ScanSearch,
     FileText,
     BookOpen,
-    ListChecks,
     Factory,
     Package,
     Film,
@@ -28,13 +26,17 @@ import {
     Users,
     UserCog,
     Settings,
+    Languages,
     Bot,
     ChevronDown,
-    type LucideIcon,
-    Clock,
+    PanelLeftClose,
+    PanelLeftOpen,
     MapPin,
+    type LucideIcon,
 } from 'lucide-react';
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@solto/ui';
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 
 interface SidebarProps {
     userRole: string;
@@ -42,17 +44,18 @@ interface SidebarProps {
 }
 
 interface MenuItem {
-    label: string;
+    /** i18n 키 (예: 'menu.dashboard') */
+    labelKey: string;
     href: string;
     icon: LucideIcon;
     roles?: string[];
-    /** 활성 상태 판별용 prefix (기본: href). 하위 페이지가 있는 메뉴에서 사용.
-     *  예: PO 관리(href=/po)는 /po/parse/[id]에서도 활성 → matchPrefix='/po' */
+    /** 활성 상태 판별용 prefix (기본: href). 하위 페이지가 있는 메뉴에서 사용. */
     matchPrefix?: string;
 }
 
 interface MenuGroup {
-    label: string;
+    /** i18n 키 (예: 'menu.group_orders') */
+    labelKey: string;
     items: MenuItem[];
     defaultOpen?: boolean;
 }
@@ -71,147 +74,154 @@ interface MenuGroup {
  * - CEO 원칙 "옵션 최소화" 준수
  */
 const MENU_GROUPS: MenuGroup[] = [
-    // ── 대시보드 ──
     {
-        label: '대시보드',
+        labelKey: 'group_dashboard',
         defaultOpen: true,
-        items: [{ label: '대시보드', href: '/', icon: LayoutDashboard }],
+        items: [{ labelKey: 'dashboard', href: '/', icon: LayoutDashboard }],
     },
-
-    // ── ①②③ 오더 관리 (핵심 플로우) ──
     // PO 파싱(/po/parse)은 PO 관리에서 행 클릭으로 진입하는 하위 화면 (D09 §1.4)
     // 미매칭 확인(/product-codes/queue)는 PO 파싱 중 미매칭 발생 시 진입
-    // 제품 코드 관리(/product-codes) — 오더 관리 그룹 내
     {
-        label: '오더 관리',
+        labelKey: 'group_orders',
         defaultOpen: true,
         items: [
-            { label: '통합 위클리', href: '/weekly', icon: CalendarRange },
-            { label: 'PO 관리', href: '/po', icon: Mail },
-            { label: 'PI 관리', href: '/pi', icon: FileText },
-            { label: '제품 코드 관리', href: '/product-codes', icon: BookOpen, roles: ['admin', 'mk_order', 'coach_order'] },
+            { labelKey: 'weekly', href: '/weekly', icon: CalendarRange },
+            { labelKey: 'po', href: '/po', icon: Mail, matchPrefix: '/po' },
+            { labelKey: 'pi', href: '/pi', icon: FileText },
+            {
+                labelKey: 'product_codes',
+                href: '/product-codes',
+                icon: BookOpen,
+                roles: ['admin', 'mk_order', 'coach_order'],
+            },
         ],
     },
-
-    // ── ④⑤ 생산 관리 ──
     {
-        label: '생산 관리',
+        labelKey: 'group_production',
         items: [
-            { label: 'STPO 발주', href: '/production/stpo', icon: Factory },
-            { label: 'ML 관리', href: '/inventory/ml', icon: Package },
-            { label: '전사지 관리', href: '/production/film', icon: Film },
+            { labelKey: 'stpo', href: '/production/stpo', icon: Factory },
+            { labelKey: 'ml', href: '/inventory/ml', icon: Package },
+            { labelKey: 'film', href: '/production/film', icon: Film },
             {
-                label: 'DTP/잉크',
+                labelKey: 'dtp',
                 href: '/production/dtp',
                 icon: Printer,
                 roles: ['admin', 'vn_design'],
             },
         ],
     },
-
-    // ── ⑥⑦ 출하 관리 ──
     {
-        label: '출하 관리',
+        labelKey: 'group_shipping',
         items: [
-            { label: '출하 스케줄', href: '/shipment', icon: Ship },
-            { label: '인보이스', href: '/shipment/invoice', icon: Receipt },
+            { labelKey: 'shipment', href: '/shipment', icon: Ship },
+            { labelKey: 'invoice', href: '/shipment/invoice', icon: Receipt },
         ],
     },
-
-    // ── ⑧ 정산 ──
     {
-        label: '정산',
+        labelKey: 'group_finance',
         items: [
             {
-                label: 'B&S',
+                labelKey: 'bs',
                 href: '/finance/bs',
                 icon: DollarSign,
                 roles: ['admin', 'executive', 'accounting', 'shipping', 'vn_finance'],
             },
             {
-                label: '물품대 (매출채권)',
+                labelKey: 'receivables',
                 href: '/finance/receivables',
                 icon: BarChart3,
                 roles: ['admin', 'executive', 'accounting', 'vn_finance'],
             },
             {
-                label: 'Debit Note',
+                labelKey: 'debit_notes',
                 href: '/finance/debit-notes',
                 icon: CreditCard,
                 roles: ['admin', 'accounting', 'vn_finance', 'vn_design'],
             },
         ],
     },
-
-    // ── 개발/품질 ──
     {
-        label: '개발/품질',
+        labelKey: 'group_quality',
         items: [
-            { label: '컬러 트라이얼', href: '/development/trials', icon: Palette },
-            { label: '테스트 결과', href: '/quality/tests', icon: FlaskConical },
-            { label: 'NC 관리', href: '/quality/nc', icon: AlertTriangle },
+            { labelKey: 'trials', href: '/development/trials', icon: Palette },
+            { labelKey: 'tests', href: '/quality/tests', icon: FlaskConical },
+            { labelKey: 'nc', href: '/quality/nc', icon: AlertTriangle },
             {
-                label: '라벨 관리',
+                labelKey: 'labels',
                 href: '/labels',
                 icon: Tag,
                 roles: ['admin', 'development', 'mk_order', 'coach_order', 'vn_pdt_mk'],
             },
             {
-                label: 'Backing 재고',
+                labelKey: 'backing',
                 href: '/inventory/backing',
                 icon: Layers,
                 roles: ['admin', 'vn_pdt_quality', 'vn_pdt_mk'],
             },
         ],
     },
-
-    // ── 시스템 관리 (마스터 + 조직 + 관리자) ──
     {
-        label: '시스템 관리',
+        labelKey: 'group_admin',
         items: [
             {
-                label: '아이템 마스터',
+                labelKey: 'items',
                 href: '/master/items',
                 icon: Database,
                 roles: ['admin', 'executive', 'mk_order', 'coach_order', 'development'],
             },
             {
-                label: '거래선(SP)',
+                labelKey: 'suppliers',
                 href: '/master/suppliers',
                 icon: Users,
                 roles: ['admin', 'executive', 'mk_order', 'coach_order', 'shipping'],
             },
             {
-                label: '컬러 마스터',
+                labelKey: 'colors',
                 href: '/master/colors',
                 icon: Palette,
                 roles: ['admin', 'executive', 'development', 'vn_design'],
             },
             {
-                label: '가격 관리',
+                labelKey: 'prices',
                 href: '/master/prices',
                 icon: DollarSign,
                 roles: ['admin', 'executive', 'accounting'],
             },
-            { label: '코드 관리', href: '/admin/codes', icon: Settings, roles: ['admin'] },
-            { label: '사용자 관리', href: '/admin/users', icon: UserCog, roles: ['admin'] },
+            { labelKey: 'codes', href: '/admin/codes', icon: Settings, roles: ['admin'] },
+            { labelKey: 'users', href: '/admin/users', icon: UserCog, roles: ['admin'] },
+            { labelKey: 'i18n', href: '/admin/i18n', icon: Languages, roles: ['admin'] },
         ],
     },
-
-    // ── AI (Phase 4) ──
     {
-        label: 'AI',
-        items: [{ label: 'AI 어시스턴트', href: '/ai', icon: Bot }],
+        labelKey: 'group_ai',
+        items: [{ labelKey: 'ai', href: '/ai', icon: Bot }],
     },
 ];
 
+const COLLAPSED_KEY = 'solto.sidebar.collapsed';
+
 export function Sidebar({ userRole }: SidebarProps) {
     const pathname = usePathname();
+    const tMenu = useTranslations('menu');
 
     const filteredGroups = MENU_GROUPS.map((group) => ({
         ...group,
         items: group.items.filter((item) => !item.roles || item.roles.includes(userRole)),
     })).filter((group) => group.items.length > 0);
+
+    // 사이드바 축소 상태 (localStorage 영속화)
+    const [collapsed, setCollapsed] = useState(false);
+    useEffect(() => {
+        const saved = localStorage.getItem(COLLAPSED_KEY);
+        if (saved === '1') setCollapsed(true);
+    }, []);
+    const toggleCollapsed = () => {
+        setCollapsed((prev) => {
+            const next = !prev;
+            localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0');
+            return next;
+        });
+    };
 
     const [currentTime, setCurrentTime] = useState(new Date());
 
@@ -254,43 +264,75 @@ export function Sidebar({ userRole }: SidebarProps) {
     ];
 
     return (
-        <aside className="flex h-full w-[240px] flex-col bg-[hsl(var(--sidebar-background))] text-[hsl(var(--sidebar-foreground))] select-none">
-            {/* Logo */}
-            <div className="flex h-14 items-center gap-2.5 px-5 border-b border-white/[0.06]">
+        <aside
+            className={`flex h-full flex-col bg-[hsl(var(--sidebar-background))] text-[hsl(var(--sidebar-foreground))] select-none transition-[width] duration-200 ${
+                collapsed ? 'w-[80px]' : 'w-[240px]'
+            }`}
+        >
+            {/* Logo + 토글 버튼 (최상단) */}
+            <div
+                className={`flex items-center border-b border-white/[0.06] ${
+                    collapsed
+                        ? 'justify-center px-2 flex-col h-16 p-2 space-y-1'
+                        : 'h-14 justify-between px-4'
+                }`}
+            >
                 <img src="/images/logo.png" alt="Solto ERP Logo" className="h-9 w-auto" />
+                <button
+                    onClick={toggleCollapsed}
+                    className="flex h-8 w-8 items-center justify-center rounded-md text-white/50 hover:text-white hover:bg-white/[0.06] transition-colors"
+                    title={collapsed ? tMenu('expand') : tMenu('collapse')}
+                >
+                    {collapsed ? (
+                        <PanelLeftOpen className="h-[18px] w-[18px]" />
+                    ) : (
+                        <PanelLeftClose className="h-[18px] w-[18px]" />
+                    )}
+                </button>
             </div>
 
             {/* Menu */}
-            <nav className="flex-1 overflow-y-auto py-3 px-3">
-                {filteredGroups.map((group) => (
-                    <SidebarGroup key={group.label} group={group} pathname={pathname} />
-                ))}
-            </nav>
+            <TooltipProvider delayDuration={200}>
+                <nav
+                    className={`flex-1 overflow-y-auto overflow-x-hidden py-3 ${collapsed ? 'px-0' : 'px-3'}`}
+                >
+                    {filteredGroups.map((group) => (
+                        <SidebarGroup
+                            key={group.labelKey}
+                            group={group}
+                            pathname={pathname}
+                            collapsed={collapsed}
+                        />
+                    ))}
+                </nav>
+            </TooltipProvider>
 
-            {/* Time */}
-            <div className="flex flex-col justify-center p-3 border-t border-white/[0.06]">
-                <div className="grid grid-cols-2 gap-2 mt-2 w-full">
-                    {locations.map((loc) => {
-                        const { date, time } = formatDateTime(loc.zone);
-                        return (
-                            <div key={loc.label} className="flex flex-col gap-0.5">
-                                <div className="flex items-center justify-center gap-1 text-[11px]">
-                                    <MapPin className="size-3 text-red-600" />
-                                    <span className="font-medium truncate w-[75px] text-white/80">
-                                        {loc.label}
+            {/* Time — collapsed 상태에서는 숨김 */}
+            {!collapsed && (
+                <div className="flex flex-col justify-center p-3 border-t border-white/[0.06]">
+                    <div className="grid grid-cols-2 gap-2 mt-2 w-full">
+                        {locations.map((loc) => {
+                            const { date, time } = formatDateTime(loc.zone);
+                            return (
+                                <div key={loc.label} className="flex flex-col gap-0.5">
+                                    <div className="flex items-center justify-center gap-1 text-[11px]">
+                                        <MapPin className="size-3 text-red-600" />
+                                        <span className="font-medium truncate w-[75px] text-white/80">
+                                            {loc.label}
+                                        </span>
+                                    </div>
+                                    <span className="flex justify-center text-[10px] font-mono font-semibold text-white">
+                                        {date}
+                                    </span>
+                                    <span className="flex justify-center text-[12px] font-mono font-bold text-white">
+                                        {time}
                                     </span>
                                 </div>
-                                <span className="flex justify-center text-[10px] font-mono font-semibold text-white">
-                                    {date}
-                                </span>
-                                <span className="flex justify-center text-[12px] font-mono font-bold text-white">
-                                    {time}
-                                </span>
-                            </div>
-                        );
-                    })}
+                            );
+                        })}
+                    </div>
                 </div>
-            </div>
+            )}
         </aside>
     );
 }
@@ -298,27 +340,45 @@ export function Sidebar({ userRole }: SidebarProps) {
 function SidebarGroup({
     group,
     pathname,
+    collapsed,
 }: {
     group: MenuGroup & { items: MenuItem[] };
     pathname: string;
+    collapsed: boolean;
 }) {
+    const tMenu = useTranslations('menu');
     const hasActiveChild = group.items.some((item) => {
         const prefix = item.matchPrefix ?? item.href;
         return pathname === item.href || (prefix !== '/' && pathname.startsWith(prefix));
     });
     const [isOpen, setIsOpen] = useState(group.defaultOpen ?? hasActiveChild);
+    const groupLabel = tMenu(group.labelKey);
 
     return (
-        <div className="mb-1">
-            <button
-                onClick={() => setIsOpen(!isOpen)}
-                className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] font-medium uppercase tracking-wider text-white/80 hover:text-white hover:font-bold transition-colors"
-            >
-                <span>{group.label}</span>
-                <ChevronDown
-                    className={`h-3 w-3 transition-transform duration-200 ${isOpen ? '' : '-rotate-90'}`}
-                />
-            </button>
+        <div className={collapsed ? 'mb-0.5' : 'mb-2'}>
+            {/* 그룹 라벨 — 펼침: 클릭 가능 토글 / 접힘: 작은 정적 라벨 */}
+            {collapsed ? (
+                <div
+                    onClick={() => setIsOpen(!isOpen)}
+                    className="flex hover:bg-gray-800 items-center py-1 bg-gray-900 justify-start px-2 py-1 text-center text-[10px] font-bold cursor-pointer hover:text-white tracking-tight whitespace-nowrap text-white/60"
+                >
+                    <ChevronDown
+                        className={`h-3 w-3 transition-transform duration-200 ${isOpen ? '' : '-rotate-90'}`}
+                    />
+                    {groupLabel}
+                </div>
+            ) : (
+                <button
+                    onClick={() => setIsOpen(!isOpen)}
+                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] font-medium uppercase tracking-wider text-white/80 hover:text-white hover:font-bold transition-colors"
+                >
+                    <span>{groupLabel}</span>
+                    <ChevronDown
+                        className={`h-3 w-3 transition-transform duration-200 ${isOpen ? '' : '-rotate-90'}`}
+                    />
+                </button>
+            )}
+
             {isOpen && (
                 <div className="mt-0.5 space-y-0.5">
                     {group.items.map((item) => {
@@ -328,11 +388,14 @@ function SidebarGroup({
                             (prefix !== '/' && pathname.startsWith(prefix));
                         const Icon = item.icon;
 
-                        return (
+                        const linkContent = (
                             <Link
-                                key={item.href}
                                 href={item.href}
-                                className={`flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[13px] transition-all duration-150 ${
+                                className={`flex items-center rounded-lg text-[13px] transition-all duration-150 ${
+                                    collapsed
+                                        ? 'justify-center h-9 w-9 mx-auto'
+                                        : 'gap-2.5 px-2.5 py-[7px]'
+                                } ${
                                     isActive
                                         ? 'bg-[hsl(var(--sidebar-primary))] text-white font-bold shadow-sm shadow-blue-500/20'
                                         : 'text-white/80 hover:text-white hover:bg-white/10 hover:font-bold'
@@ -342,8 +405,20 @@ function SidebarGroup({
                                     className={`h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-white/40'}`}
                                     strokeWidth={isActive ? 2 : 1.5}
                                 />
-                                <span>{item.label}</span>
+                                {!collapsed && <span>{tMenu(item.labelKey)}</span>}
                             </Link>
+                        );
+
+                        // collapsed 상태에서만 Tooltip 활성
+                        return collapsed ? (
+                            <Tooltip key={item.href}>
+                                <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
+                                <TooltipContent side="right" sideOffset={8}>
+                                    {tMenu(item.labelKey)}
+                                </TooltipContent>
+                            </Tooltip>
+                        ) : (
+                            <div key={item.href}>{linkContent}</div>
                         );
                     })}
                 </div>

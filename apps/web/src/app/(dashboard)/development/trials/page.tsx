@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import { formatDate } from '@solto/shared'
 
 const MOCK_TRIALS = [
@@ -9,22 +10,24 @@ const MOCK_TRIALS = [
   { id: 4, brand: 'MK', season: 'SP28', item: 'MK SIG MD', color: 'BLACK', trial_num: 1, type: 'ETD', approver: null, status: 'SUBMITTED', ai_summary: null, date: '2026-04-15' },
 ]
 
-const STATUS_BADGES: Record<string, { label: string; color: string }> = {
-  SUBMITTED: { label: '제출', color: 'badge-blue' },
-  APPROVED: { label: '승인', color: 'badge-green' },
-  APPROVED_WITH_COMMENTS: { label: '조건부 승인', color: 'badge-yellow' },
-  REJECTED: { label: '리젝', color: 'badge-red' },
-  CARRY_OVER: { label: '이월', color: 'badge-gray' },
+const STATUS_KEYS: Record<string, { key: string; color: string }> = {
+  SUBMITTED: { key: 'status_submitted', color: 'badge-blue' },
+  APPROVED: { key: 'status_approved', color: 'badge-green' },
+  APPROVED_WITH_COMMENTS: { key: 'status_approved_comments', color: 'badge-yellow' },
+  REJECTED: { key: 'status_rejected', color: 'badge-red' },
+  CARRY_OVER: { key: 'status_carry_over', color: 'badge-gray' },
 }
 
 export default function TrialsPage() {
+  const t = useTranslations('trials')
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">컬러 트라이얼</h1>
+        <h1 className="text-2xl font-bold">{t('title')}</h1>
         <div className="flex gap-3">
-          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">+ 트라이얼 등록</button>
-          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">MK Comment AI 가져오기</button>
+          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('register')}</button>
+          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('import_comments')}</button>
         </div>
       </div>
 
@@ -32,39 +35,39 @@ export default function TrialsPage() {
         <table className="erp-table">
           <thead>
             <tr>
-              <th className="text-center">상태</th>
-              <th className="text-left">브랜드</th>
-              <th className="text-left">시즌</th>
-              <th className="text-left">단계</th>
-              <th className="text-left">아이템</th>
-              <th className="text-left">컬러</th>
-              <th className="text-center">차수</th>
-              <th className="text-left">승인자</th>
-              <th className="text-left">날짜</th>
-              <th className="text-left">AI 요약</th>
+              <th className="text-center">{t('col_status')}</th>
+              <th className="text-left">{t('col_brand')}</th>
+              <th className="text-left">{t('col_season')}</th>
+              <th className="text-left">{t('col_stage')}</th>
+              <th className="text-left">{t('col_item')}</th>
+              <th className="text-left">{t('col_color')}</th>
+              <th className="text-center">{t('col_trial_num')}</th>
+              <th className="text-left">{t('col_approver')}</th>
+              <th className="text-left">{t('col_date')}</th>
+              <th className="text-left">{t('col_ai_summary')}</th>
             </tr>
           </thead>
           <tbody>
-            {MOCK_TRIALS.map(t => {
-              const badge = STATUS_BADGES[t.status] ?? { label: t.status, color: 'bg-gray-100' }
+            {MOCK_TRIALS.map((row) => {
+              const meta = STATUS_KEYS[row.status] ?? { key: 'status_submitted', color: 'bg-gray-100' }
               return (
-                <tr key={t.id} className="border-t hover:bg-muted/30 cursor-pointer">
+                <tr key={row.id} className="border-t hover:bg-muted/30 cursor-pointer">
                   <td className="text-center">
-                    <span className={`badge-status ${badge.color}`}>{badge.label}</span>
+                    <span className={`badge-status ${meta.color}`}>{t(meta.key)}</span>
                   </td>
-                  <td className="">
-                    <span className={`badge-status ${t.brand === 'MK' ? 'badge-blue' : 'badge-purple'}`}>{t.brand}</span>
+                  <td>
+                    <span className={`badge-status ${row.brand === 'MK' ? 'badge-blue' : 'badge-purple'}`}>{row.brand}</span>
                   </td>
-                  <td className="">{t.season}</td>
-                  <td className="text-xs">{'stage' in t ? t.stage : '-'}</td>
-                  <td className="font-medium">{t.item}</td>
-                  <td className="">{t.color}</td>
-                  <td className="text-center">{t.trial_num}{t.type === 'LAB_DIP' ? ' L/DIP' : ' ETD'}</td>
-                  <td className="">{t.approver ?? <span className="text-muted-foreground">-</span>}</td>
-                  <td className="text-xs">{formatDate(t.date)}</td>
+                  <td>{row.season}</td>
+                  <td className="text-xs">{'stage' in row ? row.stage : '-'}</td>
+                  <td className="font-medium">{row.item}</td>
+                  <td>{row.color}</td>
+                  <td className="text-center">{row.trial_num}{row.type === 'LAB_DIP' ? ' L/DIP' : ' ETD'}</td>
+                  <td>{row.approver ?? <span className="text-muted-foreground">-</span>}</td>
+                  <td className="text-xs">{formatDate(row.date)}</td>
                   <td className="p-2 text-xs max-w-[200px] truncate">
-                    {t.ai_summary ? (
-                      <span className="text-purple-600" title={t.ai_summary}>🤖 {t.ai_summary}</span>
+                    {row.ai_summary ? (
+                      <span className="text-purple-600" title={row.ai_summary}>🤖 {row.ai_summary}</span>
                     ) : '-'}
                   </td>
                 </tr>

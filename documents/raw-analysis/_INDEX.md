@@ -36,6 +36,7 @@
 | INT-007 | AI-SAMPLE용 (MK Weekly 양식).xlsx | A | INT__ai-sample-weekly.md | [x] |
 | INT-008 | PI 형식.xlsx | A | INT__pi-format.md | [x] |
 | INT-009 | 입출금_인센티브 관리(2026).xlsx | A | INT__incentive-mgmt.md | [x] |
+| INT-010 | 추가 인터뷰 메모 (가격·위클리·ML 실무, 2026-04-22) | C | INT__interview3.md | [x] |
 
 ---
 

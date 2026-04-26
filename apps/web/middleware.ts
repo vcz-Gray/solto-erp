@@ -24,8 +24,17 @@ function checkRateLimit(ip: string): boolean {
 // ============================================================
 // 경로 분류
 // ============================================================
-const PUBLIC_PATHS = ['/login', '/register', '/pending', '/api/health', '/maintenance']
-const ADMIN_PATHS = ['/admin']
+const PUBLIC_PATHS = [
+  '/login',
+  '/register',
+  '/pending',
+  '/forgot-password',
+  '/reset-password',
+  '/api/health',
+  '/maintenance',
+]
+// MFA 경로는 인증된 사용자만 접근(미인증→login 리다이렉트), 단 활성/MFA 강제 검사는 우회
+const MFA_PATHS = ['/mfa/setup', '/mfa/verify']
 const MAINTENANCE_MODE = process.env.MAINTENANCE_MODE === 'true'
 
 function isPublicPath(pathname: string): boolean {
@@ -87,11 +96,11 @@ export async function middleware(req: NextRequest) {
   // 4. 활성 상태 확인
   type ProfileRow = Pick<
     Database['public']['Tables']['user_profiles']['Row'],
-    'is_active' | 'role' | 'locale' | 'timezone'
+    'is_active' | 'role' | 'locale' | 'timezone' | 'mfa_enabled' | 'mfa_required'
   >
   const { data: profile } = await supabase
     .from('user_profiles')
-    .select('is_active, role, locale, timezone')
+    .select('is_active, role, locale, timezone, mfa_enabled, mfa_required')
     .eq('id', user.id)
     .single<ProfileRow>()
 
@@ -99,13 +108,34 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL('/pending', req.url))
   }
 
-  // 5. 역할 기반 라우트 접근 제어
+  // 5. MFA 강제 정책 — 등록 안 된 사용자는 /mfa/setup 강제, 미검증은 /mfa/verify
+  const isMfaPath = MFA_PATHS.some((p) => pathname.startsWith(p))
+  if (!isMfaPath) {
+    if (profile.mfa_enabled) {
+      // 세션 단위 검증 플래그 — 쿠키 기반(서버에서 setLocale 등으로 설정 가능하나
+      // 여기서는 단순화: 로그인 직후에는 client에서 /mfa/verify 로 라우팅, 해당 페이지에서
+      // verifyMfaCode() 호출. 이후 세션 동안 재검증은 생략(Supabase 세션 종료 시 재시작).
+      const mfaVerified = req.cookies.get('solto.mfa_verified')?.value === '1'
+      if (!mfaVerified) {
+        const url = new URL('/mfa/verify', req.url)
+        url.searchParams.set('redirect', pathname)
+        return NextResponse.redirect(url)
+      }
+    } else {
+      // 정책 강제 검사 (개인 mfa_required는 즉시 적용; 시스템 정책은 로그인 단계에서 처리)
+      if (profile.mfa_required) {
+        return NextResponse.redirect(new URL('/mfa/setup', req.url))
+      }
+    }
+  }
+
+  // 6. 역할 기반 라우트 접근 제어
   const userRole = profile.role || 'viewer'
   if (!hasRouteAccess(userRole, pathname)) {
     return new NextResponse('Forbidden', { status: 403 })
   }
 
-  // 6. 보안 헤더 (D10 §13)
+  // 7. 보안 헤더 (D10 §13)
   response.headers.set('X-Frame-Options', 'DENY')
   response.headers.set('X-Content-Type-Options', 'nosniff')
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')

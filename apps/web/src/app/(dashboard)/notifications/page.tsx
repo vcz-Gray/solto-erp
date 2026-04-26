@@ -1,33 +1,42 @@
 'use client'
 
 import { useState } from 'react'
+import { useTranslations } from 'next-intl'
 import { MOCK_NOTIFICATIONS } from '@/lib/mock-data'
 import { formatRelativeTime } from '@solto/shared'
 
 export default function NotificationsPage() {
+  const t = useTranslations('notifications_page')
+
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
   const filtered = filter === 'unread'
-    ? MOCK_NOTIFICATIONS.filter(n => !n.is_read)
+    ? MOCK_NOTIFICATIONS.filter((n) => !n.is_read)
     : MOCK_NOTIFICATIONS
+
+  const unreadCount = MOCK_NOTIFICATIONS.filter((n) => !n.is_read).length
 
   return (
     <div className="p-6 space-y-6 max-w-3xl">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">알림 센터</h1>
+        <h1 className="text-2xl font-bold">{t('title')}</h1>
         <div className="flex gap-1">
           <button
             onClick={() => setFilter('all')}
             className={`px-3 py-1.5 text-sm rounded ${filter === 'all' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}
-          >전체</button>
+          >
+            {t('filter_all')}
+          </button>
           <button
             onClick={() => setFilter('unread')}
             className={`px-3 py-1.5 text-sm rounded ${filter === 'unread' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}
-          >미읽음 ({MOCK_NOTIFICATIONS.filter(n => !n.is_read).length})</button>
+          >
+            {t('filter_unread', { n: unreadCount })}
+          </button>
         </div>
       </div>
 
       <div className="space-y-2">
-        {filtered.map(n => (
+        {filtered.map((n) => (
           <a
             key={n.id}
             href={n.link}

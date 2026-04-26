@@ -139,6 +139,16 @@ export interface MockSalesOrder {
   // 상태
   status: string
   packing_status: string | null           // VN 패킹
+
+  // ── 🆕 INT-010 확장 ──
+  price_source?: 'NEW' | 'ML' | 'CARRY_OVER' | 'SURCHARGE'  // 단가 출처
+  parent_order_id?: string | null         // 부모 오더 (단가별 행분리 시)
+  color_validity?: 'CONFIRMED' | 'EXPIRING' | 'EXPIRED' | 'PENDING'  // 컬러 유효성
+  shipments?: Array<{                     // 분할 출고 이력
+    invoice_number: string
+    ship_date: string
+    qty_m: number
+  }>
 }
 
 export const MOCK_SALES_ORDERS: MockSalesOrder[] = [
@@ -189,6 +199,9 @@ export const MOCK_SALES_ORDERS: MockSalesOrder[] = [
     tc_number: '00159834', order_type: 'BLANKET', order_priority: 'SP Chase',
     comments: '01/24: 출고완료 / ML 사용건', payment_terms: 'TT_90',
     status: 'CLOSED', packing_status: 'SHIPPED',
+    // INT-010: ML 사용 오더, 컬러 유효성 만료 임박
+    price_source: 'ML', color_validity: 'EXPIRING',
+    shipments: [{ invoice_number: 'ST-26-V0170', ship_date: '2026-01-24', qty_m: 5 }],
   },
   {
     order_id: 'SO-2026-000004', brand: 'MK', sp_name: 'JS CORPORATION', sp_id: 'BP-JS-DG',
@@ -205,6 +218,30 @@ export const MOCK_SALES_ORDERS: MockSalesOrder[] = [
     tc_number: null, order_type: 'MTO', order_priority: null,
     comments: '04/10: 1차 400m 출고 / 잔여 600m 5월 예정', payment_terms: 'TT_60',
     status: 'PARTIALLY_SHIPPED', packing_status: null,
+    // INT-010: 분할 출고 (복수 인보이스)
+    price_source: 'NEW', color_validity: 'CONFIRMED',
+    shipments: [
+      { invoice_number: 'ST-26-K0095', ship_date: '2026-04-10', qty_m: 400 },
+    ],
+  },
+  // INT-010: 같은 PO 내 단가 분리 예시 (SO-2026-000004와 동일 PO)
+  {
+    order_id: 'SO-2026-000004-ML', brand: 'MK', sp_name: 'JS CORPORATION', sp_id: 'BP-JS-DG',
+    po_number: '1260131-090', item_name: 'MK SIG SM', item_id: 'SOLTO-001',
+    color: 'BLACK', division: 'OUTLET', order_qty_m: 200, shipped_qty_m: 200, open_qty_m: 0, unit: 'M',
+    factory_price: 5.80, buying_price: 5.80, selling_price: 8.50, tooling_cost: 0, surcharge: 0,
+    order_date: '2026-02-20', sp_request_date: '2026-04-20', confirmed_xmill: '2026-04-05',
+    actual_ship_date: '2026-04-05', lead_time_weeks: 2, plan_month: '2026 APR PLAN', season: 'FA27',
+    factory_name: '유성', factory_id: 'BP-YUSUNG',
+    ship_to_destination: 'DONGGUAN', ship_to_country: 'CN', ship_mode: 'SEA',
+    invoice_number: 'ST-26-K0090', pi_issued: true, pi_issued_date: '2026-02-22',
+    stpo_number: null, bs_reflected: true, ml_flag: true,
+    development_status: null, physical_test: 'PASS', chemical_test: null,
+    tc_number: null, order_type: 'MTO', order_priority: null,
+    comments: 'ML 우선 소진 200m', payment_terms: 'TT_60',
+    status: 'SHIPPED', packing_status: null,
+    price_source: 'ML', parent_order_id: 'SO-2026-000004', color_validity: 'CONFIRMED',
+    shipments: [{ invoice_number: 'ST-26-K0090', ship_date: '2026-04-05', qty_m: 200 }],
   },
   {
     order_id: 'SO-2026-000005', brand: 'MK', sp_name: 'DLUXE CAMBODIA', sp_id: 'BP-DLUXE-CAM',
@@ -411,7 +448,16 @@ export interface MockItemDetail {
   kg_per_roll: number
   status: 'ACTIVE' | 'INACTIVE' | 'DISCONTINUED'
   aliases: { alias_name: string; brand: string; sp_name: string }[]
-  colors: { color_code: string; color_name: string; hex: string; status: string }[]
+  colors: {
+    color_code: string
+    color_name: string
+    hex: string
+    status: string
+    // 🆕 INT-010: 유효성 관리
+    confirmed_at?: string | null   // 바이어 승인일
+    expires_at?: string | null     // 유효기간 종료
+    approval_status?: 'CONFIRMED' | 'EXPIRING' | 'EXPIRED' | 'PENDING'
+  }[]
 }
 
 export const MOCK_ITEM_DETAILS: MockItemDetail[] = [
@@ -426,10 +472,14 @@ export const MOCK_ITEM_DETAILS: MockItemDetail[] = [
       { alias_name: 'FABMKS0000294', brand: 'MK', sp_name: 'JS' },
     ],
     colors: [
-      { color_code: 'P25888', color_name: 'BROWN', hex: '#8B4513', status: 'ACTIVE' },
-      { color_code: 'P17276', color_name: 'BLACK', hex: '#1A1A1A', status: 'ACTIVE' },
-      { color_code: 'P18832', color_name: 'NAVY', hex: '#1B2A4A', status: 'ACTIVE' },
-      { color_code: 'P25110', color_name: 'KHAKI', hex: '#B8A67E', status: 'ACTIVE' },
+      { color_code: 'P25888', color_name: 'BROWN', hex: '#8B4513', status: 'ACTIVE',
+        confirmed_at: '2026-01-15', expires_at: '2027-01-14', approval_status: 'CONFIRMED' },
+      { color_code: 'P17276', color_name: 'BLACK', hex: '#1A1A1A', status: 'ACTIVE',
+        confirmed_at: '2025-06-01', expires_at: '2026-05-15', approval_status: 'EXPIRING' },
+      { color_code: 'P18832', color_name: 'NAVY', hex: '#1B2A4A', status: 'ACTIVE',
+        confirmed_at: '2025-03-01', expires_at: '2026-03-01', approval_status: 'EXPIRED' },
+      { color_code: 'P25110', color_name: 'KHAKI', hex: '#B8A67E', status: 'ACTIVE',
+        confirmed_at: null, expires_at: null, approval_status: 'PENDING' },
     ],
   },
   {
@@ -518,16 +568,28 @@ export interface MockPriceListItem {
   effective_from: string
   effective_to: string | null
   status: 'ACTIVE' | 'EXPIRED'
+  // 🆕 INT-010: 단가 다차원 관리
+  price_source?: 'NEW' | 'ML' | 'CARRY_OVER' | 'SURCHARGE'
+  min_qty_m?: number | null     // 볼륨 티어 시작
+  max_qty_m?: number | null     // 볼륨 티어 종료
 }
 
 export const MOCK_PRICE_LIST: MockPriceListItem[] = [
-  { item_id: 'SOLTO-001', item_name: 'Softer PVC 1.15mm', sp_id: 'BP-DLUXE-BAT', sp_name: 'DLUXE BATAAN', brand: 'MK', selling_price: 10.20, selling_currency: 'USD', buying_price: 7.25, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE' },
-  { item_id: 'SOLTO-001', item_name: 'Softer PVC 1.15mm', sp_id: 'BP-SUPERL-CAM', sp_name: 'SUPERL(CAMBODIA)', brand: 'MK', selling_price: 9.80, selling_currency: 'USD', buying_price: 6.90, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE' },
-  { item_id: 'SOLTO-002', item_name: 'Nappa PU 0.78mm', sp_id: 'BP-SIMONE', sp_name: '시몬느', brand: 'COACH', selling_price: 8.55, selling_currency: 'USD', buying_price: 6.10, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE' },
-  { item_id: 'SOLTO-003', item_name: 'MK SIG MD 1.6mm', sp_id: 'BP-DLUXE-CAM', sp_name: 'DLUXE CAMBODIA', brand: 'MK', selling_price: 12.50, selling_currency: 'USD', buying_price: 8.90, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE' },
-  { item_id: 'SOLTO-004', item_name: 'MK SOLTO SAFFIANO 0.6mm', sp_id: 'BP-DLUXE-BAT', sp_name: 'DLUXE BATAAN', brand: 'MK', selling_price: 7.80, selling_currency: 'USD', buying_price: 5.30, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE' },
-  { item_id: 'SOLTO-005', item_name: 'MK SOLTO SAFFIANO 0.8mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 8.55, selling_currency: 'USD', buying_price: 6.10, buying_currency: 'USD', effective_from: '2025-07-01', effective_to: '2025-12-31', status: 'EXPIRED' },
-  { item_id: 'SOLTO-005', item_name: 'MK SOLTO SAFFIANO 0.8mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 9.20, selling_currency: 'USD', buying_price: 6.50, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE' },
+  // ── NEW 단가 (현재 시즌 신규 생산) ──
+  { item_id: 'SOLTO-001', item_name: 'Softer PVC 1.15mm', sp_id: 'BP-DLUXE-BAT', sp_name: 'DLUXE BATAAN', brand: 'MK', selling_price: 10.20, selling_currency: 'USD', buying_price: 7.25, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW' },
+  { item_id: 'SOLTO-001', item_name: 'Softer PVC 1.15mm', sp_id: 'BP-SUPERL-CAM', sp_name: 'SUPERL(CAMBODIA)', brand: 'MK', selling_price: 9.80, selling_currency: 'USD', buying_price: 6.90, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW' },
+  { item_id: 'SOLTO-001', item_name: 'Softer PVC 1.15mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 10.20, selling_currency: 'USD', buying_price: 7.25, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW' },
+  // ── ML 단가 (이전 시즌 재고, 단가 할인) ──
+  { item_id: 'SOLTO-001', item_name: 'Softer PVC 1.15mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 8.50, selling_currency: 'USD', buying_price: 5.80, buying_currency: 'USD', effective_from: '2025-09-01', effective_to: null, status: 'ACTIVE', price_source: 'ML' },
+  // ── 볼륨 티어 예시 ──
+  { item_id: 'SOLTO-002', item_name: 'Nappa PU 0.78mm', sp_id: 'BP-SIMONE', sp_name: '시몬느', brand: 'COACH', selling_price: 8.55, selling_currency: 'USD', buying_price: 6.10, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW', min_qty_m: 0, max_qty_m: 500 },
+  { item_id: 'SOLTO-002', item_name: 'Nappa PU 0.78mm', sp_id: 'BP-SIMONE', sp_name: '시몬느', brand: 'COACH', selling_price: 8.10, selling_currency: 'USD', buying_price: 5.80, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW', min_qty_m: 500, max_qty_m: null },
+  { item_id: 'SOLTO-003', item_name: 'MK SIG MD 1.6mm', sp_id: 'BP-DLUXE-CAM', sp_name: 'DLUXE CAMBODIA', brand: 'MK', selling_price: 12.50, selling_currency: 'USD', buying_price: 8.90, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW' },
+  { item_id: 'SOLTO-004', item_name: 'MK SOLTO SAFFIANO 0.6mm', sp_id: 'BP-DLUXE-BAT', sp_name: 'DLUXE BATAAN', brand: 'MK', selling_price: 7.80, selling_currency: 'USD', buying_price: 5.30, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW' },
+  // ── 써차지 예시 (긴급 생산 가산) ──
+  { item_id: 'SOLTO-005', item_name: 'MK SOLTO SAFFIANO 0.8mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 10.50, selling_currency: 'USD', buying_price: 7.20, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'SURCHARGE' },
+  { item_id: 'SOLTO-005', item_name: 'MK SOLTO SAFFIANO 0.8mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 8.55, selling_currency: 'USD', buying_price: 6.10, buying_currency: 'USD', effective_from: '2025-07-01', effective_to: '2025-12-31', status: 'EXPIRED', price_source: 'NEW' },
+  { item_id: 'SOLTO-005', item_name: 'MK SOLTO SAFFIANO 0.8mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 9.20, selling_currency: 'USD', buying_price: 6.50, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW' },
 ]
 
 // ============================================================

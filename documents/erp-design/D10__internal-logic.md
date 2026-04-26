@@ -1718,6 +1718,302 @@ $$ LANGUAGE plpgsql;
 | 37 | 파일 | **파일 업로드 검증** | 타입/크기 체크 | PO/프로필/테스트 |
 | 38 | 국제화 | **i18n** | next-intl + DB + 캐시 | 전 UI + 에러 |
 | 39 | 스케줄 | **스케줄러** | pg_cron / Edge Function | 알림/환율/리포트 |
+| 40 | 테이블 | **ERP 데이터 테이블 표준** (§32) | TanStack Table v8 + Virtual + 필터빌더 + 우클릭 + 인라인편집 | 위클리/B&S/PI 등 11개 화면 |
+
+---
+
+## 32. ERP 데이터 테이블 공통 표준 (TanStack Table 기반)
+
+> **목적**: 위클리·B&S·물품대·PI·STPO·트라이얼 등 **모든 테이블 화면에서 동일한 사용자 경험**을 제공한다.
+> **기반**: TanStack Table v8 + TanStack Virtual v3 (이미 프로젝트 설치됨)
+> **참조**: D08 통합 위클리, D09 §3 위클리 §3.7~3.10, INT-010
+
+### 32.1 설계 원칙
+
+| 원칙 | 설명 |
+|------|------|
+| **엑셀 사용자 친화** | 20년 엑셀 사용자가 어색함 없이 쓸 수 있도록 (Ctrl+C, Tab, 방향키, 더블클릭) |
+| **공통 컴포넌트** | `<ErpDataTable>` 1개로 모든 화면 통일. 화면별 컬럼/이벤트만 주입 |
+| **권한 통합** | RBAC와 자동 연동 — 마진/가격 컬럼 가시성 자동 마스킹 |
+| **상태 영속화** | 필터/정렬/뷰 → URL(nuqs) + 사용자 프리셋(DB) 양방향 동기화 |
+| **점진적 향상** | MVP → Phase 2~4 순차 도입 (모두 한번에 X) |
+
+### 32.2 기능 6대 영역
+
+#### A. 데이터 조작 (필수, MVP)
+
+| 기능 | 구현 | 키보드 |
+|------|------|--------|
+| **정렬** | TanStack `getSortedRowModel`. 헤더 클릭 1→2→3회 = 오름/내림/해제 | — |
+| **다중 정렬** | Shift+헤더 클릭 — 1순위, 2순위 표시 | Shift+클릭 |
+| **글로벌 검색** | `globalFilter` 상태 + 디바운스 300ms | Ctrl/⌘+F (집중) |
+| **페이지네이션 / 가상 스크롤** | `@tanstack/react-virtual` — 18,000행을 50 DOM 노드로 처리 | Page Up/Down |
+
+#### B. 필터 시스템 (커스텀 빌더)
+
+```
+┌─ 활성 필터 칩 ───────────────────────────────────────────────┐
+│ [브랜드: MK ✕] [컬러: BLACK,NAVY ✕] [잔여>0 ✕]  [모두 초기화] │
+└─ 필터 추가 팝오버 ───────────────────────────────────────────┘
+
+필드 타입별 연산자:
+- 텍스트: equals, not_equals, contains, starts_with, is_empty
+- 숫자: =, ≠, >, <, ≥, ≤, between
+- 날짜: on, before, after, between, today, this_week, last_n_days
+- 불리언: true, false
+- 다중선택: in, not_in
+```
+
+**구현 방식**:
+- TanStack `columnFilters` + 커스텀 `<FilterBuilder>` 컴포넌트
+- 컬럼 메타데이터: `{ filterType: 'text' | 'number' | 'date' | 'boolean' | 'multi-select', options?: [...] }`
+- 활성 필터 칩 = 시각적 피드백 + 1클릭 제거
+
+#### C. 뷰 커스터마이징
+
+| 기능 | 구현 |
+|------|------|
+| **컬럼 가시성** 토글 | 컬럼 설정 패널 (이미 구현, 보강) |
+| **컬럼 순서 DnD** | `@dnd-kit/sortable` + `columnOrder` state |
+| **컬럼 핀닝** (좌/우 고정) | TanStack `columnPinning` + CSS `position: sticky` |
+| **컬럼 리사이징** | TanStack `columnResizing` — 헤더 경계 드래그 |
+| **컬럼 그룹** (Header Groups) | "수량" 그룹 = order/shipped/open 3개 묶음 |
+| **저장된 뷰 (Preset)** | INT-010 통합 — `user_profiles.ui_settings.weekly_presets[]` |
+
+#### D. 행 인터랙션 (ERP의 핵심)
+
+| 기능 | 구현 | 트리거 |
+|------|------|--------|
+| **체크박스 다중 선택** | TanStack `rowSelection` | 클릭 / Shift+클릭(범위) |
+| **인라인 편집** | 셀 더블클릭 → input 모드. Enter=저장, Esc=취소 | 더블클릭 / Enter |
+| **우클릭 컨텍스트 메뉴** | 별도 컴포넌트 `<RowContextMenu>` (D09 §3.8) | 우클릭 |
+| **호버 액션** | 행 마우스오버 시 우측 끝 "···" 또는 빠른 액션 노출 | hover |
+| **행 더블클릭 → 상세** | 일반적으로 상세 화면 또는 인라인 편집 모드 진입 | 더블클릭 |
+| **키보드 내비게이션** | ↑↓=행, Tab/Shift+Tab=셀, Enter=편집, Esc=취소 | 키보드 |
+| **행 확장 (Master-Detail)** | TanStack `getExpandedRowModel` — 분할 출고 자식 행 | ▶ 클릭 |
+
+**우클릭 메뉴 표준 항목** (D09 §3.8 기준):
+```
+┌── 컨텍스트 메뉴 ───────────────────┐
+│  📄 상세 보기                       │
+│  ✏️  수정                           │
+│  ──────────────────────             │
+│  📋 PI 생성     [Ctrl+P]            │
+│  🏭 STPO 생성   [Ctrl+S]            │
+│  🚢 출하 등록   [Ctrl+H]            │
+│  ──────────────────────             │
+│  🕐 변경 이력                       │
+│  🔍 같은 SP 전체 보기                │
+│  📋 행 복사     [Ctrl+C]            │
+│  📥 Excel로 내보내기                │
+└────────────────────────────────────┘
+```
+
+#### E. 엑셀 친화 기능 (가장 ERP 사용자가 원하는 것)
+
+| 기능 | 구현 |
+|------|------|
+| **셀 영역 선택** (드래그) | 마우스 드래그로 시작-끝 셀 박싱 |
+| **Ctrl+C 복사** | 선택 영역을 TSV로 클립보드 — 엑셀에 그대로 붙여넣기 가능 |
+| **Ctrl+V 붙여넣기** | TSV 클립보드 데이터를 셀에 붙여넣기 (편집 권한 체크) |
+| **Fill Down** (Ctrl+D) | 위 셀 값으로 아래 셀 자동 채우기 |
+| **엑셀 내보내기** | xlsx 라이브러리 — 현재 필터/정렬 반영 |
+| **엑셀 가져오기** | 양식 파일 업로드 → 미리보기 → 검증 → 일괄 입력 |
+
+#### F. 시각적 도움 / 협업
+
+| 기능 | 구현 |
+|------|------|
+| **조건부 서식** | 컬럼 메타 `cellClassName: (row) => string` (예: 잔여>0 = orange) |
+| **집계 행** (Footer) | TanStack `getFacetedRowModel` — 합계/평균/카운트 |
+| **그룹핑** (Group by) | `getGroupedRowModel` — "공장별로 묶기" → 접기/펼치기 |
+| **얼룩말 줄무늬** | CSS `:nth-child(even)` (이미 적용) |
+| **링크 셀** | INV# 셀 클릭 → 인보이스 화면 점프 |
+| **변경 이력** | 우클릭 → "변경 이력" → `order_events` 조회 패널 |
+| **셀 코멘트** | 우클릭 → "코멘트 추가" — `cell_comments` 테이블 (선택) |
+| **Realtime 동기화** | Supabase Realtime — 다른 사용자 편집 시 행 강조 + 토스트 |
+| **URL 상태** | `nuqs`로 필터/정렬/검색을 URL 쿼리스트링 동기화 (공유 가능) |
+
+### 32.3 공통 컴포넌트 API 설계
+
+```typescript
+// packages/ui/src/components/erp-data-table.tsx
+import { ColumnDef } from '@tanstack/react-table'
+
+export interface ErpColumnDef<T> extends ColumnDef<T> {
+  /** 필터 타입 (자동 빌더용) */
+  filterType?: 'text' | 'number' | 'date' | 'boolean' | 'multi-select'
+  filterOptions?: { value: string; label: string }[]
+  /** 권한별 가시성 */
+  visibleFor?: (ctx: UserContext) => boolean
+  /** 인라인 편집 가능 여부 */
+  editable?: boolean | ((row: T, ctx: UserContext) => boolean)
+  /** 셀 단위 조건부 클래스 */
+  cellClassName?: (row: T) => string
+}
+
+export interface ErpDataTableProps<T> {
+  data: T[]
+  columns: ErpColumnDef<T>[]
+
+  /** 페이지네이션 */
+  pagination?: { pageSize?: number } | 'virtual'  // virtual = 가상 스크롤
+
+  /** 행 클릭/더블클릭 동작 */
+  onRowClick?: (row: T) => void
+  onRowDoubleClick?: (row: T) => void
+
+  /** 우클릭 컨텍스트 메뉴 항목 */
+  contextMenu?: ContextMenuItem<T>[]
+
+  /** 인라인 편집 시 저장 콜백 */
+  onCellEdit?: (row: T, columnKey: string, newValue: unknown) => Promise<void>
+
+  /** 벌크 액션 (체크박스 선택 시 활성) */
+  bulkActions?: BulkAction<T>[]
+
+  /** 저장된 뷰 (프리셋) */
+  preset?: WeeklyPreset
+  onPresetChange?: (preset: WeeklyPreset) => void
+
+  /** Realtime 채널 (선택) */
+  realtimeChannel?: string
+
+  /** URL 상태 동기화 (nuqs) */
+  syncUrl?: boolean
+
+  /** 빈 상태 */
+  emptyState?: { icon?: LucideIcon; title: string; description?: string }
+}
+```
+
+### 32.4 도입 우선순위 (위클리 기준)
+
+| Phase | 기간 | 기능 |
+|-------|------|------|
+| **MVP** (1주) | 즉시 | TanStack 마이그레이션 · 정렬 · 필터 빌더 + 활성 칩 · 우클릭 메뉴 · 호버 액션 · URL 상태 |
+| **Phase 2** (2주) | 직후 | 인라인 편집 · 키보드 내비게이션 · 가상 스크롤 · 컬럼 DnD/리사이징 |
+| **Phase 3** (2주) | 후속 | 셀 복사/붙여넣기 · 변경 이력 패널 · Realtime · 엑셀 가져오기 |
+| **Phase 4** (선택) | 추후 | 그룹핑(Group by) · 셀 코멘트 · Fill Down · 셀 영역 선택 |
+
+### 32.5 적용 화면 매트릭스
+
+| 화면 | 정렬 | 필터 빌더 | 인라인 편집 | 우클릭 | 가상스크롤 | Realtime |
+|------|:---:|:------:|:--------:|:----:|:--------:|:------:|
+| 통합 위클리 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| PI 관리 | ✅ | ✅ | — | ✅ | — | — |
+| 출하 스케줄 | ✅ | ✅ | ✅ (패킹) | ✅ | — | ✅ |
+| 인보이스 | ✅ | ✅ | — | ✅ | — | — |
+| B&S | ✅ | ✅ | ✅ (결재만) | ✅ | — | — |
+| 물품대 | ✅ | ✅ | ✅ (입금) | ✅ | — | — |
+| 컬러 트라이얼 | ✅ | ✅ | ✅ | ✅ | — | — |
+| 테스트 결과 | ✅ | ✅ | — | — | — | — |
+| NC 관리 | ✅ | ✅ | — | ✅ | — | — |
+| ML 관리 | ✅ | ✅ | ✅ (리컬러) | ✅ | — | — |
+| 마스터 (items/SP/colors/prices) | ✅ | ✅ | ✅ | ✅ | — | — |
+
+### 32.6 구현 가이드
+
+**1. TanStack Table 마이그레이션 단계**:
+```typescript
+// 1. useReactTable 훅 도입
+const table = useReactTable({
+  data, columns,
+  getCoreRowModel: getCoreRowModel(),
+  getSortedRowModel: getSortedRowModel(),
+  getFilteredRowModel: getFilteredRowModel(),
+  state: { sorting, columnFilters, columnOrder, columnVisibility, rowSelection },
+  onSortingChange: setSorting,
+  // ... etc
+})
+
+// 2. 헤더에 정렬 핸들러
+<th onClick={header.column.getToggleSortingHandler()}>
+  {flexRender(header.column.columnDef.header, header.getContext())}
+  {{ asc: ' ↑', desc: ' ↓' }[header.column.getIsSorted() as string] ?? null}
+</th>
+
+// 3. 행은 그대로
+{table.getRowModel().rows.map(row => ... )}
+```
+
+**2. 필터 빌더 컴포넌트 구조**:
+```
+<FilterBuilder>
+  <ActiveFilterChips filters={columnFilters} onRemove={removeFilter} />
+  <Popover>
+    <FieldSelector />
+    <OperatorSelector dependsOn={fieldType} />
+    <ValueInput dependsOn={fieldType} />
+  </Popover>
+</FilterBuilder>
+```
+
+**3. 우클릭 메뉴**:
+- shadcn/ui의 `<ContextMenu>` 활용
+- 행 우클릭 → `event.preventDefault()` → 메뉴 표시
+
+**4. URL 상태 동기화 (nuqs)**:
+```typescript
+import { useQueryStates, parseAsString, parseAsArrayOf } from 'nuqs'
+
+const [filters, setFilters] = useQueryStates({
+  brand: parseAsArrayOf(parseAsString),
+  status: parseAsArrayOf(parseAsString),
+  search: parseAsString,
+})
+```
+
+### 32.7 권한 통합
+
+데이터 테이블 컴포넌트가 `UserContext`를 받아서 자동으로 처리:
+
+```typescript
+// 마진 컬럼은 CEO/경리만
+{ key: 'margin_pct', visibleFor: ctx => ctx.canViewMargin }
+
+// 가격은 권한별 마스킹
+{ key: 'selling_price', visibleFor: ctx => ctx.canViewSellingPrice }
+
+// 인라인 편집은 자기 브랜드만
+{ key: 'confirmed_xmill', editable: (row, ctx) => ctx.allowedBrands.includes(row.brand) }
+```
+
+### 32.8 사용 예시 (위클리)
+
+```typescript
+<ErpDataTable
+  data={orders}
+  columns={WEEKLY_COLUMNS}
+  pagination="virtual"
+  syncUrl
+  realtimeChannel="sales_orders"
+  preset={currentPreset}
+  onPresetChange={savePreset}
+
+  onRowDoubleClick={(order) => router.push(`/weekly/${order.order_id}`)}
+
+  contextMenu={[
+    { label: '상세 보기', icon: FileText, onClick: (row) => ... },
+    { label: '수정', icon: Edit, onClick: (row) => ... },
+    { divider: true },
+    { label: 'PI 생성', icon: Receipt, shortcut: 'Ctrl+P', onClick: (rows) => ... },
+    { label: 'STPO 생성', icon: Factory, shortcut: 'Ctrl+S', onClick: (rows) => ... },
+    { divider: true },
+    { label: '변경 이력', icon: History, onClick: (row) => ... },
+    { label: 'Excel로 내보내기', icon: Download, onClick: (rows) => ... },
+  ]}
+
+  onCellEdit={async (row, key, value) => {
+    await updateOrder({ order_id: row.order_id, [key]: value })
+  }}
+
+  bulkActions={[
+    { label: '일괄 수정', onClick: (rows) => openBulkEditDialog(rows) },
+    { label: 'PI 생성', onClick: (rows) => generatePI(rows) },
+  ]}
+/>
+```
 
 ---
 

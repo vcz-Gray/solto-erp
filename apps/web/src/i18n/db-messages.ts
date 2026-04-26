@@ -1,0 +1,97 @@
+/**
+ * DB-backed i18n messages loader
+ *
+ * 단일 진실 원천: i18n_terms 테이블
+ * 캐시: 프로세스 메모리 (Map). 5분 TTL + 명시적 무효화.
+ * Fallback: DB 실패 시 src/messages/{locale}.json 사용 (개발/배포 안전망)
+ *
+ * Server Action으로 cache invalidate: bumpI18nVersion()
+ */
+
+import { createServiceRoleClient } from '@solto/supabase/admin'
+import type { Locale } from './request'
+
+type FlatMessages = Record<string, string>
+type NestedMessages = { [key: string]: string | NestedMessages }
+
+const CACHE_TTL_MS = 5 * 60 * 1000
+
+interface CacheEntry {
+  version: number
+  loadedAt: number
+  messages: NestedMessages
+}
+
+const cache = new Map<Locale, CacheEntry>()
+let currentVersion = 1
+
+export function bumpI18nVersion() {
+  currentVersion += 1
+  cache.clear()
+}
+
+function unflatten(flat: FlatMessages): NestedMessages {
+  const root: NestedMessages = {}
+  for (const [key, value] of Object.entries(flat)) {
+    const parts = key.split('.')
+    let cursor: NestedMessages = root
+    for (let i = 0; i < parts.length - 1; i++) {
+      const p = parts[i]!
+      if (typeof cursor[p] !== 'object' || cursor[p] === null) {
+        cursor[p] = {}
+      }
+      cursor = cursor[p] as NestedMessages
+    }
+    cursor[parts[parts.length - 1]!] = value
+  }
+  return root
+}
+
+async function loadFromDb(locale: Locale): Promise<FlatMessages> {
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase
+    .from('i18n_terms')
+    .select(`term_key, ko, en, vi, zh_cn`)
+
+  if (error || !data) {
+    throw error ?? new Error('i18n_terms read returned no data')
+  }
+
+  const flat: FlatMessages = {}
+  for (const row of data) {
+    const value = (row as Record<string, string | null>)[locale]
+    // 누락된 번역은 영어 → 한국어 → key 순으로 폴백
+    flat[row.term_key] =
+      (value as string | null) ?? row.en ?? row.ko ?? row.term_key
+  }
+  return flat
+}
+
+async function loadFromJson(locale: Locale): Promise<NestedMessages> {
+  // 폴백: 빌드 타임에 번들된 JSON
+  const json = (await import(`../messages/${locale}.json`)).default
+  return json as NestedMessages
+}
+
+export async function getMessages(locale: Locale): Promise<NestedMessages> {
+  const cached = cache.get(locale)
+  const fresh =
+    cached &&
+    cached.version === currentVersion &&
+    Date.now() - cached.loadedAt < CACHE_TTL_MS
+  if (cached && fresh) return cached.messages
+
+  try {
+    const flat = await loadFromDb(locale)
+    const nested = unflatten(flat)
+    cache.set(locale, {
+      version: currentVersion,
+      loadedAt: Date.now(),
+      messages: nested,
+    })
+    return nested
+  } catch (err) {
+    console.warn(`[i18n] DB load failed for ${locale}, using JSON fallback:`, err)
+    return await loadFromJson(locale)
+  }
+}

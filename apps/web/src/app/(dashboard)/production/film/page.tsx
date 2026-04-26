@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import { formatDate, formatNumber } from '@solto/shared'
 
 const MOCK_FILM_QTY = [
@@ -13,39 +14,40 @@ const MOCK_FILM_TRANSFERS = [
 ]
 
 export default function FilmPage() {
+  const t = useTranslations('film')
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">전사지 관리</h1>
+        <h1 className="text-2xl font-bold">{t('title')}</h1>
         <div className="flex gap-3">
-          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">+ 전사지 발주</button>
-          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">이송 등록</button>
+          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('register_order')}</button>
+          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('register_transfer')}</button>
         </div>
       </div>
 
-      {/* 5종 수량 현황 (SHP-011) */}
       <div>
-        <h2 className="text-lg font-semibold mb-3">5종 수량 현황</h2>
+        <h2 className="text-lg font-semibold mb-3">{t('qty_status_title')}</h2>
         <div className="card-elevated overflow-x-auto">
           <table className="erp-table">
             <thead>
               <tr>
-                <th className="text-left">아이템</th>
-                <th className="text-right">Connie</th>
-                <th className="text-right">Reservation</th>
-                <th className="text-right">RMPO</th>
-                <th className="text-right">발주량</th>
-                <th className="text-right">Blanket</th>
-                <th className="text-right">KR 재고</th>
-                <th className="text-right">VN 재고</th>
-                <th className="p-2 text-right text-red-600">부족</th>
+                <th className="text-left">{t('col_item')}</th>
+                <th className="text-right">{t('col_connie')}</th>
+                <th className="text-right">{t('col_reservation')}</th>
+                <th className="text-right">{t('col_rmpo')}</th>
+                <th className="text-right">{t('col_ordered')}</th>
+                <th className="text-right">{t('col_blanket')}</th>
+                <th className="text-right">{t('col_kr_stock')}</th>
+                <th className="text-right">{t('col_vn_stock')}</th>
+                <th className="p-2 text-right text-red-600">{t('col_shortage')}</th>
               </tr>
             </thead>
             <tbody>
-              {MOCK_FILM_QTY.map(f => {
+              {MOCK_FILM_QTY.map((f) => {
                 const shortage = f.rmpo - f.ordered - f.kr_stock - f.vn_stock
                 return (
-                  <tr key={f.item} className="">
+                  <tr key={f.item}>
                     <td className="p-2 font-mono text-xs font-medium">{f.item}</td>
                     <td className="text-right cell-mono">{formatNumber(f.connie)}</td>
                     <td className="text-right cell-mono">{formatNumber(f.reservation)}</td>
@@ -63,45 +65,44 @@ export default function FilmPage() {
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted-foreground mt-2">※ Connie=코치 본사 필요량 | Reservation=예약 | RMPO=확정발주 | 발주량=선우테크 발주 | Blanket=예약(확정 전)</p>
+        <p className="text-xs text-muted-foreground mt-2">{t('qty_legend')}</p>
       </div>
 
-      {/* 이송 현황 */}
       <div>
-        <h2 className="text-lg font-semibold mb-3">KR↔VN 이송 현황</h2>
+        <h2 className="text-lg font-semibold mb-3">{t('transfer_title')}</h2>
         <div className="card-elevated">
           <table className="erp-table">
             <thead>
               <tr>
-                <th className="text-left">발주일</th>
-                <th className="text-left">아이템</th>
-                <th className="text-right">수량(m)</th>
-                <th className="text-center">목적지</th>
-                <th className="text-left">추적번호</th>
-                <th className="text-center">상태</th>
-                <th className="text-left">Erica INV</th>
+                <th className="text-left">{t('col_order_date')}</th>
+                <th className="text-left">{t('col_item')}</th>
+                <th className="text-right">{t('col_qty')}</th>
+                <th className="text-center">{t('col_dest')}</th>
+                <th className="text-left">{t('col_tracking')}</th>
+                <th className="text-center">{t('col_status')}</th>
+                <th className="text-left">{t('col_erica')}</th>
               </tr>
             </thead>
             <tbody>
-              {MOCK_FILM_TRANSFERS.map(t => (
-                <tr key={t.id} className="">
-                  <td className="text-xs">{formatDate(t.date)}</td>
-                  <td className="cell-mono">{t.item}</td>
-                  <td className="text-right cell-mono">{formatNumber(t.qty)}</td>
+              {MOCK_FILM_TRANSFERS.map((row) => (
+                <tr key={row.id}>
+                  <td className="text-xs">{formatDate(row.date)}</td>
+                  <td className="cell-mono">{row.item}</td>
+                  <td className="text-right cell-mono">{formatNumber(row.qty)}</td>
                   <td className="text-center">
-                    <span className={`badge-status ${t.dest === 'VN' ? 'badge-green' : 'badge-blue'}`}>{t.dest}</span>
+                    <span className={`badge-status ${row.dest === 'VN' ? 'badge-green' : 'badge-blue'}`}>{row.dest}</span>
                   </td>
-                  <td className="p-2 text-xs font-mono">{t.tracking}</td>
+                  <td className="p-2 text-xs font-mono">{row.tracking}</td>
                   <td className="text-center">
-                    <span className={`badge-status ${t.status === 'RECEIVED' ? 'badge-green' : 'badge-yellow'}`}>{t.status}</span>
+                    <span className={`badge-status ${row.status === 'RECEIVED' ? 'badge-green' : 'badge-yellow'}`}>{row.status}</span>
                   </td>
-                  <td className="p-2 text-xs font-mono">{t.erica_inv || '-'}</td>
+                  <td className="p-2 text-xs font-mono">{row.erica_inv || '-'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted-foreground mt-2">※ 복수 CM# 한 발송에 포함 가능 | VN 주1회, KR 수시 | 4~5주 전 역산 발주</p>
+        <p className="text-xs text-muted-foreground mt-2">{t('transfer_legend')}</p>
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 'use client'
 
-import { formatDate, formatRelativeTime } from '@solto/shared'
+import { formatRelativeTime } from '@solto/shared'
+import { useTranslations } from 'next-intl'
 
 const MOCK_PO_FILES = [
   { id: '1', status: 'PENDING', received_at: '2026-04-15T09:23:00Z', sp_name: "D'LUXE", filename: 'PO_1000095063.pdf', format: 'PDF', line_count: null },
@@ -11,57 +12,59 @@ const MOCK_PO_FILES = [
   { id: '6', status: 'FAILED', received_at: '2026-04-14T15:50:00Z', sp_name: 'KH EXPORTS', filename: 'MK77382_new.pdf', format: 'PDF', line_count: null },
 ]
 
-const STATUS_CONFIG: Record<string, { icon: string; label: string; color: string }> = {
-  PENDING: { icon: '🟡', label: '대기', color: 'badge-yellow' },
-  PARSING: { icon: '🔵', label: '파싱중', color: 'badge-blue' },
-  PARSED: { icon: '🟢', label: '완료', color: 'badge-green' },
-  CONFIRMED: { icon: '✅', label: '확정', color: 'badge-green' },
-  FAILED: { icon: '🔴', label: '실패', color: 'badge-red' },
+const STATUS_META: Record<string, { icon: string; key: string; color: string }> = {
+  PENDING: { icon: '🟡', key: 'status_pending', color: 'badge-yellow' },
+  PARSING: { icon: '🔵', key: 'status_parsing', color: 'badge-blue' },
+  PARSED: { icon: '🟢', key: 'status_parsed', color: 'badge-green' },
+  CONFIRMED: { icon: '✅', key: 'status_confirmed', color: 'badge-green' },
+  FAILED: { icon: '🔴', key: 'status_failed', color: 'badge-red' },
 }
 
 export default function POInboxPage() {
+  const t = useTranslations('po')
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">PO 관리</h1>
+        <h1 className="text-2xl font-bold">{t('title')}</h1>
         <div className="flex gap-3">
           <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">
-            수동 업로드
+            {t('upload_manual')}
           </button>
           <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">
-            Gmail 동기화 🔄
+            {t('gmail_sync')} 🔄
           </button>
         </div>
       </div>
 
       <div className="flex gap-6 text-sm text-muted-foreground">
-        <span>대기 {MOCK_PO_FILES.filter(f => f.status === 'PENDING').length}건</span>
-        <span>파싱중 {MOCK_PO_FILES.filter(f => f.status === 'PARSING').length}건</span>
-        <span>완료 {MOCK_PO_FILES.filter(f => ['PARSED', 'CONFIRMED'].includes(f.status)).length}건</span>
-        <span className="text-red-500">실패 {MOCK_PO_FILES.filter(f => f.status === 'FAILED').length}건</span>
+        <span>{t('count_pending', { n: MOCK_PO_FILES.filter((f) => f.status === 'PENDING').length })}</span>
+        <span>{t('count_parsing', { n: MOCK_PO_FILES.filter((f) => f.status === 'PARSING').length })}</span>
+        <span>{t('count_completed', { n: MOCK_PO_FILES.filter((f) => ['PARSED', 'CONFIRMED'].includes(f.status)).length })}</span>
+        <span className="text-red-500">{t('count_failed', { n: MOCK_PO_FILES.filter((f) => f.status === 'FAILED').length })}</span>
       </div>
 
       <div className="card-elevated">
         <table className="erp-table">
           <thead>
             <tr>
-              <th className="p-2 text-center w-20">상태</th>
-              <th className="text-left">수신일</th>
-              <th className="text-left">거래선</th>
-              <th className="text-left">파일명</th>
-              <th className="text-center">형식</th>
-              <th className="text-center">건수</th>
-              <th className="text-center">액션</th>
+              <th className="p-2 text-center w-20">{t('col_status')}</th>
+              <th className="text-left">{t('col_received')}</th>
+              <th className="text-left">{t('col_sp')}</th>
+              <th className="text-left">{t('col_filename')}</th>
+              <th className="text-center">{t('col_format')}</th>
+              <th className="text-center">{t('col_count')}</th>
+              <th className="text-center">{t('col_action')}</th>
             </tr>
           </thead>
           <tbody>
-            {MOCK_PO_FILES.map(f => {
-              const cfg = STATUS_CONFIG[f.status] ?? { icon: '⚪', label: f.status, color: 'badge-gray' }
+            {MOCK_PO_FILES.map((f) => {
+              const meta = STATUS_META[f.status] ?? { icon: '⚪', key: 'status_pending', color: 'badge-gray' }
               return (
                 <tr key={f.id} className="border-t hover:bg-muted/30 cursor-pointer">
                   <td className="text-center">
-                    <span className={`badge-status ${cfg.color}`}>
-                      {cfg.icon} {cfg.label}
+                    <span className={`badge-status ${meta.color}`}>
+                      {meta.icon} {t(meta.key)}
                     </span>
                   </td>
                   <td className="text-xs">{formatRelativeTime(f.received_at)}</td>
@@ -73,16 +76,16 @@ export default function POInboxPage() {
                   <td className="text-center">{f.line_count ?? '-'}</td>
                   <td className="text-center">
                     {(f.status === 'PARSED' || f.status === 'CONFIRMED') && (
-                      <a href="/po/parse" className="text-xs text-primary hover:underline font-medium">파싱 확인 →</a>
+                      <a href="/po/parse" className="text-xs text-primary hover:underline font-medium">{t('action_parse')} →</a>
                     )}
                     {f.status === 'FAILED' && (
-                      <button className="text-xs text-red-500 hover:underline">재시도</button>
+                      <button className="text-xs text-red-500 hover:underline">{t('action_retry')}</button>
                     )}
                     {f.status === 'PARSING' && (
-                      <span className="text-xs text-blue-500 animate-pulse">🔵 분석 중...</span>
+                      <span className="text-xs text-blue-500 animate-pulse">🔵 {t('action_analyzing')}</span>
                     )}
                     {f.status === 'PENDING' && (
-                      <button className="text-xs text-primary hover:underline">파싱 시작</button>
+                      <button className="text-xs text-primary hover:underline">{t('action_start_parse')}</button>
                     )}
                   </td>
                 </tr>

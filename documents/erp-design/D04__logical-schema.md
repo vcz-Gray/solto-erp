@@ -1173,3 +1173,251 @@ CREATE TABLE audit_log (
 | 정규화 결정 | ERP 베스트 프랙티스 (color_variant_aliases, fds_cnf_prices, bp_brands 분리) |
 | 3-currency | SAP/Oracle 3-currency 모델 패턴 |
 | 비즈니스 규칙 | S01~S08 전체 + _GAPS.md 402건 |
+
+---
+
+## 🆕 2026-04-22 INT-010 반영 스키마 보완
+
+### 1. color_variants — 유효성 관리
+
+기존 테이블에 다음 컬럼 추가:
+```sql
+ALTER TABLE color_variants ADD COLUMN confirmed_at DATE;       -- 바이어 승인일
+ALTER TABLE color_variants ADD COLUMN expires_at DATE;          -- 유효기간 종료
+ALTER TABLE color_variants ADD COLUMN buyer_approval_id UUID;   -- 승인 이력 FK (선택)
+ALTER TABLE color_variants ADD COLUMN approval_status VARCHAR(20)
+  CHECK (approval_status IN ('PENDING','CONFIRMED','EXPIRING','EXPIRED'));
+```
+
+**상태 계산 로직**:
+- `expires_at IS NULL` → PENDING (미컨펌)
+- `expires_at > CURRENT_DATE + 30` → CONFIRMED (유효)
+- `CURRENT_DATE < expires_at <= CURRENT_DATE + 30` → EXPIRING (만료 임박)
+- `expires_at < CURRENT_DATE` → EXPIRED (만료)
+
+### 2. price_lists — 단가 다차원 확장
+
+기존 price_lists가 단순 1:1 매핑이었다면, **복수 가격 지원**으로 확장:
+```sql
+CREATE TABLE price_list_items (
+  price_item_id     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  item_id           VARCHAR(50) NOT NULL REFERENCES items(item_id),
+  sp_id             VARCHAR(50) REFERENCES business_partners(bp_id),  -- nullable (전 SP 공통)
+  brand             VARCHAR(20),
+  price_source      VARCHAR(20) NOT NULL  -- NEW / ML / CARRY_OVER / SURCHARGE
+    CHECK (price_source IN ('NEW','ML','CARRY_OVER','SURCHARGE')),
+  selling_price     DECIMAL(10,4) NOT NULL,
+  buying_price      DECIMAL(10,4),
+  currency          VARCHAR(3) DEFAULT 'USD',
+  min_qty_m         INT,          -- 볼륨 티어 시작 수량 (nullable)
+  max_qty_m         INT,          -- 볼륨 티어 종료 수량 (nullable)
+  effective_from    DATE NOT NULL,
+  effective_to      DATE,         -- NULL = 현재 유효
+  tooling_cost      DECIMAL(10,2),
+  surcharge_pct     DECIMAL(5,2),
+  notes             TEXT,
+  created_at        TIMESTAMPTZ DEFAULT NOW(),
+  created_by        UUID REFERENCES user_profiles(id)
+);
+
+CREATE INDEX idx_price_active ON price_list_items(item_id, sp_id, effective_from, effective_to);
+```
+
+### 3. sales_orders — price_source 필드
+
+같은 PO를 단가별로 행 분리하기 위해:
+```sql
+ALTER TABLE sales_orders ADD COLUMN price_source VARCHAR(20) DEFAULT 'NEW'
+  CHECK (price_source IN ('NEW','ML','CARRY_OVER','SURCHARGE'));
+ALTER TABLE sales_orders ADD COLUMN parent_order_id VARCHAR(50) REFERENCES sales_orders(order_id);
+  -- 부모 오더 ID (분할된 자식 행의 원본 참조)
+```
+
+### 4. sales_order_custom_fields — 개인 커스텀 필드
+
+VN 팀의 개인별 컬럼 추가 요구 대응:
+```sql
+CREATE TABLE sales_order_custom_fields (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID NOT NULL REFERENCES user_profiles(id),
+  order_id    VARCHAR(50) NOT NULL REFERENCES sales_orders(order_id),
+  field_key   VARCHAR(50) NOT NULL,   -- 'fulin_inspection_memo' 등
+  field_value TEXT,
+  created_at  TIMESTAMPTZ DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE(user_id, order_id, field_key)
+);
+
+CREATE INDEX idx_custom_fields_user ON sales_order_custom_fields(user_id, order_id);
+```
+
+또한 **필드 정의 테이블**도 필요:
+```sql
+CREATE TABLE user_custom_field_definitions (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID NOT NULL REFERENCES user_profiles(id),
+  table_name  VARCHAR(50) NOT NULL,  -- 'sales_orders'
+  field_key   VARCHAR(50) NOT NULL,
+  field_label VARCHAR(100) NOT NULL, -- '검사 메모' 등
+  field_type  VARCHAR(20) NOT NULL   -- 'TEXT','NUMBER','DATE','BOOLEAN'
+    CHECK (field_type IN ('TEXT','NUMBER','DATE','BOOLEAN')),
+  sort_order  INT DEFAULT 0,
+  is_active   BOOLEAN DEFAULT TRUE,
+  UNIQUE(user_id, table_name, field_key)
+);
+```
+
+### 5. user_profiles.ui_settings — 프리셋 JSONB
+
+기존 `ui_settings` 필드 활용:
+```json
+{
+  "weekly_presets": [
+    {
+      "id": "my-default",
+      "name": "내 기본",
+      "is_default": true,
+      "column_order": ["brand","sp_name","po_number","item_name","color","order_qty_m","..."],
+      "visible_columns": ["brand","sp_name","po_number","item_name","color","order_qty_m"],
+      "filters": {
+        "brand": ["MK"],
+        "status": ["NEW","CONFIRMED"]
+      }
+    }
+  ],
+  "weekly_team_preset_id": "mk_order_team_default"
+}
+```
+
+### 6. shipments ↔ sales_orders 1:N 관계 명시
+
+기존에도 관계는 있었지만 **분할 출고** 명시:
+```sql
+-- shipments.sales_order_id는 이미 존재
+-- 단, shipments가 여러 개여도 OK (분할 출고)
+CREATE INDEX idx_shipments_order ON shipments(sales_order_id, actual_ship_date);
+
+-- 위클리 조회용 뷰
+CREATE VIEW v_sales_order_shipment_summary AS
+SELECT
+  so.order_id,
+  COUNT(s.shipment_id) AS shipment_count,
+  ARRAY_AGG(s.actual_ship_date ORDER BY s.actual_ship_date) AS ship_dates,
+  SUM(s.shipped_qty_m) AS shipped_qty_total,
+  so.order_qty_m - COALESCE(SUM(s.shipped_qty_m), 0) AS remaining_qty_m
+FROM sales_orders so
+LEFT JOIN shipments s ON s.sales_order_id = so.order_id AND s.deleted_at IS NULL
+WHERE so.deleted_at IS NULL
+GROUP BY so.order_id, so.order_qty_m;
+```
+
+---
+
+**출처**: INT-010 전체
+
+---
+
+## 🆕 2026-04-22 인증·프로필·i18n 보완
+
+### 1. user_profiles — 가입 승인 + 비활성화 + MFA + 다국어
+
+```sql
+-- 가입 승인 상태 (REJECTED 명시)
+ALTER TABLE user_profiles ADD COLUMN approval_status VARCHAR(20)
+  DEFAULT 'PENDING'
+  CHECK (approval_status IN ('PENDING','APPROVED','REJECTED'));
+ALTER TABLE user_profiles ADD COLUMN rejection_reason TEXT;
+
+-- 퇴사/비활성화 (데이터는 보존)
+ALTER TABLE user_profiles ADD COLUMN deactivated_at TIMESTAMPTZ;
+ALTER TABLE user_profiles ADD COLUMN deactivated_by UUID REFERENCES user_profiles(id);
+ALTER TABLE user_profiles ADD COLUMN deactivation_reason TEXT;
+-- 주의: 퇴사한 사용자가 입력/수정한 데이터(created_by/updated_by FK)는 그대로 유지
+
+-- 2차 인증 (TOTP/MFA)
+ALTER TABLE user_profiles ADD COLUMN mfa_enabled BOOLEAN DEFAULT FALSE;
+ALTER TABLE user_profiles ADD COLUMN mfa_secret TEXT;          -- TOTP secret (암호화)
+ALTER TABLE user_profiles ADD COLUMN mfa_required BOOLEAN DEFAULT FALSE;  -- 사용자별 강제
+ALTER TABLE user_profiles ADD COLUMN mfa_enrolled_at TIMESTAMPTZ;
+ALTER TABLE user_profiles ADD COLUMN mfa_backup_codes TEXT[];
+
+-- 다국어: 기본값 'en'으로 변경
+ALTER TABLE user_profiles ALTER COLUMN locale SET DEFAULT 'en';
+-- locale 값: 'ko','en','vi','zh_cn' (4개 언어)
+```
+
+### 2. system_settings — 전체 정책
+
+```sql
+CREATE TABLE system_settings (
+  key         VARCHAR(50) PRIMARY KEY,
+  value       JSONB NOT NULL,
+  description TEXT,
+  updated_at  TIMESTAMPTZ DEFAULT NOW(),
+  updated_by  UUID REFERENCES user_profiles(id)
+);
+
+INSERT INTO system_settings (key, value, description) VALUES
+  ('mfa.required_for_all', '{"enabled": false}'::jsonb, '전 사용자 2차 인증 필수'),
+  ('mfa.required_for_roles', '{"roles": ["admin","executive","accounting"]}'::jsonb, '특정 역할 강제'),
+  ('default_locale', '{"locale": "en"}'::jsonb, '기본 UI 언어'),
+  ('password_min_length', '{"length": 8}'::jsonb, '최소 비밀번호 길이');
+```
+
+**MFA 강제 규칙** (셋 중 하나만 참이어도 강제):
+1. `system_settings.mfa.required_for_all.enabled = true`
+2. 사용자 역할이 `mfa.required_for_roles.roles[]`에 포함
+3. 개별 `user_profiles.mfa_required = true`
+
+### 3. password_reset_tokens
+
+```sql
+CREATE TABLE password_reset_tokens (
+  token       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID NOT NULL REFERENCES user_profiles(id),
+  email       VARCHAR(200) NOT NULL,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  used_at     TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ DEFAULT NOW(),
+  ip_address  VARCHAR(50)
+);
+```
+- 토큰 1시간 만료, 사용 후 `used_at` 기록
+- Supabase Auth `resetPasswordForEmail` API 활용
+
+### 4. i18n_terms — zh_cn 추가
+
+```sql
+ALTER TABLE i18n_terms ADD COLUMN zh_cn TEXT;
+```
+
+### 5. user_audit_events — 인증 이벤트
+
+```sql
+CREATE TABLE user_audit_events (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      UUID REFERENCES user_profiles(id),
+  event_type   VARCHAR(30) NOT NULL,
+    -- REGISTERED, APPROVED, REJECTED, LOGIN, LOGOUT,
+    -- PASSWORD_RESET_REQUESTED, PASSWORD_CHANGED,
+    -- MFA_ENABLED, MFA_DISABLED, MFA_REQUIRED_BY_ADMIN,
+    -- DEACTIVATED, REACTIVATED
+  performed_by UUID REFERENCES user_profiles(id),
+  metadata     JSONB,
+  ip_address   VARCHAR(50),
+  user_agent   TEXT,
+  created_at   TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+### 6. 퇴사 처리 — 데이터 보존 원칙
+
+| 항목 | 처리 |
+|------|------|
+| `is_active` | false |
+| `deactivated_at` | NOW() |
+| `created_by`/`updated_by` FK | **유지** (CASCADE 금지) |
+| 로그인 시 | middleware에서 차단 + 안내 |
+| UI 표시 | "이름 (퇴사)" 또는 회색 |
+| 재활성화 | 관리자가 `is_active=true` 복원 가능 |
+
