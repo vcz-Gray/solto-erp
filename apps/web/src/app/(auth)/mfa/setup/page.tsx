@@ -1,192 +1,184 @@
 'use client'
 
 /**
- * MFA 등록 페이지 — TOTP / Email / 둘 다 선택 가능
+ * MFA 초기 설정 페이지 (첫 로그인)
  *
- * Step 1: 사용할 방식 선택 (체크박스로 둘 다 가능)
- * Step 2: TOTP 등록 (선택 시) — QR + 코드 검증
- * Step 3: Email 등록 (선택 시) — 코드 발송 + 검증
- * Step 4: 백업 코드 표시 + 완료
+ * Step 1 — Choose:
+ *   ✓ Email code  (default · always on, disabled checkbox)
+ *   ☐ OTP (Authenticator app, optional)
+ *
+ * Step 2:
+ *   - OTP 미선택 → Email 검증 (코드 발송 + 입력) → 완료 마킹 → 대시보드
+ *   - OTP 선택 → QR + 코드 입력 → 백업 코드 → 완료 마킹 → 대시보드
+ *
+ * 두 경로 모두 mfa_setup_completed_at을 세팅하고 mfa_verified 쿠키 발급.
  */
 
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { LoaderCircle, ShieldCheck, Copy, Check, KeyRound, Mail } from 'lucide-react'
 import {
   enrollTotp,
   verifyTotpEnrollment,
-  enrollEmail,
-  verifyEmailEnrollment,
-  getAllowedMfaMethods,
-  type MfaMethod,
+  requestEmailOtpForLogin,
+  verifyMfa,
+  markMfaSetupCompleted,
 } from '@/actions/mfa'
 import { LanguageSwitcher } from '@/components/language-switcher'
 
-type Step = 'choose' | 'totp' | 'email' | 'backup'
+type Step = 'choose' | 'email' | 'totp' | 'backup'
+const EMAIL_OTP_TTL_SEC = 600
 
 export default function MfaSetupPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const tAuth = useTranslations('auth')
   const tCommon = useTranslations('common')
 
-  const [allowed, setAllowed] = useState<MfaMethod[]>(['TOTP', 'EMAIL'])
   const [step, setStep] = useState<Step>('choose')
-  const [chosen, setChosen] = useState<Set<MfaMethod>>(new Set(['TOTP']))
-  const [completed, setCompleted] = useState<Set<MfaMethod>>(new Set())
-
-  // TOTP enrollment state
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
-  const [manualKey, setManualKey] = useState<string | null>(null)
-  const [totpCode, setTotpCode] = useState('')
-
-  // Email enrollment state
-  const [emailCode, setEmailCode] = useState('')
-  const [emailSent, setEmailSent] = useState(false)
+  const [addOtp, setAddOtp] = useState(false)
 
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [backupCodes, setBackupCodes] = useState<string[]>([])
+  const [code, setCode] = useState('')
+
+  // Email 발송 상태
+  const [emailSentAt, setEmailSentAt] = useState<number | null>(null)
+  const [emailSending, setEmailSending] = useState(false)
+  const [now, setNow] = useState<number>(() => Date.now())
+  useEffect(() => {
+    if (!emailSentAt) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [emailSentAt])
+  const remainingSec = emailSentAt
+    ? Math.max(0, EMAIL_OTP_TTL_SEC - Math.floor((now - emailSentAt) / 1000))
+    : null
+  const isExpired = remainingSec !== null && remainingSec === 0
+  const formatRemaining = (sec: number) =>
+    `${Math.floor(sec / 60)}:${(sec % 60).toString().padStart(2, '0')}`
+
+  // TOTP enrollment 상태
+  const [enrollment, setEnrollment] = useState<{ qr: string; secret: string } | null>(null)
+  const [enrolling, setEnrolling] = useState(false)
+  const [backupCodes, setBackupCodes] = useState<string[] | null>(null)
   const [copied, setCopied] = useState(false)
 
-  // 허용된 방식 조회 — 정책에 따라 1개만 가능할 수도 있음
+  // ── Step 진입 시 자동 동작 ───────────────────────────────────
+  // Email 단계 → 코드 자동 발송
   useEffect(() => {
+    if (step !== 'email') return
+    if (emailSentAt) return
     let cancelled = false
     void (async () => {
-      const methods = await getAllowedMfaMethods()
+      setEmailSending(true)
+      const r = await requestEmailOtpForLogin()
       if (cancelled) return
-      setAllowed(methods)
-      // 자동 선택: 1개만 허용되면 자동 체크
-      if (methods.length === 1) {
-        setChosen(new Set(methods))
-      } else {
-        setChosen(new Set(methods.includes('TOTP') ? ['TOTP'] : [methods[0]!]))
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const toggleChoice = (method: MfaMethod) => {
-    setChosen((prev) => {
-      const next = new Set(prev)
-      if (next.has(method)) {
-        if (next.size > 1) next.delete(method)
-      } else {
-        next.add(method)
-      }
-      return next
-    })
-  }
-
-  // 다음 미완료 방식으로 이동, 모두 완료면 backup 단계
-  const advance = (justCompleted: MfaMethod, codes: string[]) => {
-    const newCompleted = new Set(completed)
-    newCompleted.add(justCompleted)
-    setCompleted(newCompleted)
-    setError(null)
-    setTotpCode('')
-    setEmailCode('')
-    setEmailSent(false)
-
-    const remaining = Array.from(chosen).filter((m) => !newCompleted.has(m))
-    if (remaining.length === 0) {
-      setBackupCodes(codes)
-      setStep('backup')
-    } else {
-      const next = remaining[0]!
-      setStep(next === 'TOTP' ? 'totp' : 'email')
-    }
-  }
-
-  const handleStartFlow = async () => {
-    if (chosen.size === 0) return
-    setError(null)
-    const order: MfaMethod[] = []
-    if (chosen.has('TOTP')) order.push('TOTP')
-    if (chosen.has('EMAIL')) order.push('EMAIL')
-    const first = order[0]!
-    setStep(first === 'TOTP' ? 'totp' : 'email')
-  }
-
-  // TOTP step: enrollTotp 자동 호출
-  useEffect(() => {
-    if (step !== 'totp' || qrDataUrl) return
-    let cancelled = false
-    void (async () => {
-      setBusy(true)
-      const r = await enrollTotp()
-      setBusy(false)
-      if (cancelled) return
+      setEmailSending(false)
       if (!r.success) {
         setError(r.error.message)
         return
       }
-      setQrDataUrl(r.data.qrDataUrl)
-      setManualKey(r.data.secret)
+      setEmailSentAt(Date.now())
+      setNow(Date.now())
     })()
     return () => {
       cancelled = true
     }
-  }, [step, qrDataUrl])
+  }, [step, emailSentAt])
 
-  const handleVerifyTotp = async (e: React.FormEvent) => {
-    e.preventDefault()
+  // TOTP 단계 → QR 자동 발급
+  useEffect(() => {
+    if (step !== 'totp' || enrollment) return
+    let cancelled = false
+    setEnrolling(true)
+    void (async () => {
+      const r = await enrollTotp()
+      if (cancelled) return
+      setEnrolling(false)
+      if (!r.success) {
+        setError(r.error.message)
+        return
+      }
+      setEnrollment({ qr: r.data.qrDataUrl, secret: r.data.secret })
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [step, enrollment])
+
+  // ── 핸들러 ───────────────────────────────────────────────────
+  const handleContinue = () => {
     setError(null)
-    setBusy(true)
-    const r = await verifyTotpEnrollment(totpCode)
-    setBusy(false)
+    setCode('')
+    if (addOtp) {
+      setStep('totp')
+    } else {
+      setStep('email')
+    }
+  }
+
+  const handleSendEmail = async () => {
+    setError(null)
+    setEmailSending(true)
+    const r = await requestEmailOtpForLogin()
+    setEmailSending(false)
     if (!r.success) {
-      setError(tAuth('mfa_invalid_code'))
+      setError(r.error.message)
       return
     }
-    advance('TOTP', r.data.backupCodes)
-  }
-
-  // Email step: 자동으로 코드 발송
-  useEffect(() => {
-    if (step !== 'email' || emailSent) return
-    void (async () => {
-      setBusy(true)
-      const r = await enrollEmail()
-      setBusy(false)
-      if (!r.success) {
-        setError(r.error.message)
-        return
-      }
-      setEmailSent(true)
-    })()
-  }, [step, emailSent])
-
-  const handleResendEmail = async () => {
-    setError(null)
-    setBusy(true)
-    const r = await enrollEmail()
-    setBusy(false)
-    if (!r.success) setError(r.error.message)
+    setEmailSentAt(Date.now())
+    setNow(Date.now())
   }
 
   const handleVerifyEmail = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     setBusy(true)
-    const r = await verifyEmailEnrollment(emailCode)
-    setBusy(false)
+    const r = await verifyMfa({ method: 'EMAIL', code })
     if (!r.success) {
-      setError(r.error.message)
+      setBusy(false)
+      setError(tAuth('mfa_invalid_code'))
       return
     }
-    advance('EMAIL', r.data.backupCodes)
+    await markMfaSetupCompleted()
+    setBusy(false)
+    const redirect = searchParams.get('redirect') ?? '/'
+    router.push(redirect)
+    router.refresh()
+  }
+
+  const handleVerifyTotp = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    const r = await verifyTotpEnrollment(code)
+    setBusy(false)
+    if (!r.success) {
+      setError(tAuth('mfa_invalid_code'))
+      return
+    }
+    setBackupCodes(r.data.backupCodes)
+    setStep('backup')
   }
 
   const handleCopyBackup = async () => {
+    if (!backupCodes) return
     await navigator.clipboard.writeText(backupCodes.join('\n'))
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
 
+  const handleFinish = async () => {
+    await markMfaSetupCompleted()
+    const redirect = searchParams.get('redirect') ?? '/'
+    router.push(redirect)
+    router.refresh()
+  }
+
+  // ── 렌더 ─────────────────────────────────────────────────────
   return (
     <main className="flex min-h-screen items-center flex-col justify-center bg-[hsl(var(--sidebar-background))] text-white">
       <div className="absolute top-4 right-4">
@@ -201,183 +193,212 @@ export default function MfaSetupPage() {
 
         {step === 'choose' && (
           <div className="space-y-4">
-            <p className="text-sm text-white/80 text-center">{tAuth('mfa_choose_desc')}</p>
+            <p className="text-sm text-white/80 text-center">{tAuth('mfa_setup_choose_desc')}</p>
 
-            {allowed.includes('TOTP') && (
-              <label className="flex items-start gap-3 rounded-lg border border-white/10 bg-white/5 p-4 cursor-pointer hover:bg-white/10">
-                <input
-                  type="checkbox"
-                  checked={chosen.has('TOTP')}
-                  onChange={() => toggleChoice('TOTP')}
-                  className="mt-1 h-4 w-4 accent-blue-400"
-                />
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 font-medium">
-                    <KeyRound className="h-4 w-4" /> {tAuth('mfa_method_totp')}
-                  </div>
-                  <p className="text-xs text-white/60 mt-1">{tAuth('mfa_method_totp_desc')}</p>
+            {/* Email — 디폴트, 비활성 체크박스 */}
+            <label className="flex items-start gap-3 rounded-lg border border-white/10 bg-white/5 p-4 opacity-90 cursor-not-allowed">
+              <input
+                type="checkbox"
+                checked
+                disabled
+                className="mt-1 h-4 w-4 accent-blue-400"
+              />
+              <div className="flex-1">
+                <div className="flex items-center gap-2 font-medium">
+                  <Mail className="h-4 w-4" /> {tAuth('mfa_method_email')}
                 </div>
-              </label>
-            )}
+                <p className="text-xs text-white/60 mt-1">{tAuth('mfa_method_email_desc')}</p>
+                <p className="text-xs text-green-400 mt-1">{tAuth('mfa_email_default_label')}</p>
+              </div>
+            </label>
 
-            {allowed.includes('EMAIL') && (
-              <label className="flex items-start gap-3 rounded-lg border border-white/10 bg-white/5 p-4 cursor-pointer hover:bg-white/10">
-                <input
-                  type="checkbox"
-                  checked={chosen.has('EMAIL')}
-                  onChange={() => toggleChoice('EMAIL')}
-                  className="mt-1 h-4 w-4 accent-blue-400"
-                />
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 font-medium">
-                    <Mail className="h-4 w-4" /> {tAuth('mfa_method_email')}
-                  </div>
-                  <p className="text-xs text-white/60 mt-1">{tAuth('mfa_method_email_desc')}</p>
+            {/* OTP — 옵션 */}
+            <label className="flex items-start gap-3 rounded-lg border border-white/10 bg-white/5 p-4 cursor-pointer hover:bg-white/10">
+              <input
+                type="checkbox"
+                checked={addOtp}
+                onChange={(e) => setAddOtp(e.target.checked)}
+                className="mt-1 h-4 w-4 accent-blue-400"
+              />
+              <div className="flex-1">
+                <div className="flex items-center gap-2 font-medium">
+                  <KeyRound className="h-4 w-4" /> {tAuth('mfa_method_totp')}
                 </div>
-              </label>
-            )}
-
-            {error && <p className="text-sm text-red-400 text-center">{error}</p>}
+                <p className="text-xs text-white/60 mt-1">{tAuth('mfa_method_totp_desc')}</p>
+                <p className="text-xs text-white/50 mt-1 italic">{tAuth('mfa_totp_optional_hint')}</p>
+              </div>
+            </label>
 
             <button
               type="button"
-              onClick={handleStartFlow}
-              disabled={chosen.size === 0}
-              className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              onClick={handleContinue}
+              className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
             >
               {tCommon('next')}
             </button>
           </div>
         )}
 
-        {step === 'totp' && (
-          <>
-            <div className="flex items-center justify-center gap-2 text-xs text-white/60">
-              <KeyRound className="h-3.5 w-3.5" />
-              <span>{tAuth('mfa_method_totp')}</span>
-              {chosen.size > 1 && (
-                <span className="ml-2 px-2 py-0.5 rounded bg-white/10">
-                  {tAuth('mfa_step_progress', {
-                    n: completed.size + 1,
-                    total: chosen.size,
-                  })}
-                </span>
-              )}
-            </div>
-            <p className="text-sm text-white/80 text-center">{tAuth('mfa_setup_desc')}</p>
-
-            {busy && !qrDataUrl ? (
-              <div className="flex justify-center py-12">
-                <LoaderCircle className="h-8 w-8 animate-spin text-white/60" />
-              </div>
-            ) : qrDataUrl ? (
-              <>
-                <div className="bg-white p-4 rounded-lg mx-auto w-fit">
-                  <Image src={qrDataUrl} alt="MFA QR" width={200} height={200} unoptimized />
-                </div>
-                {manualKey && (
-                  <div className="space-y-1">
-                    <p className="text-xs text-white/60">{tAuth('mfa_manual_key')}</p>
-                    <code className="block text-xs font-mono bg-white/5 border border-white/10 rounded px-3 py-2 break-all">
-                      {manualKey}
-                    </code>
-                  </div>
-                )}
-                <form onSubmit={handleVerifyTotp} className="space-y-4">
-                  <div className="space-y-2">
-                    <label htmlFor="totp-code" className="text-sm font-medium">
-                      {tAuth('mfa_code')}
-                    </label>
-                    <input
-                      id="totp-code"
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      autoComplete="one-time-code"
-                      value={totpCode}
-                      onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder={tAuth('mfa_code_placeholder')}
-                      required
-                      autoFocus
-                      className="flex h-10 w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-center text-lg tracking-widest font-mono ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                  </div>
-                  {error && <p className="text-sm text-red-400 text-center">{error}</p>}
-                  <button
-                    type="submit"
-                    disabled={busy || totpCode.length !== 6}
-                    className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                  >
-                    {busy ? <LoaderCircle className="text-white/80 animate-spin" /> : tAuth('mfa_verify')}
-                  </button>
-                </form>
-              </>
-            ) : (
-              error && <p className="text-sm text-red-400 text-center">{error}</p>
-            )}
-          </>
-        )}
-
         {step === 'email' && (
-          <>
+          <form onSubmit={handleVerifyEmail} className="space-y-4">
             <div className="flex items-center justify-center gap-2 text-xs text-white/60">
               <Mail className="h-3.5 w-3.5" />
               <span>{tAuth('mfa_method_email')}</span>
-              {chosen.size > 1 && (
-                <span className="ml-2 px-2 py-0.5 rounded bg-white/10">
-                  {tAuth('mfa_step_progress', {
-                    n: completed.size + 1,
-                    total: chosen.size,
-                  })}
-                </span>
+            </div>
+
+            <div className="space-y-2 text-center">
+              {emailSending ? (
+                <p className="text-xs text-white/60">{tAuth('mfa_email_sending')}</p>
+              ) : !emailSentAt ? (
+                <button
+                  type="button"
+                  onClick={handleSendEmail}
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-md border border-white/20 bg-white/5 text-xs hover:bg-white/10"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  {tAuth('mfa_send_email_code')}
+                </button>
+              ) : isExpired ? (
+                <p className="text-xs text-red-400">⚠ {tAuth('mfa_email_expired')}</p>
+              ) : (
+                <p className="text-xs text-green-400">
+                  ✓ {tAuth('mfa_email_sent_short')}
+                  {remainingSec !== null && (
+                    <span className="ml-1.5 font-mono text-white/70">
+                      {tAuth('mfa_email_remaining', { time: formatRemaining(remainingSec) })}
+                    </span>
+                  )}
+                </p>
+              )}
+              {emailSentAt && (
+                <button
+                  type="button"
+                  onClick={handleSendEmail}
+                  disabled={emailSending}
+                  className="text-xs text-blue-400 hover:underline"
+                >
+                  {tAuth('mfa_resend_email')}
+                </button>
               )}
             </div>
-            <p className="text-sm text-white/80 text-center">
-              {emailSent ? tAuth('mfa_email_sent_10m') : tAuth('mfa_email_sending')}
-            </p>
 
-            <form onSubmit={handleVerifyEmail} className="space-y-4">
-              <div className="space-y-2">
-                <label htmlFor="email-code" className="text-sm font-medium">
-                  {tAuth('mfa_code')}
-                </label>
-                <input
-                  id="email-code"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  autoComplete="one-time-code"
-                  value={emailCode}
-                  onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder={tAuth('mfa_code_placeholder')}
-                  required
-                  autoFocus
-                  className="flex h-10 w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-center text-lg tracking-widest font-mono ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-              </div>
-              {error && <p className="text-sm text-red-400 text-center">{error}</p>}
-              <button
-                type="submit"
-                disabled={busy || emailCode.length !== 6 || !emailSent}
-                className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-              >
-                {busy ? <LoaderCircle className="text-white/80 animate-spin" /> : tAuth('mfa_verify')}
-              </button>
-              <button
-                type="button"
-                onClick={handleResendEmail}
-                disabled={busy}
-                className="text-xs text-blue-400 hover:underline w-full text-center"
-              >
-                {tAuth('mfa_resend_email')}
-              </button>
-            </form>
-          </>
+            <div className="space-y-2">
+              <label htmlFor="code" className="text-sm font-medium">
+                {tAuth('mfa_code')}
+              </label>
+              <input
+                id="code"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="one-time-code"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder={tAuth('mfa_code_placeholder')}
+                required
+                autoFocus
+                disabled={!emailSentAt}
+                className="flex h-10 w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-center text-lg tracking-widest font-mono ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              />
+            </div>
+
+            {error && <p className="text-sm text-red-400 text-center">{error}</p>}
+
+            <button
+              type="submit"
+              disabled={busy || code.length !== 6 || !emailSentAt}
+              className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {busy ? <LoaderCircle className="text-white/80 animate-spin" /> : tAuth('mfa_verify')}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStep('choose')}
+              className="text-xs text-white/60 hover:text-white/90 w-full text-center"
+            >
+              {tCommon('back')}
+            </button>
+          </form>
         )}
 
-        {step === 'backup' && (
+        {step === 'totp' && (
+          <form onSubmit={handleVerifyTotp} className="space-y-4">
+            <div className="flex items-center justify-center gap-2 text-xs text-white/60">
+              <KeyRound className="h-3.5 w-3.5" />
+              <span>{tAuth('mfa_method_totp')}</span>
+            </div>
+            <ol className="text-xs text-white/70 list-decimal list-inside space-y-1 px-2">
+              <li>{tAuth('mfa_otp_step_1')}</li>
+              <li>{tAuth('mfa_otp_step_2')}</li>
+              <li>{tAuth('mfa_otp_step_3')}</li>
+            </ol>
+
+            {enrolling || !enrollment ? (
+              <div className="flex justify-center py-8">
+                <LoaderCircle className="h-8 w-8 animate-spin text-white/60" />
+              </div>
+            ) : (
+              <>
+                <div className="bg-white p-4 rounded-lg mx-auto w-fit">
+                  <Image src={enrollment.qr} alt="OTP QR" width={200} height={200} unoptimized />
+                </div>
+
+                <details className="text-xs text-white/60">
+                  <summary className="cursor-pointer hover:text-white/90">{tAuth('mfa_manual_key')}</summary>
+                  <code className="block mt-2 text-xs font-mono bg-white/5 border border-white/10 rounded px-3 py-2 break-all">
+                    {enrollment.secret}
+                  </code>
+                </details>
+
+                <div className="space-y-2">
+                  <label htmlFor="totp-code" className="text-sm font-medium">
+                    {tAuth('mfa_code')}
+                  </label>
+                  <input
+                    id="totp-code"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete="one-time-code"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder={tAuth('mfa_code_placeholder')}
+                    required
+                    autoFocus
+                    className="flex h-10 w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-center text-lg tracking-widest font-mono ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </div>
+
+                {error && <p className="text-sm text-red-400 text-center">{error}</p>}
+
+                <button
+                  type="submit"
+                  disabled={busy || code.length !== 6}
+                  className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {busy ? <LoaderCircle className="text-white/80 animate-spin" /> : tAuth('mfa_verify')}
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setStep('choose')}
+              className="text-xs text-white/60 hover:text-white/90 w-full text-center"
+            >
+              {tCommon('back')}
+            </button>
+          </form>
+        )}
+
+        {step === 'backup' && backupCodes && (
           <div className="space-y-4">
-            <p className="text-sm font-medium text-green-400 text-center">✓ {tAuth('mfa_enrolled')}</p>
+            <div className="flex flex-col items-center space-y-2">
+              <ShieldCheck className="h-8 w-8 text-green-400" />
+              <p className="text-sm font-medium text-green-400">{tAuth('mfa_otp_enrolled')}</p>
+            </div>
+            <p className="text-sm text-white/80 text-center">{tAuth('mfa_backup_save_now')}</p>
             <div className="space-y-2">
               <p className="text-sm font-medium">{tAuth('mfa_backup_codes')}</p>
               <p className="text-xs text-yellow-300">{tAuth('mfa_backup_codes_warning')}</p>
@@ -392,19 +413,15 @@ export default function MfaSetupPage() {
                 className="inline-flex items-center gap-1.5 text-xs text-blue-400 hover:underline"
               >
                 {copied ? (
-                  <>
-                    <Check className="size-3" /> {tCommon('copied')}
-                  </>
+                  <><Check className="size-3" /> {tCommon('copied')}</>
                 ) : (
-                  <>
-                    <Copy className="size-3" /> {tCommon('copy_all')}
-                  </>
+                  <><Copy className="size-3" /> {tCommon('copy_all')}</>
                 )}
               </button>
             </div>
             <button
               type="button"
-              onClick={() => router.push('/')}
+              onClick={handleFinish}
               className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
             >
               {tCommon('confirm')}

@@ -435,6 +435,30 @@ export async function verifyEmailEnrollment(code: string): Promise<ActionResult<
 // ============================================================
 
 /**
+ * 첫 로그인 MFA 초기 설정 완료 마킹
+ *   - 이메일은 이미 디폴트 활성화 상태
+ *   - OTP는 별도 등록 플로우 후 호출
+ *   - mfa_setup_completed_at 설정 → 미들웨어가 다음부터 /mfa/verify로 라우팅
+ */
+export async function markMfaSetupCompleted(): Promise<ActionResult<null>> {
+  const supabase = await createServerSupabaseClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) {
+    return { success: false, error: { code: 'UNAUTHENTICATED', message: 'No active session' } }
+  }
+  const admin = createServiceRoleClient()
+  const { error } = await admin
+    .from('user_profiles')
+    .update({ mfa_setup_completed_at: new Date().toISOString() })
+    .eq('id', user.id)
+  if (error) {
+    return { success: false, error: { code: 'INTERNAL_ERROR', message: error.message } }
+  }
+  await logAuditEvent(user.id, 'MFA_SETUP_COMPLETED')
+  return { success: true, data: null }
+}
+
+/**
  * Email OTP 로그인 코드 발급 — Supabase Auth 내장 OTP 사용 (built-in SMTP 활용)
  *   - signInWithOtp 호출 → Supabase가 6자리 코드를 이메일로 발송
  *   - shouldCreateUser=false: 신규 가입 차단 (기존 사용자만)

@@ -97,11 +97,11 @@ export async function middleware(req: NextRequest) {
   // 4. 활성 상태 확인
   type ProfileRow = Pick<
     Database['public']['Tables']['user_profiles']['Row'],
-    'is_active' | 'role' | 'locale' | 'timezone' | 'mfa_totp_enabled' | 'mfa_email_enabled' | 'mfa_required'
+    'is_active' | 'role' | 'locale' | 'timezone' | 'mfa_totp_enabled' | 'mfa_email_enabled' | 'mfa_required' | 'mfa_setup_completed_at'
   >
   const { data: profile } = await supabase
     .from('user_profiles')
-    .select('is_active, role, locale, timezone, mfa_totp_enabled, mfa_email_enabled, mfa_required')
+    .select('is_active, role, locale, timezone, mfa_totp_enabled, mfa_email_enabled, mfa_required, mfa_setup_completed_at')
     .eq('id', user.id)
     .single<ProfileRow>()
 
@@ -109,18 +109,29 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL('/pending', req.url))
   }
 
-  // 5. MFA 강제 정책
+  // 5. MFA 정책
   const mfaEnrolled = Boolean(profile.mfa_totp_enabled || profile.mfa_email_enabled)
+  const setupCompleted = Boolean(profile.mfa_setup_completed_at)
   const isMfaPath = MFA_PATHS.some((p) => pathname.startsWith(p))
+
   if (!isMfaPath) {
-    if (mfaEnrolled) {
-      const mfaVerified = req.cookies.get('solto.mfa_verified')?.value === '1'
-      if (!mfaVerified) {
-        const url = new URL('/mfa/verify', req.url)
-        url.searchParams.set('redirect', pathname)
-        return NextResponse.redirect(url)
-      }
-    } else if (profile.mfa_required) {
+    const mfaVerified = req.cookies.get('solto.mfa_verified')?.value === '1'
+
+    // 첫 로그인 — MFA 초기 설정 화면 강제
+    if (!setupCompleted && mfaEnrolled) {
+      const url = new URL('/mfa/setup', req.url)
+      url.searchParams.set('redirect', pathname)
+      return NextResponse.redirect(url)
+    }
+
+    // 기존 사용자 — 매 로그인 시 검증
+    if (mfaEnrolled && !mfaVerified) {
+      const url = new URL('/mfa/verify', req.url)
+      url.searchParams.set('redirect', pathname)
+      return NextResponse.redirect(url)
+    }
+
+    if (!mfaEnrolled && profile.mfa_required) {
       return NextResponse.redirect(new URL('/mfa/setup', req.url))
     }
   }

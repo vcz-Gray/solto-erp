@@ -3328,6 +3328,7 @@ export type Database = {
           mfa_enrolled_at: string | null
           mfa_required: boolean | null
           mfa_secret: string | null
+          mfa_setup_completed_at: string | null
           mfa_totp_enabled: boolean | null
           notification_settings: Json | null
           phone: string | null
@@ -3362,6 +3363,7 @@ export type Database = {
           mfa_enrolled_at?: string | null
           mfa_required?: boolean | null
           mfa_secret?: string | null
+          mfa_setup_completed_at?: string | null
           mfa_totp_enabled?: boolean | null
           notification_settings?: Json | null
           phone?: string | null
@@ -3396,6 +3398,7 @@ export type Database = {
           mfa_enrolled_at?: string | null
           mfa_required?: boolean | null
           mfa_secret?: string | null
+          mfa_setup_completed_at?: string | null
           mfa_totp_enabled?: boolean | null
           notification_settings?: Json | null
           phone?: string | null
