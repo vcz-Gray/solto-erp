@@ -89,10 +89,13 @@ export async function registerUser(input: RegisterInput): Promise<ActionResult<R
 export async function requestPasswordReset(email: string): Promise<ActionResult<null>> {
   const supabase = await createServerSupabaseClient()
   const reqHeaders = await headers()
-  const origin = reqHeaders.get('origin') ?? 'http://localhost:3000'
+  const baseUrl =
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    reqHeaders.get('origin') ||
+    'http://localhost:3000'
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${origin}/reset-password`,
+    redirectTo: `${baseUrl}/reset-password`,
   })
 
   // 보안: 이메일 존재 여부와 관계없이 동일한 응답 (열거 공격 방지)

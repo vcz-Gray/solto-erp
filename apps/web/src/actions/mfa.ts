@@ -460,14 +460,19 @@ export async function requestEmailOtpForLogin(): Promise<ActionResult<null>> {
     return { success: false, error: { code: 'INVALID_STATE', message: 'Email MFA not enabled' } }
   }
 
+  // 매직링크 redirect 우선순위: NEXT_PUBLIC_SITE_URL > 요청 origin > localhost
+  // 프로덕션 배포 시엔 NEXT_PUBLIC_SITE_URL 설정 필수 (예: https://erp.solto.biz)
   const reqHeaders = await headers()
-  const origin = reqHeaders.get('origin') ?? 'http://localhost:3000'
+  const baseUrl =
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    reqHeaders.get('origin') ||
+    'http://localhost:3000'
 
   const { error } = await supabase.auth.signInWithOtp({
     email: profile.email,
     options: {
       shouldCreateUser: false,
-      emailRedirectTo: `${origin}/auth/callback`,
+      emailRedirectTo: `${baseUrl}/auth/callback`,
     },
   })
 
