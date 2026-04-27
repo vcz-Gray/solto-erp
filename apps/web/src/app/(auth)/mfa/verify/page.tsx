@@ -28,6 +28,8 @@ import { LanguageSwitcher } from '@/components/language-switcher'
 
 type Tab = 'EMAIL' | 'OTP'
 
+const EMAIL_OTP_TTL_SEC = 600 // 10분 — Supabase 설정과 동기화
+
 export default function MfaVerifyPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -47,6 +49,22 @@ export default function MfaVerifyPage() {
   // Email 상태
   const [emailRequested, setEmailRequested] = useState(false)
   const [emailRequesting, setEmailRequesting] = useState(false)
+  const [emailSentAt, setEmailSentAt] = useState<number | null>(null)
+  const [now, setNow] = useState<number>(() => Date.now())
+
+  // 매 초 시계 업데이트 — 카운트다운용 (active 시에만)
+  useEffect(() => {
+    if (!emailSentAt) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [emailSentAt])
+
+  const remainingSec = emailSentAt
+    ? Math.max(0, EMAIL_OTP_TTL_SEC - Math.floor((now - emailSentAt) / 1000))
+    : null
+  const isExpired = remainingSec !== null && remainingSec === 0
+  const formatRemaining = (sec: number) =>
+    `${Math.floor(sec / 60)}:${(sec % 60).toString().padStart(2, '0')}`
 
   // OTP 인라인 등록 상태
   const [enrollment, setEnrollment] = useState<{ qr: string; secret: string } | null>(null)
@@ -118,6 +136,8 @@ export default function MfaVerifyPage() {
       return
     }
     setEmailRequested(true)
+    setEmailSentAt(Date.now())
+    setNow(Date.now())
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -285,7 +305,18 @@ export default function MfaVerifyPage() {
                     </>
                   ) : (
                     <>
-                      <p className="text-xs text-green-400">✓ {tAuth('mfa_email_sent_10m')}</p>
+                      {isExpired ? (
+                        <p className="text-xs text-red-400">⚠ {tAuth('mfa_email_expired')}</p>
+                      ) : (
+                        <p className="text-xs text-green-400">
+                          ✓ {tAuth('mfa_email_sent_short')}
+                          {remainingSec !== null && (
+                            <span className="ml-1.5 font-mono text-white/70">
+                              {tAuth('mfa_email_remaining', { time: formatRemaining(remainingSec) })}
+                            </span>
+                          )}
+                        </p>
+                      )}
                       <button
                         type="button"
                         onClick={handleRequestEmail}
