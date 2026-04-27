@@ -80,7 +80,14 @@
     "mfa_backup_hint": "请输入您保存的备用代码 (XXXX-XXXX)。",
     "mfa_lost_device": "丢失设备?使用备用代码",
     "mfa_use_otp_instead": "返回 OTP 代码",
-    "mfa_no_methods": "未注册任何 MFA 方式。请联系管理员。"
+    "mfa_no_methods": "未注册任何 MFA 方式。请联系管理员。",
+    "mfa_otp_setup_intro": "设置认证器应用以使用 OTP。",
+    "mfa_otp_step_1": "安装 Google Authenticator、Authy 或 1Password。",
+    "mfa_otp_step_2": "用应用扫描下方 QR 码。",
+    "mfa_otp_step_3": "输入应用中显示的 6 位验证码。",
+    "mfa_otp_enroll_and_login": "注册并登录",
+    "mfa_otp_enrolled": "OTP 已启用",
+    "mfa_backup_save_now": "请保存备用代码 — 丢失设备时需要。"
   },
   "profile": {
     "title": "个人资料",
@@ -110,6 +117,7 @@
     "mfa_method_totp_desc": "Google Authenticator / Authy / 1Password — 离线",
     "mfa_method_email": "邮件验证码",
     "mfa_method_email_desc": "邮件发送 6 位验证码",
+    "mfa_email_default_label": "默认 · 始终开启",
     "backup_codes": "备用代码",
     "backup_codes_remaining": "剩余 {n} 个",
     "regenerate": "重新生成",

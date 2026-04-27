@@ -80,7 +80,14 @@
     "mfa_backup_hint": "Enter one of your saved backup codes (XXXX-XXXX).",
     "mfa_lost_device": "Lost your device? Use a backup code",
     "mfa_use_otp_instead": "Back to OTP code",
-    "mfa_no_methods": "No MFA methods enrolled. Contact your administrator."
+    "mfa_no_methods": "No MFA methods enrolled. Contact your administrator.",
+    "mfa_otp_setup_intro": "Set up an authenticator app to use OTP.",
+    "mfa_otp_step_1": "Install Google Authenticator, Authy, or 1Password.",
+    "mfa_otp_step_2": "Scan the QR code below with the app.",
+    "mfa_otp_step_3": "Enter the 6-digit code shown in the app.",
+    "mfa_otp_enroll_and_login": "Enroll & sign in",
+    "mfa_otp_enrolled": "OTP enabled",
+    "mfa_backup_save_now": "Save your backup codes — needed if you lose your device."
   },
   "profile": {
     "title": "My Profile",
@@ -112,6 +119,7 @@
     "mfa_method_totp_desc": "Google Authenticator / Authy / 1Password — offline",
     "mfa_method_email": "Email code",
     "mfa_method_email_desc": "6-digit code sent to your email",
+    "mfa_email_default_label": "Default · always on",
     "backup_codes": "Backup codes",
     "backup_codes_remaining": "{n} codes remaining",
     "regenerate": "Regenerate",

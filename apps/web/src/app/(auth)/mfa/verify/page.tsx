@@ -1,18 +1,24 @@
 'use client'
 
 /**
- * MFA 검증 페이지 — 사용자가 등록된 방식 중 선택
- * - 둘 다 등록: 'OTP' / '이메일' 탭
- * - 하나만 등록: 해당 방식만 표시
- * - 백업 코드는 OTP 탭 하단의 작은 링크로만 노출 (인증기 분실 시 폴백)
+ * MFA 검증 페이지 — Email 디폴트 / OTP 옵션
+ *
+ * 탭 모델:
+ *   - Email (디폴트 활성): 모든 사용자가 계정 이메일로 받음
+ *   - OTP (옵션):
+ *     - 등록된 사용자: 6자리 코드 입력
+ *     - 미등록 사용자: QR + 안내 → 첫 코드 입력 시 등록 + 즉시 로그인
  */
 
 import { useEffect, useState } from 'react'
+import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { LoaderCircle, ShieldCheck, KeyRound, Mail } from 'lucide-react'
+import { LoaderCircle, ShieldCheck, KeyRound, Mail, Copy, Check } from 'lucide-react'
 import {
   verifyMfa,
+  verifyTotpEnrollment,
+  enrollTotp,
   requestEmailOtpForLogin,
   getMyMfaStatus,
   type MfaMethod,
@@ -20,36 +26,76 @@ import {
 import { signOut } from '@/actions/auth'
 import { LanguageSwitcher } from '@/components/language-switcher'
 
-type Tab = 'TOTP' | 'EMAIL'
+type Tab = 'EMAIL' | 'OTP'
 
 export default function MfaVerifyPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const tAuth = useTranslations('auth')
+  const tCommon = useTranslations('common')
 
   const [enrolled, setEnrolled] = useState<MfaMethod[]>([])
-  const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState<Tab>('TOTP')
+  const [allowed, setAllowed] = useState<MfaMethod[]>(['TOTP', 'EMAIL'])
+  const [loadingStatus, setLoadingStatus] = useState(true)
+
+  const [tab, setTab] = useState<Tab>('EMAIL')
   const [useBackup, setUseBackup] = useState(false)
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  // Email 상태
   const [emailRequested, setEmailRequested] = useState(false)
   const [emailRequesting, setEmailRequesting] = useState(false)
 
+  // OTP 인라인 등록 상태
+  const [enrollment, setEnrollment] = useState<{ qr: string; secret: string } | null>(null)
+  const [enrolling, setEnrolling] = useState(false)
+
+  // 인라인 등록 성공 후 백업 코드 표시
+  const [backupCodes, setBackupCodes] = useState<string[] | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  // 초기 상태 로드
   useEffect(() => {
     void (async () => {
       const r = await getMyMfaStatus()
       if (r.success) {
         setEnrolled(r.data.enrolled)
-        if (r.data.enrolled.includes('TOTP')) setTab('TOTP')
-        else if (r.data.enrolled.includes('EMAIL')) setTab('EMAIL')
+        setAllowed(r.data.allowedMethods)
       }
-      setLoading(false)
+      setLoadingStatus(false)
     })()
   }, [])
 
+  const otpEnrolled = enrolled.includes('TOTP')
+
+  // OTP 탭 전환 시 미등록자에게 자동으로 QR 발급
+  useEffect(() => {
+    if (tab !== 'OTP') return
+    if (otpEnrolled) return
+    if (enrollment) return
+    if (!allowed.includes('TOTP')) return
+    let cancelled = false
+    setEnrolling(true)
+    void (async () => {
+      const r = await enrollTotp()
+      if (cancelled) return
+      setEnrolling(false)
+      if (!r.success) {
+        setError(r.error.message)
+        return
+      }
+      setEnrollment({ qr: r.data.qrDataUrl, secret: r.data.secret })
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [tab, otpEnrolled, enrollment, allowed])
+
   const switchTab = (next: Tab) => {
+    if (next === 'OTP' && !allowed.includes('TOTP')) return
+    if (next === 'EMAIL' && !allowed.includes('EMAIL')) return
     setTab(next)
     setUseBackup(false)
     setCode('')
@@ -78,16 +124,44 @@ export default function MfaVerifyPage() {
     e.preventDefault()
     setError(null)
     setBusy(true)
-    const method = useBackup ? 'BACKUP' : tab
-    const r = await verifyMfa({ method, code })
+
+    if (tab === 'EMAIL') {
+      const r = await verifyMfa({ method: 'EMAIL', code })
+      setBusy(false)
+      if (!r.success) {
+        setError(tAuth('mfa_invalid_code'))
+        return
+      }
+      const redirect = searchParams.get('redirect') ?? '/'
+      router.push(redirect)
+      router.refresh()
+      return
+    }
+
+    // OTP 탭
+    if (otpEnrolled) {
+      // 일반 검증
+      const method = useBackup ? 'BACKUP' : 'TOTP'
+      const r = await verifyMfa({ method, code })
+      setBusy(false)
+      if (!r.success) {
+        setError(tAuth('mfa_invalid_code'))
+        return
+      }
+      const redirect = searchParams.get('redirect') ?? '/'
+      router.push(redirect)
+      router.refresh()
+      return
+    }
+
+    // 인라인 등록 + 즉시 로그인
+    const r = await verifyTotpEnrollment(code)
     setBusy(false)
     if (!r.success) {
       setError(tAuth('mfa_invalid_code'))
       return
     }
-    const redirect = searchParams.get('redirect') ?? '/'
-    router.push(redirect)
-    router.refresh()
+    setBackupCodes(r.data.backupCodes)
   }
 
   const handleCancel = async () => {
@@ -96,14 +170,63 @@ export default function MfaVerifyPage() {
     router.refresh()
   }
 
-  const showTotp = enrolled.includes('TOTP')
-  const showEmail = enrolled.includes('EMAIL')
-  const showTabs = showTotp && showEmail
+  const handleFinishEnrollment = () => {
+    const redirect = searchParams.get('redirect') ?? '/'
+    router.push(redirect)
+    router.refresh()
+  }
 
-  // 입력 길이 제약
-  const codeMaxLen = useBackup ? 12 : 6
-  const codeMinLen = useBackup ? 8 : 6
-  const isNumeric = !useBackup
+  const handleCopyBackup = async () => {
+    if (!backupCodes) return
+    await navigator.clipboard.writeText(backupCodes.join('\n'))
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  // 백업 코드 표시 단계 (인라인 등록 완료)
+  if (backupCodes) {
+    return (
+      <main className="flex min-h-screen items-center flex-col justify-center bg-[hsl(var(--sidebar-background))] text-white">
+        <div className="absolute top-4 right-4">
+          <LanguageSwitcher />
+        </div>
+        <div className="w-full max-w-md space-y-6 p-6 flex-1 flex flex-col justify-center">
+          <div className="flex flex-col items-center justify-center space-y-4">
+            <ShieldCheck className="h-10 w-10 text-green-400" />
+            <h2 className="text-lg font-semibold">{tAuth('mfa_otp_enrolled')}</h2>
+          </div>
+          <p className="text-sm text-white/80 text-center">{tAuth('mfa_backup_save_now')}</p>
+          <div className="space-y-2">
+            <p className="text-sm font-medium">{tAuth('mfa_backup_codes')}</p>
+            <p className="text-xs text-yellow-300">{tAuth('mfa_backup_codes_warning')}</p>
+            <div className="grid grid-cols-2 gap-2 bg-white/5 border border-white/10 rounded-lg p-3 font-mono text-xs">
+              {backupCodes.map((c) => (
+                <code key={c} className="text-white/90">{c}</code>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyBackup}
+              className="inline-flex items-center gap-1.5 text-xs text-blue-400 hover:underline"
+            >
+              {copied ? (
+                <><Check className="size-3" /> {tCommon('copied')}</>
+              ) : (
+                <><Copy className="size-3" /> {tCommon('copy_all')}</>
+              )}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={handleFinishEnrollment}
+            className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            {tCommon('confirm')}
+          </button>
+        </div>
+      </main>
+    )
+  }
 
   return (
     <main className="flex min-h-screen items-center flex-col justify-center bg-[hsl(var(--sidebar-background))] text-white">
@@ -117,34 +240,30 @@ export default function MfaVerifyPage() {
           <h2 className="text-lg font-semibold">{tAuth('mfa_required')}</h2>
         </div>
 
-        {loading ? (
+        {loadingStatus ? (
           <div className="flex justify-center py-8">
             <LoaderCircle className="h-6 w-6 animate-spin text-white/60" />
           </div>
-        ) : enrolled.length === 0 ? (
-          <p className="text-center text-sm text-white/80">{tAuth('mfa_no_methods')}</p>
         ) : (
           <>
-            {showTabs && (
-              <div className="flex gap-1 p-1 rounded-lg bg-white/5 border border-white/10">
-                <TabBtn active={tab === 'TOTP'} onClick={() => switchTab('TOTP')}>
-                  <KeyRound className="h-3.5 w-3.5" />
-                  {tAuth('mfa_method_otp_short')}
-                </TabBtn>
+            {/* 탭 — 정책에 따라 표시 */}
+            <div className="flex gap-1 p-1 rounded-lg bg-white/5 border border-white/10">
+              {allowed.includes('EMAIL') && (
                 <TabBtn active={tab === 'EMAIL'} onClick={() => switchTab('EMAIL')}>
                   <Mail className="h-3.5 w-3.5" />
                   {tAuth('mfa_method_email_short')}
                 </TabBtn>
-              </div>
-            )}
+              )}
+              {allowed.includes('TOTP') && (
+                <TabBtn active={tab === 'OTP'} onClick={() => switchTab('OTP')}>
+                  <KeyRound className="h-3.5 w-3.5" />
+                  {tAuth('mfa_method_otp_short')}
+                </TabBtn>
+              )}
+            </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              {tab === 'TOTP' && !useBackup && (
-                <p className="text-xs text-white/60 text-center">{tAuth('mfa_totp_hint')}</p>
-              )}
-              {tab === 'TOTP' && useBackup && (
-                <p className="text-xs text-yellow-300 text-center">{tAuth('mfa_backup_hint')}</p>
-              )}
+              {/* Email 탭 */}
               {tab === 'EMAIL' && (
                 <div className="space-y-2 text-center">
                   {!emailRequested ? (
@@ -180,48 +299,91 @@ export default function MfaVerifyPage() {
                 </div>
               )}
 
-              <div className="space-y-2">
-                <label htmlFor="code" className="text-sm font-medium">
-                  {useBackup ? tAuth('use_backup_code') : tAuth('mfa_code')}
-                </label>
-                <input
-                  id="code"
-                  type="text"
-                  inputMode={isNumeric ? 'numeric' : 'text'}
-                  autoComplete="one-time-code"
-                  value={code}
-                  onChange={(e) => {
-                    if (useBackup) {
-                      setCode(e.target.value.toUpperCase().slice(0, 12))
-                    } else {
-                      setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                    }
-                  }}
-                  placeholder={useBackup ? 'XXXX-XXXX' : tAuth('mfa_code_placeholder')}
-                  required
-                  autoFocus
-                  disabled={tab === 'EMAIL' && !emailRequested}
-                  className="flex h-10 w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-center text-lg tracking-widest font-mono ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                />
-              </div>
+              {/* OTP 탭 — 등록 여부에 따라 분기 */}
+              {tab === 'OTP' && otpEnrolled && !useBackup && (
+                <p className="text-xs text-white/60 text-center">{tAuth('mfa_totp_hint')}</p>
+              )}
+              {tab === 'OTP' && otpEnrolled && useBackup && (
+                <p className="text-xs text-yellow-300 text-center">{tAuth('mfa_backup_hint')}</p>
+              )}
+              {tab === 'OTP' && !otpEnrolled && (
+                <div className="space-y-3">
+                  <p className="text-xs text-white/60 text-center">{tAuth('mfa_otp_setup_intro')}</p>
+                  {enrolling || !enrollment ? (
+                    <div className="flex justify-center py-8">
+                      <LoaderCircle className="h-8 w-8 animate-spin text-white/60" />
+                    </div>
+                  ) : (
+                    <>
+                      <ol className="text-xs text-white/70 list-decimal list-inside space-y-1 px-1">
+                        <li>{tAuth('mfa_otp_step_1')}</li>
+                        <li>{tAuth('mfa_otp_step_2')}</li>
+                        <li>{tAuth('mfa_otp_step_3')}</li>
+                      </ol>
+                      <div className="bg-white p-3 rounded-lg mx-auto w-fit">
+                        <Image src={enrollment.qr} alt="OTP QR" width={180} height={180} unoptimized />
+                      </div>
+                      <details className="text-xs text-white/60">
+                        <summary className="cursor-pointer hover:text-white/90">{tAuth('mfa_manual_key')}</summary>
+                        <code className="block mt-2 text-xs font-mono bg-white/5 border border-white/10 rounded px-2 py-1.5 break-all">
+                          {enrollment.secret}
+                        </code>
+                      </details>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* 코드 입력 — 모든 시나리오에서 공통 */}
+              {((tab === 'EMAIL' && emailRequested) ||
+                (tab === 'OTP' && (otpEnrolled || enrollment))) && (
+                <div className="space-y-2">
+                  <label htmlFor="code" className="text-sm font-medium">
+                    {useBackup ? tAuth('use_backup_code') : tAuth('mfa_code')}
+                  </label>
+                  <input
+                    id="code"
+                    type="text"
+                    inputMode={useBackup ? 'text' : 'numeric'}
+                    autoComplete="one-time-code"
+                    value={code}
+                    onChange={(e) => {
+                      if (useBackup) {
+                        setCode(e.target.value.toUpperCase().slice(0, 12))
+                      } else {
+                        setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                      }
+                    }}
+                    placeholder={useBackup ? 'XXXX-XXXX' : tAuth('mfa_code_placeholder')}
+                    required
+                    autoFocus
+                    className="flex h-10 w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-center text-lg tracking-widest font-mono ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </div>
+              )}
 
               {error && <p className="text-sm text-red-400 text-center">{error}</p>}
 
-              <button
-                type="submit"
-                disabled={
-                  busy ||
-                  code.length < codeMinLen ||
-                  code.length > codeMaxLen ||
-                  (tab === 'EMAIL' && !emailRequested)
-                }
-                className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-              >
-                {busy ? <LoaderCircle className="text-white/80 animate-spin" /> : tAuth('mfa_verify')}
-              </button>
+              {/* 제출 버튼 */}
+              {((tab === 'EMAIL' && emailRequested) ||
+                (tab === 'OTP' && (otpEnrolled || enrollment))) && (
+                <button
+                  type="submit"
+                  disabled={busy || code.length < (useBackup ? 8 : 6) || code.length > (useBackup ? 12 : 6)}
+                  className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {busy ? (
+                    <LoaderCircle className="text-white/80 animate-spin" />
+                  ) : tab === 'OTP' && !otpEnrolled ? (
+                    tAuth('mfa_otp_enroll_and_login')
+                  ) : (
+                    tAuth('mfa_verify')
+                  )}
+                </button>
+              )}
 
-              {/* 백업 코드 옵션은 OTP 탭일 때만, 작은 링크로 */}
-              {tab === 'TOTP' && (
+              {/* OTP 탭 + 등록자: 백업 코드 옵션 작은 링크 */}
+              {tab === 'OTP' && otpEnrolled && (
                 <div className="text-center">
                   <button
                     type="button"

@@ -550,6 +550,14 @@ export async function disableMfaMethod(
     return { success: false, error: { code: 'UNAUTHENTICATED', message: 'No active session' } }
   }
 
+  // Email은 디폴트 방식 — 비활성화 불가
+  if (method === 'EMAIL') {
+    return {
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Email MFA is the default and cannot be disabled.' },
+    }
+  }
+
   const admin = createServiceRoleClient()
 
   const { error: pwError } = await supabase.auth.signInWithPassword({
@@ -560,51 +568,9 @@ export async function disableMfaMethod(
     return { success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid password' } }
   }
 
-  const { data: profile } = await admin
-    .from('user_profiles')
-    .select('role, mfa_required, mfa_totp_enabled, mfa_email_enabled')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile) {
-    return { success: false, error: { code: 'NOT_FOUND', message: 'Profile not found' } }
-  }
-
-  // 강제 정책 — 마지막 남은 방식을 비활성화하려는 경우 거부
-  const otherEnabled = method === 'TOTP' ? profile.mfa_email_enabled : profile.mfa_totp_enabled
-  if (!otherEnabled) {
-    const { data: settings } = await admin
-      .from('system_settings')
-      .select('key, value')
-      .in('key', ['mfa.required_for_all', 'mfa.required_for_roles'])
-    const requiredForAll = (settings?.find((s) => s.key === 'mfa.required_for_all')?.value as { enabled?: boolean })?.enabled
-    const requiredRoles = (settings?.find((s) => s.key === 'mfa.required_for_roles')?.value as { roles?: string[] })?.roles ?? []
-    const enforced =
-      profile.mfa_required ||
-      requiredForAll ||
-      requiredRoles.includes(profile.role ?? '')
-    if (enforced) {
-      return {
-        success: false,
-        error: { code: 'FORBIDDEN', message: 'MFA is required by policy. At least one method must remain enabled.' },
-      }
-    }
-  }
-
-  const patch: Record<string, unknown> =
-    method === 'TOTP'
-      ? { mfa_totp_enabled: false, mfa_secret: null }
-      : { mfa_email_enabled: false }
-
-  // 둘 다 비활성화되면 백업 코드도 폐기
-  if (!otherEnabled) {
-    patch.mfa_backup_codes = null
-    patch.mfa_enrolled_at = null
-  }
-
   const { error } = await admin
     .from('user_profiles')
-    .update(patch)
+    .update({ mfa_totp_enabled: false, mfa_secret: null, mfa_backup_codes: null })
     .eq('id', user.id)
 
   if (error) {
@@ -612,7 +578,7 @@ export async function disableMfaMethod(
   }
 
   await syncMfaEnabled(user.id)
-  await logAuditEvent(user.id, method === 'TOTP' ? 'MFA_TOTP_DISABLED' : 'MFA_EMAIL_DISABLED')
+  await logAuditEvent(user.id, 'MFA_TOTP_DISABLED')
   return { success: true, data: null }
 }
 

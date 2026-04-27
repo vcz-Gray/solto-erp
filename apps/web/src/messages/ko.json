@@ -80,7 +80,14 @@
     "mfa_backup_hint": "저장해둔 복구 코드 (XXXX-XXXX) 중 하나를 입력하세요.",
     "mfa_lost_device": "기기를 잃어버리셨나요? 복구 코드 사용",
     "mfa_use_otp_instead": "OTP 코드로 돌아가기",
-    "mfa_no_methods": "등록된 MFA 방식이 없습니다. 관리자에게 문의하세요."
+    "mfa_no_methods": "등록된 MFA 방식이 없습니다. 관리자에게 문의하세요.",
+    "mfa_otp_setup_intro": "OTP를 사용하려면 인증기 앱을 설정하세요.",
+    "mfa_otp_step_1": "Google Authenticator, Authy, 또는 1Password 앱 설치",
+    "mfa_otp_step_2": "아래 QR 코드를 앱으로 스캔",
+    "mfa_otp_step_3": "앱에 표시된 6자리 코드 입력",
+    "mfa_otp_enroll_and_login": "등록하고 로그인",
+    "mfa_otp_enrolled": "OTP 활성화 완료",
+    "mfa_backup_save_now": "복구 코드를 저장하세요 — 기기 분실 시 필요합니다."
   },
   "profile": {
     "title": "내 프로필",
@@ -112,6 +119,7 @@
     "mfa_method_totp_desc": "Google Authenticator / Authy / 1Password — 오프라인",
     "mfa_method_email": "이메일 코드",
     "mfa_method_email_desc": "이메일로 6자리 코드 발송",
+    "mfa_email_default_label": "디폴트 · 항상 활성",
     "backup_codes": "복구 코드",
     "backup_codes_remaining": "{n}개 남음",
     "regenerate": "재생성",

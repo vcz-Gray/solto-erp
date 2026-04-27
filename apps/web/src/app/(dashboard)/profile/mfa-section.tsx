@@ -93,6 +93,24 @@ export function MfaSection({ profile, mfaEnforced }: MfaSectionProps) {
 
       {/* 방식별 카드 */}
       <div className="space-y-3">
+        {/* Email — 디폴트, 비활성화 불가 */}
+        <div className="flex items-center justify-between gap-3 rounded-lg border bg-card p-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded bg-green-100 text-green-600">
+              <Mail className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-medium">
+                {t('mfa_method_email')}
+                <span className="ml-2 text-xs text-green-600">✓</span>
+              </p>
+              <p className="text-xs text-muted-foreground">{t('mfa_method_email_desc')}</p>
+            </div>
+          </div>
+          <span className="text-xs text-muted-foreground italic px-2">{t('mfa_email_default_label')}</span>
+        </div>
+
+        {/* OTP — 옵션 */}
         <MethodRow
           icon={<KeyRound className="h-5 w-5" />}
           label={t('mfa_method_totp')}
@@ -103,21 +121,7 @@ export function MfaSection({ profile, mfaEnforced }: MfaSectionProps) {
             setDisableTarget('TOTP')
             setError(null)
           }}
-          disableLocked={mfaEnforced && !emailEnabled}
-          enableLabel={t('enable_2fa')}
-          disableLabel={t('disable_2fa')}
-        />
-        <MethodRow
-          icon={<Mail className="h-5 w-5" />}
-          label={t('mfa_method_email')}
-          desc={t('mfa_method_email_desc')}
-          enabled={emailEnabled}
-          enrollHref="/mfa/setup"
-          onDisable={() => {
-            setDisableTarget('EMAIL')
-            setError(null)
-          }}
-          disableLocked={mfaEnforced && !totpEnabled}
+          disableLocked={false}
           enableLabel={t('enable_2fa')}
           disableLabel={t('disable_2fa')}
         />

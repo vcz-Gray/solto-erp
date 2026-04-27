@@ -80,7 +80,14 @@
     "mfa_backup_hint": "Nhập một mã dự phòng đã lưu (XXXX-XXXX).",
     "mfa_lost_device": "Mất thiết bị? Dùng mã dự phòng",
     "mfa_use_otp_instead": "Quay lại mã OTP",
-    "mfa_no_methods": "Chưa có phương thức MFA. Liên hệ quản trị viên."
+    "mfa_no_methods": "Chưa có phương thức MFA. Liên hệ quản trị viên.",
+    "mfa_otp_setup_intro": "Cài đặt app xác thực để dùng OTP.",
+    "mfa_otp_step_1": "Cài Google Authenticator, Authy hoặc 1Password.",
+    "mfa_otp_step_2": "Quét mã QR bên dưới bằng app.",
+    "mfa_otp_step_3": "Nhập mã 6 số hiển thị trong app.",
+    "mfa_otp_enroll_and_login": "Đăng ký & đăng nhập",
+    "mfa_otp_enrolled": "OTP đã được kích hoạt",
+    "mfa_backup_save_now": "Lưu mã dự phòng — cần khi mất thiết bị."
   },
   "profile": {
     "title": "Hồ sơ của tôi",
@@ -110,6 +117,7 @@
     "mfa_method_totp_desc": "Google Authenticator / Authy / 1Password — offline",
     "mfa_method_email": "Mã qua email",
     "mfa_method_email_desc": "Mã 6 số gửi đến email",
+    "mfa_email_default_label": "Mặc định · luôn bật",
     "backup_codes": "Mã dự phòng",
     "backup_codes_remaining": "Còn {n} mã",
     "regenerate": "Tạo lại",
