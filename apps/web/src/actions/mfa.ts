@@ -460,10 +460,14 @@ export async function requestEmailOtpForLogin(): Promise<ActionResult<null>> {
     return { success: false, error: { code: 'INVALID_STATE', message: 'Email MFA not enabled' } }
   }
 
+  const reqHeaders = await headers()
+  const origin = reqHeaders.get('origin') ?? 'http://localhost:3000'
+
   const { error } = await supabase.auth.signInWithOtp({
     email: profile.email,
     options: {
       shouldCreateUser: false,
+      emailRedirectTo: `${origin}/auth/callback`,
     },
   })
 

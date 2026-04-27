@@ -30,6 +30,7 @@ const PUBLIC_PATHS = [
   '/pending',
   '/forgot-password',
   '/reset-password',
+  '/auth/callback',
   '/api/health',
   '/maintenance',
 ]
