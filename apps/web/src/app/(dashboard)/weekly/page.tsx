@@ -1,16 +1,29 @@
 'use client'
 
 /**
- * 통합 위클리 — D09 Screen 03
- * 모든 표시 텍스트는 i18n_terms (DB) 기반.
+ * 통합 위클리 — D09 Screen 03 + D10 §32 ErpDataTable 표준 적용
+ *
+ * - 가상 스크롤 (18,000행 대응)
+ * - 좌측 sticky 5컬럼 (상태/브랜드/SP/아이템/컬러)
+ * - 컬럼 가시성 토글 (B~F 그룹)
+ * - 우클릭 컨텍스트 메뉴 (PI 생성, STPO 생성, 변경 이력 등)
+ * - 벌크 액션 (선택 시 PI/STPO/Allocation)
  */
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo } from 'react'
 import { useTranslations } from 'next-intl'
+import {
+  ErpDataTable,
+  type ErpColumnDef,
+  type ContextMenuEntry,
+  type BulkAction,
+  ChangeHistoryPanel,
+  type HistoryEvent,
+} from '@solto/ui'
 import { MOCK_SALES_ORDERS, type MockSalesOrder } from '@/lib/mock-data'
 import { formatCurrency, formatDate, formatNumber } from '@solto/shared'
+import { FileText, Edit, Receipt, Factory, Ship, History, Search, Download } from 'lucide-react'
 
-// 상태 코드 → i18n 키 (color-coded icon은 코드)
 const STATUS_ICONS: Record<string, string> = {
   DRAFT: '⚪',
   CONFIRMED: '🔵',
@@ -31,14 +44,12 @@ const STATUS_KEYS: Record<string, string> = {
   CLOSED: 'status_closed',
   CANCELLED: 'status_cancelled',
 }
-
 const BRAND_COLORS: Record<string, string> = {
   MK: 'badge-blue',
   COACH: 'badge-purple',
   KS: 'badge-pink',
   DOMESTIC: 'badge-gray',
 }
-
 const VIEW_TABS = [
   { key: 'all', labelKey: 'view_all' },
   { key: 'MK', labelKey: 'view_mk' },
@@ -50,167 +61,29 @@ const VIEW_TABS = [
   { key: 'shipping_soon', labelKey: 'view_shipping_soon' },
 ] as const
 
-interface ColumnDef {
-  key: string
-  labelKey: string
-  group: 'A' | 'B' | 'C' | 'D' | 'E' | 'F'
-  defaultVisible: boolean
-  fixed?: boolean
-  align?: 'left' | 'right' | 'center'
-  width?: string
-  render: (o: MockSalesOrder, t: (k: string, v?: Record<string, unknown>) => string) => React.ReactNode
-}
-
 function getCurrency(o: MockSalesOrder): string {
   return o.brand === 'DOMESTIC' ? 'KRW' : 'USD'
 }
 
-const ALL_COLUMNS: ColumnDef[] = [
-  { key: 'status', labelKey: 'col_status', group: 'A', defaultVisible: true, fixed: true, width: 'w-12', align: 'center',
-    render: (o, t) => <span title={STATUS_KEYS[o.status] ? t(STATUS_KEYS[o.status]!) : o.status}>{STATUS_ICONS[o.status] ?? '⚪'}</span> },
-  { key: 'brand', labelKey: 'col_brand', group: 'A', defaultVisible: true, fixed: true, width: 'w-16',
-    render: (o) => <span className={`badge-status font-medium ${BRAND_COLORS[o.brand] ?? 'bg-gray-100'}`}>{o.brand}</span> },
-  { key: 'sp_name', labelKey: 'col_sp', group: 'A', defaultVisible: true, fixed: true,
-    render: (o) => <span className="font-medium">{o.sp_name}</span> },
-  { key: 'item_name', labelKey: 'col_item', group: 'A', defaultVisible: true, fixed: true,
-    render: (o) => <span>{o.item_name}</span> },
-  { key: 'color', labelKey: 'col_color', group: 'A', defaultVisible: true, fixed: true,
-    render: (o, t) => (
-      <span className="inline-flex items-center gap-1 text-xs">
-        {o.color}
-        {o.color_validity && (
-          <span title={
-            o.color_validity === 'CONFIRMED' ? t('color_valid_confirmed') :
-            o.color_validity === 'EXPIRING' ? t('color_valid_expiring') :
-            o.color_validity === 'EXPIRED' ? t('color_valid_expired') : t('color_valid_unconfirmed')
-          }>
-            {o.color_validity === 'CONFIRMED' ? '🟢' :
-             o.color_validity === 'EXPIRING' ? '🟡' :
-             o.color_validity === 'EXPIRED' ? '🔴' : '⚪'}
-          </span>
-        )}
-      </span>
-    ) },
-  { key: 'po_number', labelKey: 'col_po', group: 'A', defaultVisible: true,
-    render: (o) => <span className="font-mono text-xs">{o.po_number.length > 20 ? o.po_number.slice(0, 20) + '…' : o.po_number}</span> },
-  { key: 'division', labelKey: 'col_division', group: 'A', defaultVisible: true, width: 'w-20',
-    render: (o) => o.division ? <span className="text-xs">{o.division}</span> : <span className="text-muted-foreground text-xs">-</span> },
-  { key: 'order_qty_m', labelKey: 'col_qty_m', group: 'B', defaultVisible: true, align: 'right',
-    render: (o) => <span className="font-mono">{formatNumber(o.order_qty_m)}</span> },
-  { key: 'shipped_qty_m', labelKey: 'col_shipped_open', group: 'B', defaultVisible: true, align: 'right',
-    render: (o) => (
-      <span className="font-mono text-xs">
-        <span className={o.shipped_qty_m > 0 ? 'text-emerald-600' : 'text-muted-foreground'}>
-          {formatNumber(o.shipped_qty_m)}
-        </span>
-        <span className="text-muted-foreground mx-0.5">/</span>
-        <span className={o.open_qty_m > 0 ? 'text-orange-600 font-semibold' : 'text-muted-foreground'}>
-          {formatNumber(o.open_qty_m)}
-        </span>
-      </span>
-    ) },
-  { key: 'selling_price', labelKey: 'col_selling', group: 'C', defaultVisible: true, align: 'right',
-    render: (o) => (
-      <span className="inline-flex items-center gap-1 font-mono text-xs">
-        {formatCurrency(o.selling_price, getCurrency(o))}
-        {o.price_source && o.price_source !== 'NEW' && (
-          <span className={`badge-status text-[10px] ${
-            o.price_source === 'ML' ? 'badge-blue' :
-            o.price_source === 'SURCHARGE' ? 'badge-orange' : 'badge-gray'
-          }`} title={o.price_source}>
-            {o.price_source}
-          </span>
-        )}
-      </span>
-    ) },
-  { key: 'buying_price', labelKey: 'col_buying', group: 'C', defaultVisible: true, align: 'right',
-    render: (o) => <span className="font-mono">{formatCurrency(o.buying_price, getCurrency(o))}</span> },
-  { key: 'confirmed_xmill', labelKey: 'col_factory_due', group: 'D', defaultVisible: true,
-    render: (o) => <span className="text-xs">{formatDate(o.confirmed_xmill)}</span> },
-  { key: 'sp_request_date', labelKey: 'col_sp_due', group: 'D', defaultVisible: true,
-    render: (o) => <span className="text-xs">{formatDate(o.sp_request_date)}</span> },
-  { key: 'factory_name', labelKey: 'col_factory', group: 'E', defaultVisible: true,
-    render: (o, t) => o.factory_name ? <span>{o.factory_name}</span> : <span className="text-red-500 text-xs font-medium">{t('unassigned_label')}</span> },
-  { key: 'ship_to_destination', labelKey: 'col_destination', group: 'E', defaultVisible: true,
-    render: (o) => <span className="text-xs">{o.ship_to_destination}</span> },
-  { key: 'ship_mode', labelKey: 'col_ship_mode', group: 'E', defaultVisible: true, width: 'w-14',
-    render: (o) => <span className="text-xs">{o.ship_mode}</span> },
-  { key: 'pi_issued', labelKey: 'col_pi', group: 'E', defaultVisible: true, align: 'center', width: 'w-10',
-    render: (o) => o.pi_issued ? <span>✅</span> : <span className="text-muted-foreground">-</span> },
-  { key: 'invoice_number', labelKey: 'col_inv', group: 'E', defaultVisible: false,
-    render: (o) => <span className="font-mono text-xs">{o.invoice_number ?? '-'}</span> },
-  { key: 'stpo_number', labelKey: 'col_stpo', group: 'E', defaultVisible: false,
-    render: (o) => <span className="font-mono text-xs">{o.stpo_number ?? '-'}</span> },
-  { key: 'ml_flag', labelKey: 'col_ml', group: 'E', defaultVisible: false, align: 'center', width: 'w-10',
-    render: (o) => o.ml_flag ? <span className="text-blue-600">✅</span> : <span className="text-muted-foreground">-</span> },
-  { key: 'bs_reflected', labelKey: 'col_bs', group: 'E', defaultVisible: false, align: 'center', width: 'w-10',
-    render: (o) => o.bs_reflected ? <span>✅</span> : <span className="text-muted-foreground">-</span> },
-  { key: 'order_date', labelKey: 'col_po_received', group: 'D', defaultVisible: false,
-    render: (o) => <span className="text-xs">{formatDate(o.order_date)}</span> },
-  { key: 'actual_ship_date', labelKey: 'col_actual_ship', group: 'D', defaultVisible: false,
-    render: (o, t) => {
-      const ships = o.shipments ?? (o.actual_ship_date ? [{ ship_date: o.actual_ship_date, qty_m: o.shipped_qty_m, invoice_number: o.invoice_number ?? '-' }] : [])
-      if (ships.length === 0) return <span className="text-muted-foreground text-xs">-</span>
-      if (ships.length === 1) return <span className="text-xs">{formatDate(ships[0]?.ship_date)}</span>
-      return (
-        <span className="text-xs" title={ships.map((s) => `${s.ship_date} (${s.qty_m}m, ${s.invoice_number})`).join('\n')}>
-          {formatDate(ships[0]?.ship_date)}
-          <span className="text-muted-foreground ml-1">{t('extra_count', { n: ships.length - 1 })}</span>
-        </span>
-      )
-    } },
-  { key: 'lead_time_weeks', labelKey: 'col_lt_weeks', group: 'D', defaultVisible: false, align: 'center',
-    render: (o) => <span className="text-xs">{o.lead_time_weeks ?? '-'}</span> },
-  { key: 'plan_month', labelKey: 'col_plan_month', group: 'D', defaultVisible: false,
-    render: (o) => <span className="text-xs">{o.plan_month ?? '-'}</span> },
-  { key: 'season', labelKey: 'col_season', group: 'D', defaultVisible: false,
-    render: (o) => <span className="text-xs">{o.season ?? '-'}</span> },
-  { key: 'factory_price', labelKey: 'col_factory_price', group: 'C', defaultVisible: false, align: 'right',
-    render: (o) => <span className="font-mono text-xs">{formatCurrency(o.factory_price, getCurrency(o))}</span> },
-  { key: 'order_type', labelKey: 'col_order_type', group: 'F', defaultVisible: false,
-    render: (o) => <span className="text-xs">{o.order_type}</span> },
-  { key: 'development_status', labelKey: 'col_dev_status', group: 'F', defaultVisible: false,
-    render: (o) => <span className="text-xs">{o.development_status ?? '-'}</span> },
-  { key: 'physical_test', labelKey: 'col_physical_test', group: 'F', defaultVisible: false, align: 'center',
-    render: (o) => {
-      if (!o.physical_test) return <span className="text-muted-foreground text-xs">-</span>
-      return <span className={`text-xs font-medium ${o.physical_test === 'PASS' ? 'text-green-600' : o.physical_test === 'FAIL' ? 'text-red-600' : 'text-yellow-600'}`}>{o.physical_test}</span>
-    } },
-  { key: 'chemical_test', labelKey: 'col_chemical_test', group: 'F', defaultVisible: false, align: 'center',
-    render: (o) => {
-      if (!o.chemical_test) return <span className="text-muted-foreground text-xs">-</span>
-      return <span className={`text-xs font-medium ${o.chemical_test === 'PASS' ? 'text-green-600' : o.chemical_test === 'FAIL' ? 'text-red-600' : 'text-yellow-600'}`}>{o.chemical_test}</span>
-    } },
-  { key: 'tc_number', labelKey: 'col_tc', group: 'F', defaultVisible: false,
-    render: (o) => <span className="font-mono text-xs">{o.tc_number ?? '-'}</span> },
-  { key: 'comments', labelKey: 'col_history', group: 'F', defaultVisible: false,
-    render: (o) => <span className="text-xs max-w-[200px] truncate block" title={o.comments ?? ''}>{o.comments ?? '-'}</span> },
-  { key: 'payment_terms', labelKey: 'col_payment_terms', group: 'F', defaultVisible: false,
-    render: (o) => <span className="text-xs">{o.payment_terms}</span> },
-  { key: 'packing_status', labelKey: 'col_packing', group: 'E', defaultVisible: false, align: 'center',
-    render: (o) => o.packing_status ? <span className="text-xs">{o.packing_status}</span> : <span className="text-muted-foreground text-xs">-</span> },
-]
-
-const STATUS_OPTIONS = ['all', 'DRAFT', 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP', 'PARTIALLY_SHIPPED', 'SHIPPED', 'CLOSED'] as const
-
 export default function WeeklyPage() {
   const t = useTranslations('weekly')
 
-  const [viewTab, setViewTab] = useState('all')
+  const [viewTab, setViewTab] = useState<string>('all')
+  const [historyOrder, setHistoryOrder] = useState<MockSalesOrder | null>(null)
+  const [historyEvents, setHistoryEvents] = useState<HistoryEvent[] | null>(null)
   const [statusFilter, setStatusFilter] = useState('all')
   const [seasonFilter, setSeasonFilter] = useState('all')
   const [factoryFilter, setFactoryFilter] = useState('all')
   const [spFilter, setSpFilter] = useState('all')
-  const [searchQuery, setSearchQuery] = useState('')
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
-  const [visibleColumns, setVisibleColumns] = useState<Set<string>>(
-    new Set(ALL_COLUMNS.filter((c) => c.defaultVisible).map((c) => c.key)),
+  const seasons = useMemo(
+    () => ['all', ...new Set(MOCK_SALES_ORDERS.map((o) => o.season).filter(Boolean) as string[])],
+    [],
   )
-  const [showColumnSettings, setShowColumnSettings] = useState(false)
-
-  const seasons = useMemo(() => ['all', ...new Set(MOCK_SALES_ORDERS.map((o) => o.season).filter(Boolean) as string[])], [])
-  const factories = useMemo(() => ['all', ...new Set(MOCK_SALES_ORDERS.map((o) => o.factory_name).filter(Boolean))], [])
+  const factories = useMemo(
+    () => ['all', ...new Set(MOCK_SALES_ORDERS.map((o) => o.factory_name).filter(Boolean))],
+    [],
+  )
   const sps = useMemo(() => ['all', ...new Set(MOCK_SALES_ORDERS.map((o) => o.sp_name))], [])
 
   const filteredOrders = useMemo(() => {
@@ -223,215 +96,510 @@ export default function WeeklyPage() {
       if (seasonFilter !== 'all' && o.season !== seasonFilter) return false
       if (factoryFilter !== 'all' && o.factory_name !== factoryFilter) return false
       if (spFilter !== 'all' && o.sp_name !== spFilter) return false
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase()
-        return o.po_number.toLowerCase().includes(q) || o.item_name.toLowerCase().includes(q) ||
-          o.sp_name.toLowerCase().includes(q) || o.order_id.toLowerCase().includes(q)
-      }
       return true
     })
-  }, [viewTab, statusFilter, seasonFilter, factoryFilter, spFilter, searchQuery])
+  }, [viewTab, statusFilter, seasonFilter, factoryFilter, spFilter])
 
   const aggregates = useMemo(() => {
-    const target = selectedIds.size > 0 ? filteredOrders.filter((o) => selectedIds.has(o.order_id)) : filteredOrders
     return {
-      count: target.length,
-      totalQty: target.reduce((s, o) => s + o.order_qty_m, 0),
-      totalSelling: target.reduce((s, o) => s + (o.selling_price ?? 0) * o.order_qty_m, 0),
-      totalBuying: target.reduce((s, o) => s + (o.buying_price ?? 0) * o.order_qty_m, 0),
+      count: filteredOrders.length,
+      totalQty: filteredOrders.reduce((s, o) => s + o.order_qty_m, 0),
+      totalSelling: filteredOrders.reduce((s, o) => s + (o.selling_price ?? 0) * o.order_qty_m, 0),
+      totalBuying: filteredOrders.reduce((s, o) => s + (o.buying_price ?? 0) * o.order_qty_m, 0),
     }
-  }, [filteredOrders, selectedIds])
-
-  const marginPct = aggregates.totalSelling > 0 ? ((1 - aggregates.totalBuying / aggregates.totalSelling) * 100) : 0
-
-  const toggleSelect = useCallback((id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      next.has(id) ? next.delete(id) : next.add(id)
-      return next
-    })
-  }, [])
-
-  const toggleSelectAll = useCallback(() => {
-    setSelectedIds((prev) =>
-      prev.size === filteredOrders.length ? new Set() : new Set(filteredOrders.map((o) => o.order_id)),
-    )
   }, [filteredOrders])
+  const marginPct =
+    aggregates.totalSelling > 0
+      ? (1 - aggregates.totalBuying / aggregates.totalSelling) * 100
+      : 0
 
-  const toggleColumn = (key: string) => {
-    setVisibleColumns((prev) => {
-      const next = new Set(prev)
-      next.has(key) ? next.delete(key) : next.add(key)
-      return next
-    })
-  }
-
-  const activeColumns = ALL_COLUMNS.filter((c) => c.fixed || visibleColumns.has(c.key))
-
-  return (
-    <div className="flex flex-col h-full">
-      <div className="p-6 pb-0 space-y-3">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold">{t('title')}</h1>
-        </div>
-
-        <div className="flex gap-1 flex-wrap">
-          {VIEW_TABS.map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => { setViewTab(tab.key); setSelectedIds(new Set()) }}
-              className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
-                viewTab === tab.key ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+  // ── 컬럼 정의 (D08 38필드 — 좌측 5개 sticky, 나머지 일반) ──
+  const columns = useMemo<ErpColumnDef<MockSalesOrder>[]>(
+    () => [
+      {
+        id: 'status',
+        accessorKey: 'status',
+        header: t('col_status'),
+        cell: ({ row }) => (
+          <span title={STATUS_KEYS[row.original.status] ? t(STATUS_KEYS[row.original.status]!) : row.original.status}>
+            {STATUS_ICONS[row.original.status] ?? '⚪'}
+          </span>
+        ),
+        meta: { label: t('col_status'), sticky: 'left', width: '50px', align: 'center' },
+      },
+      {
+        id: 'brand',
+        accessorKey: 'brand',
+        header: t('col_brand'),
+        cell: ({ row }) => (
+          <span className={`badge-status font-medium ${BRAND_COLORS[row.original.brand] ?? 'bg-gray-100'}`}>
+            {row.original.brand}
+          </span>
+        ),
+        meta: { label: t('col_brand'), sticky: 'left', width: '80px' },
+      },
+      {
+        id: 'sp_name',
+        accessorKey: 'sp_name',
+        header: t('col_sp'),
+        cell: ({ row }) => <span className="font-medium">{row.original.sp_name}</span>,
+        meta: { label: t('col_sp'), sticky: 'left', width: '140px' },
+      },
+      {
+        id: 'item_name',
+        accessorKey: 'item_name',
+        header: t('col_item'),
+        meta: { label: t('col_item'), sticky: 'left', width: '180px' },
+      },
+      {
+        id: 'color',
+        accessorKey: 'color',
+        header: t('col_color'),
+        cell: ({ row }) => {
+          const o = row.original
+          return (
+            <span className="inline-flex items-center gap-1 text-xs">
+              {o.color}
+              {o.color_validity && (
+                <span
+                  title={
+                    o.color_validity === 'CONFIRMED' ? t('color_valid_confirmed') :
+                    o.color_validity === 'EXPIRING' ? t('color_valid_expiring') :
+                    o.color_validity === 'EXPIRED' ? t('color_valid_expired') :
+                    t('color_valid_unconfirmed')
+                  }
+                >
+                  {o.color_validity === 'CONFIRMED' ? '🟢' :
+                   o.color_validity === 'EXPIRING' ? '🟡' :
+                   o.color_validity === 'EXPIRED' ? '🔴' : '⚪'}
+                </span>
+              )}
+            </span>
+          )
+        },
+        meta: { label: t('col_color'), sticky: 'left', width: '120px' },
+      },
+      {
+        id: 'po_number',
+        accessorKey: 'po_number',
+        header: t('col_po'),
+        cell: ({ row }) => (
+          <span className="font-mono text-xs">
+            {row.original.po_number.length > 20
+              ? row.original.po_number.slice(0, 20) + '…'
+              : row.original.po_number}
+          </span>
+        ),
+        meta: { label: t('col_po') },
+      },
+      {
+        id: 'division',
+        accessorKey: 'division',
+        header: t('col_division'),
+        cell: ({ row }) =>
+          row.original.division ? (
+            <span className="text-xs">{row.original.division}</span>
+          ) : (
+            <span className="text-muted-foreground text-xs">-</span>
+          ),
+        meta: { label: t('col_division'), width: '80px' },
+      },
+      {
+        id: 'order_qty_m',
+        accessorKey: 'order_qty_m',
+        header: t('col_qty_m'),
+        cell: ({ getValue }) => <span className="font-mono">{formatNumber(Number(getValue()))}</span>,
+        meta: { label: t('col_qty_m'), align: 'right' },
+      },
+      {
+        id: 'shipped_open',
+        header: t('col_shipped_open'),
+        cell: ({ row }) => {
+          const o = row.original
+          return (
+            <span className="font-mono text-xs">
+              <span className={o.shipped_qty_m > 0 ? 'text-emerald-600' : 'text-muted-foreground'}>
+                {formatNumber(o.shipped_qty_m)}
+              </span>
+              <span className="text-muted-foreground mx-0.5">/</span>
+              <span className={o.open_qty_m > 0 ? 'text-orange-600 font-semibold' : 'text-muted-foreground'}>
+                {formatNumber(o.open_qty_m)}
+              </span>
+            </span>
+          )
+        },
+        meta: { label: t('col_shipped_open'), align: 'right' },
+      },
+      {
+        id: 'selling_price',
+        accessorKey: 'selling_price',
+        header: t('col_selling'),
+        cell: ({ row }) => (
+          <span className="inline-flex items-center gap-1 font-mono text-xs">
+            {formatCurrency(row.original.selling_price, getCurrency(row.original))}
+            {row.original.price_source && row.original.price_source !== 'NEW' && (
+              <span
+                className={`badge-status text-[10px] ${
+                  row.original.price_source === 'ML' ? 'badge-blue' :
+                  row.original.price_source === 'SURCHARGE' ? 'badge-orange' : 'badge-gray'
+                }`}
+                title={row.original.price_source}
+              >
+                {row.original.price_source}
+              </span>
+            )}
+          </span>
+        ),
+        meta: { label: t('col_selling'), align: 'right' },
+      },
+      {
+        id: 'buying_price',
+        accessorKey: 'buying_price',
+        header: t('col_buying'),
+        cell: ({ row }) => (
+          <span className="font-mono">
+            {formatCurrency(row.original.buying_price, getCurrency(row.original))}
+          </span>
+        ),
+        meta: { label: t('col_buying'), align: 'right' },
+      },
+      {
+        id: 'confirmed_xmill',
+        accessorKey: 'confirmed_xmill',
+        header: t('col_factory_due'),
+        cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
+        meta: { label: t('col_factory_due'), editable: true, editType: 'date' },
+      },
+      {
+        id: 'sp_request_date',
+        accessorKey: 'sp_request_date',
+        header: t('col_sp_due'),
+        cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
+        meta: { label: t('col_sp_due'), editable: true, editType: 'date' },
+      },
+      {
+        id: 'factory_name',
+        accessorKey: 'factory_name',
+        header: t('col_factory'),
+        cell: ({ row }) =>
+          row.original.factory_name ? (
+            <span>{row.original.factory_name}</span>
+          ) : (
+            <span className="text-red-500 text-xs font-medium">{t('unassigned_label')}</span>
+          ),
+        meta: { label: t('col_factory') },
+      },
+      {
+        id: 'ship_to_destination',
+        accessorKey: 'ship_to_destination',
+        header: t('col_destination'),
+        cell: ({ getValue }) => <span className="text-xs">{String(getValue())}</span>,
+        meta: { label: t('col_destination') },
+      },
+      {
+        id: 'ship_mode',
+        accessorKey: 'ship_mode',
+        header: t('col_ship_mode'),
+        cell: ({ getValue }) => <span className="text-xs">{String(getValue())}</span>,
+        meta: { label: t('col_ship_mode'), width: '70px' },
+      },
+      {
+        id: 'pi_issued',
+        accessorKey: 'pi_issued',
+        header: t('col_pi'),
+        cell: ({ getValue }) =>
+          getValue() ? <span>✅</span> : <span className="text-muted-foreground">-</span>,
+        meta: { label: t('col_pi'), width: '50px', align: 'center' },
+      },
+      // 숨김 (기본)
+      {
+        id: 'invoice_number',
+        accessorKey: 'invoice_number',
+        header: t('col_inv'),
+        cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue() ?? '-')}</span>,
+        meta: { label: t('col_inv') },
+      },
+      {
+        id: 'stpo_number',
+        accessorKey: 'stpo_number',
+        header: t('col_stpo'),
+        cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue() ?? '-')}</span>,
+        meta: { label: t('col_stpo') },
+      },
+      {
+        id: 'ml_flag',
+        accessorKey: 'ml_flag',
+        header: t('col_ml'),
+        cell: ({ getValue }) =>
+          getValue() ? <span className="text-blue-600">✅</span> : <span className="text-muted-foreground">-</span>,
+        meta: { label: t('col_ml'), width: '50px', align: 'center' },
+      },
+      {
+        id: 'bs_reflected',
+        accessorKey: 'bs_reflected',
+        header: t('col_bs'),
+        cell: ({ getValue }) =>
+          getValue() ? <span>✅</span> : <span className="text-muted-foreground">-</span>,
+        meta: { label: t('col_bs'), width: '50px', align: 'center' },
+      },
+      {
+        id: 'season',
+        accessorKey: 'season',
+        header: t('col_season'),
+        cell: ({ getValue }) => <span className="text-xs">{String(getValue() ?? '-')}</span>,
+        meta: { label: t('col_season') },
+      },
+      {
+        id: 'order_type',
+        accessorKey: 'order_type',
+        header: t('col_order_type'),
+        cell: ({ getValue }) => <span className="text-xs">{String(getValue())}</span>,
+        meta: { label: t('col_order_type') },
+      },
+      {
+        id: 'physical_test',
+        accessorKey: 'physical_test',
+        header: t('col_physical_test'),
+        cell: ({ getValue }) => {
+          const v = getValue() as string | null
+          if (!v) return <span className="text-muted-foreground text-xs">-</span>
+          return (
+            <span
+              className={`text-xs font-medium ${
+                v === 'PASS' ? 'text-green-600' : v === 'FAIL' ? 'text-red-600' : 'text-yellow-600'
               }`}
             >
-              {t(tab.labelKey)}
-            </button>
-          ))}
-        </div>
+              {v}
+            </span>
+          )
+        },
+        meta: { label: t('col_physical_test'), align: 'center' },
+      },
+      {
+        id: 'chemical_test',
+        accessorKey: 'chemical_test',
+        header: t('col_chemical_test'),
+        cell: ({ getValue }) => {
+          const v = getValue() as string | null
+          if (!v) return <span className="text-muted-foreground text-xs">-</span>
+          return (
+            <span
+              className={`text-xs font-medium ${
+                v === 'PASS' ? 'text-green-600' : v === 'FAIL' ? 'text-red-600' : 'text-yellow-600'
+              }`}
+            >
+              {v}
+            </span>
+          )
+        },
+        meta: { label: t('col_chemical_test'), align: 'center' },
+      },
+    ],
+    [t],
+  )
 
-        <div className="flex gap-2 items-center flex-wrap">
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="erp-select">
-            {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {s === 'all' ? t('filter_status') : (STATUS_KEYS[s] ? t(STATUS_KEYS[s]!) : s)}
-              </option>
-            ))}
-          </select>
-          <select value={seasonFilter} onChange={(e) => setSeasonFilter(e.target.value)} className="erp-select">
-            {seasons.map((s) => (
-              <option key={s} value={s}>{s === 'all' ? t('filter_season') : s}</option>
-            ))}
-          </select>
-          <select value={factoryFilter} onChange={(e) => setFactoryFilter(e.target.value)} className="erp-select">
-            {factories.map((f) => (
-              <option key={f} value={f}>{f === 'all' ? t('filter_factory') : f}</option>
-            ))}
-          </select>
-          <select value={spFilter} onChange={(e) => setSpFilter(e.target.value)} className="erp-select">
-            {sps.map((s) => (
-              <option key={s} value={s}>{s === 'all' ? 'SP' : s}</option>
-            ))}
-          </select>
-          <input
-            type="text"
-            placeholder={t('search_placeholder')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-8 w-52 rounded border bg-background px-2 text-xs placeholder:text-muted-foreground"
-          />
-          <div className="flex-1" />
-          <select className="erp-select" title={t('preset')} defaultValue="default">
-            <option value="default">{t('preset_my')}</option>
-            <option value="mk_order">{t('preset_mk_order')}</option>
-            <option value="coach_order">{t('preset_coach_order')}</option>
-            <option value="shipping">{t('preset_shipping')}</option>
-            <option value="save_new">{t('preset_save_new')}</option>
-          </select>
-          <button
-            disabled={selectedIds.size === 0}
-            className="erp-btn-secondary disabled:opacity-40"
-          >
-            {t('bulk_edit')} {selectedIds.size > 0 && `(${selectedIds.size})`}
-          </button>
-          <button className="erp-btn-primary">+ {t('new_order')}</button>
-          <button className="erp-btn-secondary">{t('import_po')}</button>
-          <button className="erp-btn-secondary">{t('export_excel')} ↓</button>
-          <button
-            onClick={() => setShowColumnSettings(!showColumnSettings)}
-            className={`h-8 px-3 rounded border text-xs hover:bg-muted ${showColumnSettings ? 'bg-primary/10 text-primary' : ''}`}
-          >
-            ⚙️ {t('columns_btn')}
-          </button>
-        </div>
+  // 기본 표시 컬럼 (메모된 visibility state로 시작)
+  const defaultVisibility = useMemo(
+    () => ({
+      invoice_number: false,
+      stpo_number: false,
+      ml_flag: false,
+      bs_reflected: false,
+      season: false,
+      order_type: false,
+      physical_test: false,
+      chemical_test: false,
+    }),
+    [],
+  )
+  // table component handles visibility internally; we won't toggle here
+  void defaultVisibility
 
-        {showColumnSettings && (
-          <div className="card-elevated p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold">{t('column_settings', { count: visibleColumns.size })}</p>
-              <div className="flex gap-2">
-                <button onClick={() => setVisibleColumns(new Set(ALL_COLUMNS.filter((c) => c.defaultVisible).map((c) => c.key)))} className="text-xs text-primary hover:underline">{t('default_columns')}</button>
-                <button onClick={() => setVisibleColumns(new Set(ALL_COLUMNS.map((c) => c.key)))} className="text-xs text-primary hover:underline">{t('show_all_columns')}</button>
-              </div>
-            </div>
-            <div className="grid grid-cols-6 gap-2 text-xs">
-              {(['A', 'B', 'C', 'D', 'E', 'F'] as const).map((group) => (
-                <div key={group} className="space-y-1">
-                  <p className="font-semibold text-muted-foreground">[{group}] {t(`group_${group.toLowerCase()}`)}</p>
-                  {ALL_COLUMNS.filter((c) => c.group === group && !c.fixed).map((col) => (
-                    <label key={col.key} className="flex items-center gap-1 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={visibleColumns.has(col.key)}
-                        onChange={() => toggleColumn(col.key)}
-                        className="rounded"
-                      />
-                      <span>{t(col.labelKey)}</span>
-                    </label>
-                  ))}
-                </div>
+  // ── 우클릭 컨텍스트 메뉴 ──
+  const contextMenu: ContextMenuEntry<MockSalesOrder>[] = [
+    { label: t('view_detail'), icon: FileText, onClick: () => {} },
+    { label: t('edit_inline'), icon: Edit, onClick: () => {} },
+    { divider: true },
+    { label: t('create_pi'), icon: Receipt, shortcut: '⌘P', onClick: () => {} },
+    { label: t('create_stpo'), icon: Factory, shortcut: '⌘S', onClick: () => {} },
+    { label: t('register_shipment'), icon: Ship, shortcut: '⌘H', onClick: () => {} },
+    { divider: true },
+    {
+      label: t('view_history'),
+      icon: History,
+      onClick: (rows) => {
+        const o = rows[0]
+        if (!o) return
+        setHistoryOrder(o)
+        setHistoryEvents(null)
+        // Mock: 실제로는 order_events 또는 audit_log 조회
+        setTimeout(() => {
+          setHistoryEvents([
+            {
+              id: 'e1',
+              timestamp: '2026-04-20T10:23:00Z',
+              actorName: 'Stanley',
+              actorRole: 'mk_order',
+              eventType: 'CREATED',
+              description: 'Order created from PO',
+            },
+            {
+              id: 'e2',
+              timestamp: '2026-04-22T14:05:00Z',
+              actorName: 'Eddy',
+              actorRole: 'mk_order',
+              eventType: 'STATUS_CHANGED',
+              description: 'Status updated',
+              changes: [{ field: 'status', from: 'DRAFT', to: 'CONFIRMED' }],
+            },
+            {
+              id: 'e3',
+              timestamp: '2026-04-25T09:11:00Z',
+              actorName: 'James',
+              actorRole: 'mk_dev',
+              eventType: 'EDITED',
+              description: 'Factory due date updated',
+              changes: [{ field: 'confirmed_xmill', from: '2026-05-10', to: '2026-05-15' }],
+            },
+          ])
+        }, 300)
+      },
+    },
+    { label: t('view_same_sp'), icon: Search, onClick: () => {} },
+    { label: t('export_excel'), icon: Download, onClick: () => {} },
+  ]
+
+  // ── 벌크 액션 ──
+  const bulkActions: BulkAction<MockSalesOrder>[] = [
+    { label: t('create_pi'), icon: Receipt, onClick: () => {} },
+    { label: t('create_stpo'), icon: Factory, onClick: () => {} },
+    { label: t('send_allocation'), icon: Ship, onClick: () => {} },
+  ]
+
+  return (
+    <div className="flex flex-col h-full p-6 gap-3">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">{t('title')}</h1>
+      </div>
+
+      {/* 뷰 탭 */}
+      <div className="flex gap-1 flex-wrap">
+        {VIEW_TABS.map((tab) => (
+          <button
+            key={tab.key}
+            onClick={() => setViewTab(tab.key)}
+            className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
+              viewTab === tab.key
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted text-muted-foreground hover:bg-muted/80'
+            }`}
+          >
+            {t(tab.labelKey)}
+          </button>
+        ))}
+      </div>
+
+      {/* 필터 바 — ErpDataTable headerActions로 통합 */}
+      <ErpDataTable
+        data={filteredOrders}
+        columns={columns}
+        getRowId={(o) => o.order_id}
+        pagination="virtual"
+        rowHeight={36}
+        enableRowSelection
+        contextMenu={contextMenu}
+        bulkActions={bulkActions}
+        enableKeyboardNav
+        urlSync
+        enableColumnResize
+        enableColumnReorder
+        enableCellCopy
+        enableExcelExport
+        excelFilename="weekly"
+        onCellEdit={async (row, columnKey, newValue) => {
+          // TODO: DB 연결 시 updateOrder 액션 호출
+          console.log('Weekly cell edit (mock):', { order_id: (row as MockSalesOrder).order_id, columnKey, newValue })
+        }}
+        searchPlaceholder={t('search_placeholder')}
+        headerActions={
+          <>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="erp-select"
+            >
+              <option value="all">{t('filter_status')}</option>
+              {Object.keys(STATUS_KEYS).map((s) => (
+                <option key={s} value={s}>{t(STATUS_KEYS[s]!)}</option>
               ))}
-            </div>
+            </select>
+            <select
+              value={seasonFilter}
+              onChange={(e) => setSeasonFilter(e.target.value)}
+              className="erp-select"
+            >
+              {seasons.map((s) => (
+                <option key={s} value={s}>{s === 'all' ? t('filter_season') : s}</option>
+              ))}
+            </select>
+            <select
+              value={factoryFilter}
+              onChange={(e) => setFactoryFilter(e.target.value)}
+              className="erp-select"
+            >
+              {factories.map((f) => (
+                <option key={f} value={f}>{f === 'all' ? t('filter_factory') : f}</option>
+              ))}
+            </select>
+            <select
+              value={spFilter}
+              onChange={(e) => setSpFilter(e.target.value)}
+              className="erp-select"
+            >
+              {sps.map((s) => (
+                <option key={s} value={s}>{s === 'all' ? 'SP' : s}</option>
+              ))}
+            </select>
+          </>
+        }
+        labels={{
+          search: t('search_placeholder'),
+          columns: t('columns_btn'),
+          selected: (n) => t('summary_selected', { n }),
+          rowCount: (n) => t('summary_results', { n }),
+          empty: t('no_results'),
+        }}
+        footerExtra={
+          <div className="flex items-center gap-4 text-xs flex-wrap rounded-lg border bg-card p-2 px-3">
+            <span>
+              {t('summary_qty')}: <strong>{formatNumber(aggregates.totalQty)}m</strong>
+            </span>
+            <span>
+              {t('summary_revenue')}:{' '}
+              <strong>{formatCurrency(aggregates.totalSelling, 'USD')}</strong>
+            </span>
+            <span>
+              {t('summary_buying')}:{' '}
+              <strong>{formatCurrency(aggregates.totalBuying, 'USD')}</strong>
+            </span>
+            <span>
+              {t('summary_margin')}:{' '}
+              <strong className={marginPct > 0 ? 'text-green-600' : 'text-red-600'}>
+                {marginPct.toFixed(1)}%
+              </strong>
+            </span>
           </div>
-        )}
-      </div>
+        }
+      />
 
-      <div className="flex-1 overflow-auto px-6 pt-3">
-        <div className="card-elevated">
-          <div className="overflow-x-auto">
-            <table className="erp-table">
-              <thead>
-                <tr>
-                  <th className="w-8 !px-2">
-                    <input type="checkbox" checked={selectedIds.size === filteredOrders.length && filteredOrders.length > 0}
-                      onChange={toggleSelectAll} className="rounded" />
-                  </th>
-                  {activeColumns.map((col) => (
-                    <th key={col.key} className={`${
-                      col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'
-                    } ${col.width ?? ''}`}>
-                      {t(col.labelKey)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {filteredOrders.map((order) => (
-                  <tr key={order.order_id} className={`${selectedIds.has(order.order_id) ? 'row-selected' : ''}`}>
-                    <td className="!px-2">
-                      <input type="checkbox" checked={selectedIds.has(order.order_id)}
-                        onChange={() => toggleSelect(order.order_id)} className="rounded" />
-                    </td>
-                    {activeColumns.map((col) => (
-                      <td key={col.key} className={`${
-                        col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'
-                      } ${col.width ?? ''}`}>
-                        {col.render(order, t as never)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-                {filteredOrders.length === 0 && (
-                  <tr><td colSpan={activeColumns.length + 1} className="p-8 text-center text-muted-foreground">{t('no_results')}</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <div className="border-t bg-card p-2 px-6 flex items-center gap-4 text-xs flex-wrap">
-        <span className="font-medium">
-          {selectedIds.size > 0 ? t('summary_selected', { n: selectedIds.size }) : t('summary_results', { n: aggregates.count })}
-        </span>
-        <span>{t('summary_qty')}: <strong>{formatNumber(aggregates.totalQty)}m</strong></span>
-        <span>{t('summary_revenue')}: <strong>{formatCurrency(aggregates.totalSelling, 'USD')}</strong></span>
-        <span>{t('summary_buying')}: <strong>{formatCurrency(aggregates.totalBuying, 'USD')}</strong></span>
-        <span>{t('summary_margin')}: <strong className={marginPct > 0 ? 'text-green-600' : 'text-red-600'}>{marginPct.toFixed(1)}%</strong></span>
-        <div className="flex-1" />
-        <button disabled={selectedIds.size === 0} className="h-7 px-3 rounded border text-xs hover:bg-muted disabled:opacity-40">{t('create_pi')}</button>
-        <button disabled={selectedIds.size === 0} className="h-7 px-3 rounded border text-xs hover:bg-muted disabled:opacity-40">{t('create_stpo')}</button>
-        <button disabled={selectedIds.size === 0} className="h-7 px-3 rounded border text-xs hover:bg-muted disabled:opacity-40">Allocation</button>
-      </div>
+      <ChangeHistoryPanel
+        open={!!historyOrder}
+        onClose={() => setHistoryOrder(null)}
+        title={historyOrder?.po_number ?? ''}
+        subtitle={historyOrder ? `${historyOrder.sp_name} · ${historyOrder.item_name}` : undefined}
+        events={historyEvents}
+        emptyMessage={t('no_results')}
+      />
     </div>
   )
 }

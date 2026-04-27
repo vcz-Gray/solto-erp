@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
+import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import {
   MOCK_TOKEN_DICTIONARY,
   MOCK_UNMATCHED_QUEUE,
@@ -27,8 +28,6 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 export default function NormalizationDictionaryPage() {
   const t = useTranslations('product_codes')
-
-  const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [editingToken, setEditingToken] = useState<MockTokenDictItem | null>(null)
 
@@ -36,17 +35,9 @@ export default function NormalizationDictionaryPage() {
     () =>
       MOCK_TOKEN_DICTIONARY.filter((tk) => {
         if (categoryFilter !== 'all' && tk.category !== categoryFilter) return false
-        if (search) {
-          const s = search.toLowerCase()
-          return (
-            tk.token.toLowerCase().includes(s) ||
-            tk.normalized_form.toLowerCase().includes(s) ||
-            tk.synonyms.some((syn) => syn.toLowerCase().includes(s))
-          )
-        }
         return true
       }).sort((a, b) => b.priority - a.priority),
-    [search, categoryFilter],
+    [categoryFilter],
   )
 
   const categoryStats = useMemo(() => {
@@ -56,6 +47,93 @@ export default function NormalizationDictionaryPage() {
     }
     return stats
   }, [])
+
+  const columns = useMemo<ErpColumnDef<MockTokenDictItem>[]>(
+    () => [
+      {
+        id: 'token',
+        accessorKey: 'token',
+        header: t('col_token'),
+        cell: ({ getValue }) => <span className="font-mono font-bold">{String(getValue())}</span>,
+        meta: { label: t('col_token') },
+      },
+      {
+        id: 'category',
+        accessorKey: 'category',
+        header: t('col_category'),
+        cell: ({ getValue }) => (
+          <span className={`badge-status ${CATEGORY_COLORS[String(getValue())] ?? 'bg-gray-100'}`}>
+            {String(getValue())}
+          </span>
+        ),
+        meta: { label: t('col_category') },
+      },
+      {
+        id: 'normalized_form',
+        accessorKey: 'normalized_form',
+        header: t('col_normalized'),
+        cell: ({ getValue }) => <span className="cell-mono">{String(getValue())}</span>,
+        meta: { label: t('col_normalized') },
+      },
+      {
+        id: 'synonyms',
+        accessorKey: 'synonyms',
+        header: t('col_synonyms'),
+        cell: ({ row }) => (
+          <div className="flex gap-1 flex-wrap">
+            {row.original.synonyms.map((syn) => (
+              <span key={syn} className="badge-status bg-muted">{syn}</span>
+            ))}
+          </div>
+        ),
+        enableSorting: false,
+        meta: { label: t('col_synonyms') },
+      },
+      {
+        id: 'priority',
+        accessorKey: 'priority',
+        header: t('col_priority'),
+        cell: ({ getValue }) => {
+          const v = Number(getValue())
+          return (
+            <span
+              className={`badge-status font-mono ${
+                v >= 10 ? 'bg-red-50 text-red-600' :
+                v >= 5 ? 'bg-yellow-50 text-yellow-600' :
+                'bg-gray-50 text-gray-600'
+              }`}
+            >
+              {v}
+            </span>
+          )
+        },
+        meta: { label: t('col_priority'), align: 'right' },
+      },
+      {
+        id: 'is_active',
+        accessorKey: 'is_active',
+        header: t('col_status'),
+        cell: ({ getValue }) => (
+          <span className={`badge-status ${getValue() ? 'badge-green' : 'bg-gray-100 text-gray-500'}`}>
+            {getValue() ? t('status_active') : t('status_inactive')}
+          </span>
+        ),
+        meta: { label: t('col_status'), align: 'center' },
+      },
+      {
+        id: 'action',
+        header: t('col_action'),
+        cell: ({ row }) => (
+          <button onClick={() => setEditingToken(row.original)} className="text-xs text-primary hover:underline">
+            {t('btn_edit')}
+          </button>
+        ),
+        meta: { label: t('col_action'), align: 'center' },
+        enableSorting: false,
+      },
+    ],
+    [t],
+  )
 
   return (
     <div className="p-6 space-y-6">
@@ -80,6 +158,7 @@ export default function NormalizationDictionaryPage() {
         </div>
       </div>
 
+      {/* 카테고리 칩 */}
       <div className="flex gap-2 flex-wrap">
         {TOKEN_CATEGORIES.map((cat) => (
           <button
@@ -87,7 +166,7 @@ export default function NormalizationDictionaryPage() {
             onClick={() => setCategoryFilter(categoryFilter === cat ? 'all' : cat)}
             className={`px-3 py-1.5 rounded-full text-xs transition-colors ${
               categoryFilter === cat
-                ? (CATEGORY_COLORS[cat] ?? 'bg-gray-200')
+                ? CATEGORY_COLORS[cat] ?? 'bg-gray-200'
                 : 'bg-muted/50 text-muted-foreground hover:bg-muted'
             }`}
           >
@@ -104,75 +183,16 @@ export default function NormalizationDictionaryPage() {
         )}
       </div>
 
-      <div className="flex gap-2 items-center">
-        <div className="relative flex-1 max-w-sm">
-          <input
-            type="text"
-            placeholder={t('search_placeholder')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="erp-input w-full"
-          />
-        </div>
-        <span className="text-xs text-muted-foreground">
-          {t('count_total', { n: filtered.length, total: MOCK_TOKEN_DICTIONARY.length })}
-        </span>
-      </div>
-
-      <div className="card-elevated overflow-x-auto">
-        <table className="erp-table">
-          <thead>
-            <tr>
-              <th className="text-left">{t('col_token')}</th>
-              <th className="text-left">{t('col_category')}</th>
-              <th className="text-left">{t('col_normalized')}</th>
-              <th className="text-left">{t('col_synonyms')}</th>
-              <th className="text-right">{t('col_priority')}</th>
-              <th className="text-center">{t('col_status')}</th>
-              <th className="text-center">{t('col_action')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((token) => (
-              <tr key={token.id}>
-                <td className="p-2 font-mono font-bold">{token.token}</td>
-                <td>
-                  <span className={`badge-status ${CATEGORY_COLORS[token.category] ?? 'bg-gray-100'}`}>
-                    {token.category}
-                  </span>
-                </td>
-                <td className="cell-mono">{token.normalized_form}</td>
-                <td>
-                  <div className="flex gap-1 flex-wrap">
-                    {token.synonyms.map((syn) => (
-                      <span key={syn} className="badge-status bg-muted">{syn}</span>
-                    ))}
-                  </div>
-                </td>
-                <td className="text-right">
-                  <span className={`badge-status font-mono ${
-                    token.priority >= 10 ? 'bg-red-50 text-red-600'
-                      : token.priority >= 5 ? 'bg-yellow-50 text-yellow-600'
-                      : 'bg-gray-50 text-gray-600'
-                  }`}>
-                    {token.priority}
-                  </span>
-                </td>
-                <td className="text-center">
-                  <span className={`badge-status ${token.is_active ? 'badge-green' : 'bg-gray-100 text-gray-500'}`}>
-                    {token.is_active ? t('status_active') : t('status_inactive')}
-                  </span>
-                </td>
-                <td className="text-center">
-                  <button onClick={() => setEditingToken(token)} className="text-xs text-primary hover:underline">
-                    {t('btn_edit')}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ErpDataTable
+        data={filtered}
+        columns={columns}
+        getRowId={(t) => String(t.id)}
+        searchPlaceholder={t('search_placeholder')}
+        labels={{
+          rowCount: (n) => t('count_total', { n, total: MOCK_TOKEN_DICTIONARY.length }),
+        }}
+        footerExtra={<p className="text-xs text-muted-foreground">{t('footer_note')}</p>}
+      />
 
       {editingToken && (
         <div
@@ -211,24 +231,16 @@ export default function NormalizationDictionaryPage() {
               </div>
             </div>
             <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setEditingToken(null)}
-                className="h-8 px-4 rounded border text-sm hover:bg-muted"
-              >
+              <button onClick={() => setEditingToken(null)} className="h-8 px-4 rounded border text-sm hover:bg-muted">
                 {t('btn_cancel')}
               </button>
-              <button
-                onClick={() => setEditingToken(null)}
-                className="h-8 px-4 rounded bg-primary text-primary-foreground text-sm"
-              >
+              <button onClick={() => setEditingToken(null)} className="h-8 px-4 rounded bg-primary text-primary-foreground text-sm">
                 {t('btn_save')}
               </button>
             </div>
           </div>
         </div>
       )}
-
-      <div className="text-xs text-muted-foreground">{t('footer_note')}</div>
     </div>
   )
 }

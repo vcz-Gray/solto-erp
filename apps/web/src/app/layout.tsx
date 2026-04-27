@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import '@solto/ui/globals.css'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale, getMessages } from 'next-intl/server'
+import { NuqsAdapter } from 'nuqs/adapters/next/app'
 
 export const metadata: Metadata = {
   title: 'Solto ERP',
@@ -20,7 +21,7 @@ export default async function RootLayout({
     <html lang={locale} suppressHydrationWarning>
       <body className="min-h-screen bg-background font-sans antialiased">
         <NextIntlClientProvider locale={locale} messages={messages}>
-          {children}
+          <NuqsAdapter>{children}</NuqsAdapter>
         </NextIntlClientProvider>
       </body>
     </html>

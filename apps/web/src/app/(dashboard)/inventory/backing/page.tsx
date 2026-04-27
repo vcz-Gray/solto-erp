@@ -1,9 +1,21 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
+import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { formatNumber, formatDate } from '@solto/shared'
 
-const MOCK_BACKING = [
+interface BackingItem {
+  id: number
+  item: string
+  supplier: string
+  stock: number
+  producing: number
+  est_after: number
+  next_lot: number
+  next_date: string
+}
+
+const MOCK_BACKING: BackingItem[] = [
   { id: 1, item: 'Grey (XS7803)', supplier: 'ABC Co.', stock: 500, producing: 200, est_after: 300, next_lot: 800, next_date: '2026-04-25' },
   { id: 2, item: 'Felt NW-001', supplier: 'DEF Ltd.', stock: 80, producing: 0, est_after: 80, next_lot: 500, next_date: '2026-04-30' },
   { id: 3, item: 'Canvas CV-002', supplier: 'GHI Corp.', stock: 150, producing: 100, est_after: 50, next_lot: 300, next_date: '2026-05-05' },
@@ -16,6 +28,58 @@ export default function BackingPage() {
   const t = useTranslations('backing')
 
   const lowStock = MOCK_BACKING.filter((b) => b.est_after < LOW_THRESHOLD)
+
+  const columns: ErpColumnDef<BackingItem>[] = [
+    {
+      id: 'item',
+      accessorKey: 'item',
+      header: t('col_item'),
+      cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
+      meta: { label: t('col_item') },
+    },
+    { id: 'supplier', accessorKey: 'supplier', header: t('col_supplier'), meta: { label: t('col_supplier') } },
+    { id: 'stock', accessorKey: 'stock', header: t('col_stock'), cell: ({ getValue }) => <span className="cell-mono">{formatNumber(Number(getValue()))}</span>, meta: { label: t('col_stock'), align: 'right' } },
+    {
+      id: 'producing',
+      accessorKey: 'producing',
+      header: t('col_producing'),
+      cell: ({ getValue }) => {
+        const v = Number(getValue())
+        return v > 0 ? <span className="cell-mono">{formatNumber(v)}</span> : <span className="text-muted-foreground">-</span>
+      },
+      meta: { label: t('col_producing'), align: 'right' },
+    },
+    {
+      id: 'est_after',
+      accessorKey: 'est_after',
+      header: t('col_est_after'),
+      cell: ({ getValue }) => {
+        const v = Number(getValue())
+        const isLow = v < LOW_THRESHOLD
+        return (
+          <span className={`font-mono ${isLow ? 'text-red-600 font-bold' : ''}`}>
+            {formatNumber(v)} {isLow && '⚠️'}
+          </span>
+        )
+      },
+      meta: { label: t('col_est_after'), align: 'right' },
+    },
+    { id: 'next_lot', accessorKey: 'next_lot', header: t('col_next_lot'), cell: ({ getValue }) => <span className="cell-mono">{formatNumber(Number(getValue()))}</span>, meta: { label: t('col_next_lot'), align: 'right' } },
+    { id: 'next_date', accessorKey: 'next_date', header: t('col_next_date'), cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>, meta: { label: t('col_next_date') } },
+    {
+      id: 'status',
+      header: t('col_status'),
+      cell: ({ row }) => {
+        const isLow = row.original.est_after < LOW_THRESHOLD
+        return isLow ? (
+          <span className="badge-status badge-red">{t('status_low')}</span>
+        ) : (
+          <span className="badge-status badge-green">{t('status_normal')}</span>
+        )
+      },
+      meta: { label: t('col_status'), align: 'center' },
+    },
+  ]
 
   return (
     <div className="p-6 space-y-6">
@@ -43,46 +107,12 @@ export default function BackingPage() {
         <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('report_to_kr')}</button>
       </div>
 
-      <div className="card-elevated">
-        <table className="erp-table">
-          <thead>
-            <tr>
-              <th className="text-left">{t('col_item')}</th>
-              <th className="text-left">{t('col_supplier')}</th>
-              <th className="text-right">{t('col_stock')}</th>
-              <th className="text-right">{t('col_producing')}</th>
-              <th className="text-right">{t('col_est_after')}</th>
-              <th className="text-right">{t('col_next_lot')}</th>
-              <th className="text-left">{t('col_next_date')}</th>
-              <th className="text-center">{t('col_status')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {MOCK_BACKING.map((b) => {
-              const isLow = b.est_after < LOW_THRESHOLD
-              return (
-                <tr key={b.id} className={`border-t hover:bg-muted/30 ${isLow ? 'bg-red-50' : ''}`}>
-                  <td className="font-medium">{b.item}</td>
-                  <td>{b.supplier}</td>
-                  <td className="text-right cell-mono">{formatNumber(b.stock)}</td>
-                  <td className="text-right cell-mono">{b.producing > 0 ? formatNumber(b.producing) : '-'}</td>
-                  <td className={`p-2 text-right font-mono ${isLow ? 'text-red-600 font-bold' : ''}`}>
-                    {formatNumber(b.est_after)}
-                    {isLow && ' ⚠️'}
-                  </td>
-                  <td className="text-right cell-mono">{formatNumber(b.next_lot)}</td>
-                  <td className="text-xs">{formatDate(b.next_date)}</td>
-                  <td className="text-center">
-                    {isLow
-                      ? <span className="badge-status badge-red">{t('status_low')}</span>
-                      : <span className="badge-status badge-green">{t('status_normal')}</span>}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ErpDataTable
+        data={MOCK_BACKING}
+        columns={columns}
+        getRowId={(b) => String(b.id)}
+        getRowClassName={(b) => (b.est_after < LOW_THRESHOLD ? 'bg-red-50' : '')}
+      />
     </div>
   )
 }

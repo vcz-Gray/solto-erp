@@ -1421,3 +1421,181 @@ CREATE TABLE user_audit_events (
 | UI 표시 | "이름 (퇴사)" 또는 회색 |
 | 재활성화 | 관리자가 `is_active=true` 복원 가능 |
 
+---
+
+## 🆕 2026-04-27 MFA 듀얼 방식 (TOTP + Email OTP) 보완
+
+### 배경
+- 모든 사용자가 계정 이메일을 가지므로 **Email OTP를 디폴트 방식**으로 채택
+- TOTP(인증기 앱)는 **옵션** — 추가 보안이 필요한 사용자 또는 관리자 강제 시
+- 사용자는 둘 중 하나 또는 둘 다 등록 가능 → 로그인 시 탭으로 선택
+- 이메일 발송은 **Supabase Auth 내장 OTP** (`signInWithOtp` + `verifyOtp`) 사용 — 별도 SMTP 코드 불필요
+
+### 1. user_profiles — MFA 방식별 컬럼 분리 (migration 00011)
+
+기존 `mfa_enabled` 단일 플래그 → 방식별 분리:
+
+```sql
+ALTER TABLE user_profiles
+  ADD COLUMN mfa_totp_enabled       BOOLEAN DEFAULT FALSE,
+  ADD COLUMN mfa_email_enabled      BOOLEAN DEFAULT TRUE,   -- 디폴트 ON (00012)
+  ADD COLUMN mfa_setup_completed_at TIMESTAMPTZ;            -- 첫 로그인 onboarding 완료
+```
+
+| 컬럼 | 의미 | 디폴트 |
+|------|------|--------|
+| `mfa_enabled` | 파생값 — `mfa_totp_enabled OR mfa_email_enabled` | (앱이 동기화) |
+| `mfa_totp_enabled` | 인증기 앱(TOTP) 등록 여부 | FALSE |
+| `mfa_email_enabled` | 이메일 OTP 등록 여부 | **TRUE** |
+| `mfa_required` | 관리자 강제 정책 (개인 단위) | FALSE |
+| `mfa_secret` | TOTP Base32 비밀 (otplib) | NULL |
+| `mfa_backup_codes` | TOTP 분실 대비 1회용 코드 (10개, hex) | NULL |
+| `mfa_enrolled_at` | TOTP 등록 시각 | NULL |
+| `mfa_setup_completed_at` | 첫 MFA 초기 설정 완료 시각 | NULL |
+
+**파생 동기화 규칙**: `syncMfaEnabled(userId)` Server Action이 둘 중 하나라도 true면 `mfa_enabled=true`로 세팅 (모든 enroll/disable 액션 후 호출).
+
+### 2. mfa_email_codes — Email OTP 등록용 코드 (verify는 Supabase 내장 사용)
+
+```sql
+CREATE TABLE mfa_email_codes (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  code_hash   TEXT NOT NULL,                          -- SHA-256
+  purpose     TEXT NOT NULL DEFAULT 'verify',          -- 'enroll' | 'verify'
+  expires_at  TIMESTAMPTZ NOT NULL,                    -- TTL 10분
+  used        BOOLEAN DEFAULT FALSE,
+  attempts    INTEGER DEFAULT 0,                       -- 5회 초과 시 무효화
+  ip_address  TEXT,
+  created_at  TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX idx_mfa_email_codes_user_active ON mfa_email_codes(user_id, used, expires_at);
+```
+
+**RLS**: 서비스 롤만 접근 — `USING (false) WITH CHECK (false)`. 클라이언트 직접 조회 불가.
+
+**용도 분리**:
+- `purpose='enroll'`: 자체 발급 (현재 사용 안 함 — Email은 이미 디폴트)
+- `purpose='verify'`: 로그인 시 자체 발급 코드 (현재는 Supabase signInWithOtp로 위임)
+
+향후 Supabase가 아닌 자체 메일 인프라로 전환 시 활용 가능. 자동 정리: `cleanup_expired_mfa_codes()` 함수 (만료 1일 후 삭제).
+
+### 3. system_settings — MFA 정책
+
+| key | value (JSON) | 설명 |
+|-----|-------------|------|
+| `mfa.required_for_all` | `{"enabled": false}` | 모든 사용자에게 MFA 강제 |
+| `mfa.required_for_roles` | `{"roles": ["admin","executive"]}` | 특정 역할만 강제 |
+| `mfa.allowed_methods` | `{"methods": ["TOTP","EMAIL"]}` | 등록 가능한 방식 (`["TOTP"]` 또는 `["EMAIL"]`만으로 제한 가능) |
+
+### 4. 이메일 인프라 — Supabase Auth + Naver SMTP
+
+이메일 OTP/매직링크는 **Supabase Auth 내장 메일 시스템** 사용:
+
+| 설정 | 값 |
+|------|-----|
+| SMTP host | `smtp.naver.com` |
+| SMTP port | `465` (SSL/TLS) |
+| OTP length | 6자리 |
+| OTP expiry | 600초 (10분) |
+| Rate limit | 동일 이메일 60초 |
+| 메일 템플릿 | Magic Link 템플릿에 `{{ .Token }}` (6자리 코드) + `{{ .ConfirmationURL }}` (매직링크 버튼) 둘 다 포함 |
+
+**플로우**:
+- 발송: `supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: '${SITE_URL}/auth/callback' } })`
+- 검증 (코드): `supabase.auth.verifyOtp({ email, token, type: 'email' })`
+- 검증 (매직링크): `/auth/callback`에서 `verifyOtp({ token_hash, type })` → MFA 검증 쿠키 발급
+
+### 5. 첫 로그인 Onboarding 게이트
+
+미들웨어가 다음 분기로 라우팅:
+
+```
+mfa_setup_completed_at IS NULL  → /mfa/setup    (초기 설정 화면)
+mfa_setup_completed_at IS NOT NULL && !mfa_verified cookie → /mfa/verify
+```
+
+`/mfa/setup`에서 사용자가:
+- **Email만 (디폴트)**: 코드 받고 검증 → `markMfaSetupCompleted()` → 대시보드
+- **Email + OTP**: QR 등록 → 백업 코드 → `markMfaSetupCompleted()` → 대시보드
+
+이후 로그인부터는 `/mfa/verify`만 거침 (탭으로 방식 선택).
+
+### 6. 감사 이벤트 신규
+
+| event_type | 발생 시점 |
+|-----------|---------|
+| `MFA_TOTP_ENABLED` | TOTP 등록 완료 |
+| `MFA_EMAIL_ENABLED` | (자체 발급 enroll 사용 시) Email 등록 완료 |
+| `MFA_VERIFIED` | 로그인 검증 성공 (`metadata.method`: `totp`/`email`/`backup`/`magiclink`) |
+| `MFA_TOTP_DISABLED` | TOTP 비활성화 |
+| `MFA_EMAIL_DISABLED` | (정책상 불가) Email은 디폴트라 비활성화 거부 |
+| `MFA_BACKUP_CODES_REGENERATED` | 백업 코드 재발급 |
+| `MFA_RESET_BY_ADMIN` | 관리자가 사용자 MFA 초기화 |
+| `MFA_FORCED_ON` / `MFA_FORCED_OFF` | 관리자가 mfa_required 토글 |
+| `SYSTEM_MFA_POLICY_CHANGED` | 관리자가 시스템 MFA 정책 변경 |
+| `MFA_SETUP_COMPLETED` | 첫 로그인 setup 완료 |
+
+### 7. 쿠키 모델
+
+| 쿠키 | scope | 수명 | 용도 |
+|------|-------|------|------|
+| Supabase Auth 세션 | httpOnly | 1시간 (refresh) | 인증 자체 |
+| `solto.mfa_verified` | httpOnly, sameSite=lax | 세션 (브라우저 종료 시 만료) | MFA 통과 표시 — 매 로그인마다 재검증 |
+| `solto.locale` | not httpOnly | 1년 | 언어 설정 (미로그인 사용자 + 로그인 후 user_profiles.locale과 동기화) |
+
+---
+
+## 🆕 2026-04-27 i18n DB-as-Source-of-Truth 운영 모델
+
+### 배경
+- 기존: JSON 파일이 진실 원천 → 번역 수정 시 코드 배포 필요
+- 변경: **DB(`i18n_terms`)가 런타임 진실 원천** → 관리자가 `/admin/i18n`에서 실시간 편집
+
+### 아키텍처
+
+```
+[코드 새 키 추가]
+  apps/web/src/messages/{en,ko,vi,zh_cn}.json (개발자 편집)
+       │
+       │ scripts/seed-i18n.mjs --mode=fill (Git 후크 또는 배포 시)
+       ▼
+[i18n_terms DB 테이블]   ◄── /admin/i18n CRUD (런타임 편집)
+       │
+       │ db-messages.ts: 5분 TTL 인메모리 캐시 + 버전 무효화
+       ▼
+[next-intl: getRequestConfig]
+       │
+       ▼
+[페이지 렌더링]
+```
+
+### 시드 스크립트 정책
+
+`apps/web/scripts/seed-i18n.mjs`:
+
+- **`--mode=fill` (기본, 안전)**: 신규 키만 INSERT, 기존 행의 누락된 번역만 채움 → admin 편집 보존
+- **`--mode=overwrite` (위험)**: JSON 값으로 모든 행 덮어쓰기 → 초기 부트스트랩 또는 마스터 리셋 시만 사용
+
+### 캐시 + 무효화
+
+`db-messages.ts`:
+- `Map<Locale, { version, loadedAt, messages }>` 인메모리 캐시
+- TTL 5분
+- 관리자 편집 시 `bumpI18nVersion()` 호출 → 모든 로케일 캐시 무효화 + `revalidatePath('/', 'layout')`
+- DB 실패 시 JSON 폴백 (개발/배포 안전망)
+
+**주의 — Supabase JS 1000행 제한**: `loadFromDb`와 `seed-i18n.mjs` 둘 다 `.range(from, from+999)` 페이지네이션 필수. 누락 시 알파벳 순으로 1000번째 이후 키가 silently 사라짐.
+
+### 폴백 순서
+
+번역 누락 시: `locale 값 → en → ko → term_key 자체` 순으로 폴백.
+
+### 새 컬럼 (i18n_terms)
+
+기존 컬럼은 그대로 사용. 추가 작업 없음. 단 `description` 필드를 적극 활용 — 번역자가 컨텍스트 이해하도록 메모.
+
+### 약어 정책
+
+업무 약어(`PO`, `SP`, `PI`, `B&S`, `STPO`, `ML`, `NC`, `DTP`, `FDS`, `K/V/G/0` 인보이스 코드, `FULIN`, `MK`, `Coach`, `KS` 등)는 **모든 언어에서 동일하게 영문 유지**. 번역하지 않음 — 글로벌 운영팀(KR/VN/CN) 간 공통 용어로 정착.
+

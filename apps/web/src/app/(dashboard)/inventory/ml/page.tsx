@@ -1,9 +1,22 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
+import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { formatNumber } from '@solto/shared'
 
-const MOCK_ML = [
+interface ML {
+  ml_id: number
+  season: string
+  item: string
+  color: string
+  factory: string
+  remaining: number
+  recolor: string
+  target_season: string | null
+  status: string
+}
+
+const MOCK_ML: ML[] = [
   { ml_id: 1, season: 'FA26', item: 'MK SIG SM', color: 'BROWN', factory: 'FULIN', remaining: 50, recolor: 'YES', target_season: 'FA27', status: 'ACTIVE' },
   { ml_id: 2, season: 'SP26', item: 'MK SOLTO SAFFIANO 0.8mm', color: 'NAVY', factory: '유성', remaining: 30, recolor: 'PENDING', target_season: null, status: 'ACTIVE' },
   { ml_id: 3, season: 'TR25', item: 'MK SIG MD', color: 'BLACK', factory: 'FULIN', remaining: 120, recolor: 'NO', target_season: null, status: 'ACTIVE' },
@@ -14,6 +27,61 @@ export default function MLPage() {
   const t = useTranslations('ml_inventory')
 
   const totalML = MOCK_ML.filter((m) => m.status === 'ACTIVE').reduce((s, m) => s + m.remaining, 0)
+
+  const columns: ErpColumnDef<ML>[] = [
+    {
+      id: 'status',
+      accessorKey: 'status',
+      header: t('col_status'),
+      cell: ({ getValue }) => {
+        const s = String(getValue())
+        return (
+          <span
+            className={`badge-status ${
+              s === 'ACTIVE' ? 'badge-blue' : s === 'CONSUMED' ? 'badge-green' : 'badge-gray'
+            }`}
+          >
+            {s}
+          </span>
+        )
+      },
+      meta: { label: t('col_status'), align: 'center' },
+    },
+    { id: 'season', accessorKey: 'season', header: t('col_season'), meta: { label: t('col_season') } },
+    {
+      id: 'item',
+      accessorKey: 'item',
+      header: t('col_item'),
+      cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
+      meta: { label: t('col_item') },
+    },
+    { id: 'color', accessorKey: 'color', header: t('col_color'), meta: { label: t('col_color') } },
+    { id: 'factory', accessorKey: 'factory', header: t('col_factory'), meta: { label: t('col_factory') } },
+    {
+      id: 'remaining',
+      accessorKey: 'remaining',
+      header: t('col_remaining'),
+      cell: ({ getValue }) => <span className="cell-mono">{formatNumber(Number(getValue()))}</span>,
+      meta: { label: t('col_remaining'), align: 'right' },
+    },
+    {
+      id: 'recolor',
+      accessorKey: 'recolor',
+      header: t('col_recolor'),
+      cell: ({ getValue }) => {
+        const v = String(getValue())
+        return v === 'YES' ? t('recolor_yes') : v === 'NO' ? t('recolor_no') : t('recolor_pending')
+      },
+      meta: { label: t('col_recolor'), align: 'center' },
+    },
+    {
+      id: 'target_season',
+      accessorKey: 'target_season',
+      header: t('col_target_season'),
+      cell: ({ getValue }) => <span>{String(getValue() ?? '-')}</span>,
+      meta: { label: t('col_target_season') },
+    },
+  ]
 
   return (
     <div className="p-6 space-y-6">
@@ -39,54 +107,22 @@ export default function MLPage() {
         <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('request_recolor')}</button>
       </div>
 
-      <div className="card-elevated">
-        <table className="erp-table">
-          <thead>
-            <tr>
-              <th className="text-center">{t('col_status')}</th>
-              <th className="text-left">{t('col_season')}</th>
-              <th className="text-left">{t('col_item')}</th>
-              <th className="text-left">{t('col_color')}</th>
-              <th className="text-left">{t('col_factory')}</th>
-              <th className="text-right">{t('col_remaining')}</th>
-              <th className="text-center">{t('col_recolor')}</th>
-              <th className="text-left">{t('col_target_season')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {MOCK_ML.map((ml) => (
-              <tr key={ml.ml_id}>
-                <td className="text-center">
-                  <span className={`badge-status ${
-                    ml.status === 'ACTIVE' ? 'badge-blue' :
-                    ml.status === 'CONSUMED' ? 'badge-green' :
-                    'badge-gray'
-                  }`}>{ml.status}</span>
-                </td>
-                <td>{ml.season}</td>
-                <td className="font-medium">{ml.item}</td>
-                <td>{ml.color}</td>
-                <td>{ml.factory}</td>
-                <td className="text-right cell-mono">{formatNumber(ml.remaining)}</td>
-                <td className="text-center">
-                  {ml.recolor === 'YES' ? t('recolor_yes') : ml.recolor === 'NO' ? t('recolor_no') : t('recolor_pending')}
-                </td>
-                <td>{ml.target_season ?? '-'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="rounded-xl border bg-muted/30 p-4 text-sm">
-        <p className="font-semibold mb-2">{t('rules_title')}</p>
-        <ul className="space-y-1 text-muted-foreground">
-          <li>{t('rule_1')}</li>
-          <li>{t('rule_2')}</li>
-          <li>{t('rule_3')}</li>
-          <li>{t('rule_4')}</li>
-        </ul>
-      </div>
+      <ErpDataTable
+        data={MOCK_ML}
+        columns={columns}
+        getRowId={(m) => String(m.ml_id)}
+        footerExtra={
+          <div className="rounded-xl border bg-muted/30 p-4 text-sm">
+            <p className="font-semibold mb-2">{t('rules_title')}</p>
+            <ul className="space-y-1 text-muted-foreground">
+              <li>{t('rule_1')}</li>
+              <li>{t('rule_2')}</li>
+              <li>{t('rule_3')}</li>
+              <li>{t('rule_4')}</li>
+            </ul>
+          </div>
+        }
+      />
     </div>
   )
 }

@@ -166,7 +166,7 @@
         "items": "아이템 마스터",
         "suppliers": "거래선(SP)",
         "colors": "컬러 마스터",
-        "prices": "가격 관리",
+        "unit_prices": "단가 관리",
         "codes": "코드 관리",
         "users": "사용자 관리",
         "i18n": "언어 관리",
@@ -178,7 +178,7 @@
         "group_orders": "오더 관리",
         "group_production": "생산 관리",
         "group_shipping": "출하 관리",
-        "group_finance": "정산",
+        "group_finance": "재무 관리",
         "group_quality": "개발/품질",
         "group_admin": "시스템 관리",
         "group_ai": "AI",
@@ -344,7 +344,12 @@
         "color_valid_expired": "만료됨",
         "color_valid_unconfirmed": "미컨펌",
         "unassigned_label": "미배정",
-        "extra_count": "외 {n}건"
+        "extra_count": "외 {n}건",
+        "view_detail": "상세 보기",
+        "edit_inline": "수정",
+        "register_shipment": "출하 등록",
+        "view_history": "변경 이력",
+        "view_same_sp": "같은 SP 전체 보기"
     },
     "po": {
         "title": "PO 관리",
@@ -972,8 +977,8 @@
         "col_hex": "HEX"
     },
     "master_prices": {
-        "title": "가격 관리",
-        "register": "+ 가격 등록",
+        "title": "단가 관리",
+        "register": "+ 단가 등록",
         "export_excel": "Excel 내보내기",
         "kpi_total": "전체 가격 항목",
         "kpi_active": "유효 가격",

@@ -1,67 +1,115 @@
 'use client'
 
-import { useState, useMemo } from 'react'
 import { useTranslations } from 'next-intl'
+import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { MOCK_ITEM_DETAILS } from '@/lib/mock-data'
 
-const ALL_COLORS = MOCK_ITEM_DETAILS.flatMap((item) =>
-  item.colors.map((c) => ({
-    ...c,
+interface ColorRow {
+  id: string
+  color_name: string
+  color_code: string
+  hex: string
+  item_id: string
+  item_name: string
+  material_type: string
+  approval_status: string | null
+  expires_at: string | null
+}
+
+const ALL_COLORS: ColorRow[] = MOCK_ITEM_DETAILS.flatMap((item, i) =>
+  item.colors.map((c, j) => ({
+    id: `${i}-${j}-${c.color_code}`,
+    color_name: c.color_name,
+    color_code: c.color_code,
+    hex: c.hex,
     item_id: item.item_id,
     item_name: item.common_name,
     material_type: item.material_type,
+    approval_status: c.approval_status ?? null,
+    expires_at: c.expires_at ?? null,
   })),
 )
 
 export default function MasterColorsPage() {
   const t = useTranslations('master_colors')
 
-  const [search, setSearch] = useState('')
-  const [itemFilter, setItemFilter] = useState('all')
+  const validityKey = (s: string | null | undefined) =>
+    s === 'CONFIRMED' ? 'valid_confirmed' :
+    s === 'EXPIRING' ? 'valid_expiring' :
+    s === 'EXPIRED' ? 'valid_expired' :
+    'valid_unconfirmed'
 
-  const itemOptions = ['all', ...MOCK_ITEM_DETAILS.map((i) => i.item_id)]
-
-  const filtered = useMemo(
-    () =>
-      ALL_COLORS.filter((c) => {
-        if (itemFilter !== 'all' && c.item_id !== itemFilter) return false
-        if (search) {
-          const s = search.toLowerCase()
-          return c.color_name.toLowerCase().includes(s) ||
-            c.color_code.toLowerCase().includes(s) ||
-            c.item_name.toLowerCase().includes(s)
-        }
-        return true
-      }),
-    [search, itemFilter],
-  )
-
-  const colorGroups = useMemo(() => {
-    const groups = new Map<string, typeof filtered>()
-    for (const c of filtered) {
-      const existing = groups.get(c.color_name) ?? []
-      existing.push(c)
-      groups.set(c.color_name, existing)
-    }
-    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]))
-  }, [filtered])
-
-  const validityKey = (status: string | null | undefined) => {
-    switch (status) {
-      case 'CONFIRMED': return 'valid_confirmed'
-      case 'EXPIRING': return 'valid_expiring'
-      case 'EXPIRED': return 'valid_expired'
-      default: return 'valid_unconfirmed'
-    }
-  }
-  const tooltipKey = (status: string | null | undefined) => {
-    switch (status) {
-      case 'CONFIRMED': return 'tooltip_confirmed'
-      case 'EXPIRING': return 'tooltip_expiring'
-      case 'EXPIRED': return 'tooltip_expired'
-      default: return 'tooltip_unconfirmed'
-    }
-  }
+  const columns: ErpColumnDef<ColorRow>[] = [
+    {
+      id: 'swatch',
+      header: '',
+      cell: ({ row }) => (
+        <div className="w-6 h-6 rounded border" style={{ backgroundColor: row.original.hex }} />
+      ),
+      meta: { width: '40px', align: 'center' },
+      enableSorting: false,
+    },
+    {
+      id: 'color_name',
+      accessorKey: 'color_name',
+      header: t('col_name'),
+      cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
+      meta: { label: t('col_name') },
+    },
+    {
+      id: 'color_code',
+      accessorKey: 'color_code',
+      header: t('col_code'),
+      cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue())}</span>,
+      meta: { label: t('col_code') },
+    },
+    {
+      id: 'item_name',
+      accessorKey: 'item_name',
+      header: 'Item',
+      meta: { label: 'Item' },
+    },
+    {
+      id: 'material_type',
+      accessorKey: 'material_type',
+      header: 'Material',
+      cell: ({ getValue }) => (
+        <span className="badge-status badge-blue">{String(getValue())}</span>
+      ),
+      meta: { label: 'Material', align: 'center' },
+    },
+    {
+      id: 'approval_status',
+      accessorKey: 'approval_status',
+      header: 'Validity',
+      cell: ({ row }) => {
+        const s = row.original.approval_status
+        if (!s) return <span className="text-muted-foreground text-xs">-</span>
+        return (
+          <span
+            className={`badge-status text-[10px] ${
+              s === 'CONFIRMED' ? 'badge-green' :
+              s === 'EXPIRING' ? 'badge-yellow' :
+              s === 'EXPIRED' ? 'badge-red' : 'badge-gray'
+            }`}
+          >
+            {t(validityKey(s))}
+          </span>
+        )
+      },
+      meta: { label: 'Validity', align: 'center' },
+    },
+    {
+      id: 'expires_at',
+      accessorKey: 'expires_at',
+      header: 'Expires',
+      cell: ({ getValue }) => {
+        const v = getValue() as string | null
+        return v ? <span className="text-xs">{v.slice(5)}</span> : <span className="text-muted-foreground">-</span>
+      },
+      meta: { label: 'Expires' },
+    },
+  ]
 
   return (
     <div className="p-6 space-y-6">
@@ -88,70 +136,12 @@ export default function MasterColorsPage() {
         </div>
       </div>
 
-      <div className="flex gap-2 items-center">
-        <div className="relative flex-1 max-w-sm">
-          <input
-            type="text"
-            placeholder={t('search_placeholder')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="erp-input w-full"
-          />
-        </div>
-        <select value={itemFilter} onChange={(e) => setItemFilter(e.target.value)} className="erp-select">
-          {itemOptions.map((i) => (
-            <option key={i} value={i}>
-              {i === 'all' ? t('filter_item') : MOCK_ITEM_DETAILS.find((d) => d.item_id === i)?.common_name ?? i}
-            </option>
-          ))}
-        </select>
-        <span className="text-xs text-muted-foreground ml-2">{t('count_total', { n: filtered.length })}</span>
-      </div>
-
-      <div className="space-y-4">
-        {colorGroups.map(([colorName, colors]) => (
-          <div key={colorName} className="card-elevated p-4">
-            <div className="flex items-center gap-3 mb-3">
-              <div
-                className="w-8 h-8 rounded-full border-2 border-white shadow"
-                style={{ backgroundColor: colors[0]?.hex ?? '#ccc' }}
-              />
-              <h3 className="font-semibold">{colorName}</h3>
-              <span className="text-xs text-muted-foreground">{t('items_count', { n: colors.length })}</span>
-            </div>
-            <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
-              {colors.map((c, i) => (
-                <div key={`${c.item_id}-${c.color_code}-${i}`} className="flex items-center gap-3 p-2 rounded bg-muted/30 text-xs">
-                  <div className="w-6 h-6 rounded border shrink-0" style={{ backgroundColor: c.hex }} />
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium truncate">{c.item_name}</p>
-                    <div className="flex items-center gap-1.5 text-muted-foreground">
-                      <span className="font-mono">{c.color_code}</span>
-                      {c.expires_at && (
-                        <span className="text-[10px]" title={t('expires_at', { date: c.expires_at })}>
-                          · ~{c.expires_at.slice(5)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  {c.approval_status && (
-                    <span
-                      className={`badge-status text-[10px] ${
-                        c.approval_status === 'CONFIRMED' ? 'badge-green' :
-                        c.approval_status === 'EXPIRING' ? 'badge-yellow' :
-                        c.approval_status === 'EXPIRED' ? 'badge-red' : 'badge-gray'
-                      }`}
-                      title={t(tooltipKey(c.approval_status))}
-                    >
-                      {t(validityKey(c.approval_status))}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
+      <ErpDataTable
+        data={ALL_COLORS}
+        columns={columns}
+        getRowId={(c) => c.id}
+        searchPlaceholder={t('search_placeholder')}
+      />
     </div>
   )
 }

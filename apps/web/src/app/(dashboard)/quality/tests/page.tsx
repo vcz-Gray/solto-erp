@@ -1,25 +1,96 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
+import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { formatDate } from '@solto/shared'
 
-const MOCK_TESTS = [
+interface TestRow {
+  id: number
+  brand: string
+  item: string
+  color: string
+  lab: string
+  report: string
+  abrasion: string | null
+  bally: string | null
+  tong: string | null
+  crocking: string | null
+  water: string | null
+  phenollic: string | null
+  overall: string
+  date: string
+}
+
+const MOCK_TESTS: TestRow[] = [
   { id: 1, brand: 'MK', item: 'MK SIG SM', color: 'BROWN', lab: 'SGS', report: 'VNSL2405017768TX', abrasion: 'PASS', bally: 'PASS', tong: 'PASS', crocking: 'PASS', water: 'PASS', phenollic: null, overall: 'PASS', date: '2026-04-12' },
   { id: 2, brand: 'COACH', item: 'T-79788-88', color: 'P25888', lab: 'FULIN', report: 'FL26/01', abrasion: 'PASS', bally: 'PASS', tong: 'PASS', crocking: 'PASS', water: 'PASS', phenollic: 'PASS', overall: 'PASS', date: '2026-04-10' },
   { id: 3, brand: 'MK', item: 'MK SOLTO SAFFIANO 0.8mm', color: 'NAVY', lab: 'SGS', report: 'VNSL2405019922TX', abrasion: 'PASS', bally: 'FAIL', tong: 'PASS', crocking: 'PASS', water: 'PASS', phenollic: null, overall: 'FAIL', date: '2026-04-08' },
 ]
 
 function TestCell({ result }: { result: string | null }) {
-  if (!result) return <td className="p-2 text-center text-muted-foreground text-xs">N/A</td>
+  if (!result) return <span className="text-muted-foreground text-xs">N/A</span>
   return (
-    <td className={`p-2 text-center text-xs font-medium ${result === 'PASS' ? 'text-green-600' : 'text-red-600'}`}>
+    <span className={`text-xs font-medium ${result === 'PASS' ? 'text-green-600' : 'text-red-600'}`}>
       {result === 'PASS' ? '✅' : '❌'}
-    </td>
+    </span>
   )
 }
 
 export default function TestsPage() {
   const t = useTranslations('tests')
+
+  const columns: ErpColumnDef<TestRow>[] = [
+    {
+      id: 'lab',
+      accessorKey: 'lab',
+      header: t('col_lab'),
+      cell: ({ getValue }) => <span className="px-1.5 py-0.5 rounded bg-muted text-xs">{String(getValue())}</span>,
+      meta: { label: t('col_lab') },
+    },
+    { id: 'brand', accessorKey: 'brand', header: t('col_brand'), meta: { label: t('col_brand') } },
+    {
+      id: 'item',
+      accessorKey: 'item',
+      header: t('col_item'),
+      cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
+      meta: { label: t('col_item') },
+    },
+    { id: 'color', accessorKey: 'color', header: t('col_color'), meta: { label: t('col_color') } },
+    {
+      id: 'report',
+      accessorKey: 'report',
+      header: t('col_report'),
+      cell: ({ getValue }) => <span className="text-xs font-mono">{String(getValue())}</span>,
+      meta: { label: t('col_report') },
+    },
+    { id: 'abrasion', accessorKey: 'abrasion', header: 'Abr', cell: ({ getValue }) => <TestCell result={getValue() as string | null} />, meta: { label: 'Abrasion', align: 'center' } },
+    { id: 'bally', accessorKey: 'bally', header: 'Bal', cell: ({ getValue }) => <TestCell result={getValue() as string | null} />, meta: { label: 'Bally', align: 'center' } },
+    { id: 'tong', accessorKey: 'tong', header: 'Ton', cell: ({ getValue }) => <TestCell result={getValue() as string | null} />, meta: { label: 'Tong', align: 'center' } },
+    { id: 'crocking', accessorKey: 'crocking', header: 'Crk', cell: ({ getValue }) => <TestCell result={getValue() as string | null} />, meta: { label: 'Crocking', align: 'center' } },
+    { id: 'water', accessorKey: 'water', header: 'Wat', cell: ({ getValue }) => <TestCell result={getValue() as string | null} />, meta: { label: 'Water', align: 'center' } },
+    { id: 'phenollic', accessorKey: 'phenollic', header: 'Phe', cell: ({ getValue }) => <TestCell result={getValue() as string | null} />, meta: { label: 'Phenollic (VN)', align: 'center' } },
+    {
+      id: 'overall',
+      accessorKey: 'overall',
+      header: t('col_overall'),
+      cell: ({ getValue }) => {
+        const v = String(getValue())
+        return (
+          <span className={`text-xs font-bold ${v === 'PASS' ? 'text-green-600' : 'text-red-600'}`}>
+            {v === 'PASS' ? '✅ PASS' : '❌ FAIL'}
+          </span>
+        )
+      },
+      meta: { label: t('col_overall'), align: 'center' },
+    },
+    {
+      id: 'date',
+      accessorKey: 'date',
+      header: t('col_date'),
+      cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
+      meta: { label: t('col_date') },
+    },
+  ]
 
   return (
     <div className="p-6 space-y-6">
@@ -31,49 +102,13 @@ export default function TestsPage() {
         </div>
       </div>
 
-      <div className="card-elevated overflow-x-auto">
-        <table className="erp-table">
-          <thead>
-            <tr>
-              <th className="text-left">{t('col_lab')}</th>
-              <th className="text-left">{t('col_brand')}</th>
-              <th className="text-left">{t('col_item')}</th>
-              <th className="text-left">{t('col_color')}</th>
-              <th className="text-left">{t('col_report')}</th>
-              <th className="text-center" title="Abrasion Taber">Abr</th>
-              <th className="text-center" title="Bally Flex">Bal</th>
-              <th className="text-center" title="Tong Tear">Ton</th>
-              <th className="text-center" title="Color Fastness Crocking">Crk</th>
-              <th className="text-center" title="Color Fastness Water">Wat</th>
-              <th className="text-center" title="Phenollic Yellowing (VN)">Phe</th>
-              <th className="p-2 text-center font-bold">{t('col_overall')}</th>
-              <th className="text-left">{t('col_date')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {MOCK_TESTS.map((row) => (
-              <tr key={row.id} className={`border-t hover:bg-muted/30 ${row.overall === 'FAIL' ? 'bg-red-50' : ''}`}>
-                <td><span className="px-1.5 py-0.5 rounded bg-muted text-xs">{row.lab}</span></td>
-                <td>{row.brand}</td>
-                <td className="font-medium">{row.item}</td>
-                <td>{row.color}</td>
-                <td className="p-2 text-xs font-mono">{row.report}</td>
-                <TestCell result={row.abrasion} />
-                <TestCell result={row.bally} />
-                <TestCell result={row.tong} />
-                <TestCell result={row.crocking} />
-                <TestCell result={row.water} />
-                <TestCell result={row.phenollic} />
-                <td className={`p-2 text-center font-bold ${row.overall === 'PASS' ? 'text-green-600' : 'text-red-600'}`}>
-                  {row.overall === 'PASS' ? '✅ PASS' : '❌ FAIL'}
-                </td>
-                <td className="text-xs">{formatDate(row.date)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="text-xs text-muted-foreground">{t('footer_note')}</p>
+      <ErpDataTable
+        data={MOCK_TESTS}
+        columns={columns}
+        getRowId={(row) => String(row.id)}
+        getRowClassName={(row) => (row.overall === 'FAIL' ? 'bg-red-50' : '')}
+        footerExtra={<p className="text-xs text-muted-foreground">{t('footer_note')}</p>}
+      />
     </div>
   )
 }

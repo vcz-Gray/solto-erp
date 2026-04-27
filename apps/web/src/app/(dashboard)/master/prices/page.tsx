@@ -2,11 +2,11 @@
 
 import { useState, useMemo } from 'react'
 import { useTranslations } from 'next-intl'
+import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { MOCK_PRICE_LIST } from '@/lib/mock-data'
 import { formatCurrency } from '@solto/shared'
 
-const STATUS_OPTIONS = ['all', 'ACTIVE', 'EXPIRED'] as const
-const SOURCE_OPTIONS = ['all', 'NEW', 'ML', 'CARRY_OVER', 'SURCHARGE'] as const
+type Price = (typeof MOCK_PRICE_LIST)[number]
 
 const SOURCE_BADGE: Record<string, string> = {
   NEW: 'badge-blue',
@@ -14,7 +14,6 @@ const SOURCE_BADGE: Record<string, string> = {
   CARRY_OVER: 'badge-purple',
   SURCHARGE: 'badge-orange',
 }
-
 const SOURCE_KEY: Record<string, string> = {
   NEW: 'source_new',
   ML: 'source_ml',
@@ -25,7 +24,6 @@ const SOURCE_KEY: Record<string, string> = {
 export default function MasterPricesPage() {
   const t = useTranslations('master_prices')
 
-  const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [sourceFilter, setSourceFilter] = useState('all')
 
@@ -34,21 +32,130 @@ export default function MasterPricesPage() {
       MOCK_PRICE_LIST.filter((p) => {
         if (statusFilter !== 'all' && p.status !== statusFilter) return false
         if (sourceFilter !== 'all' && (p.price_source ?? 'NEW') !== sourceFilter) return false
-        if (search) {
-          const s = search.toLowerCase()
-          return p.item_name.toLowerCase().includes(s) ||
-            p.sp_name.toLowerCase().includes(s) ||
-            p.item_id.toLowerCase().includes(s)
-        }
         return true
       }),
-    [search, statusFilter, sourceFilter],
+    [statusFilter, sourceFilter],
   )
 
   const activePrices = MOCK_PRICE_LIST.filter((p) => p.status === 'ACTIVE')
-  const avgMarginPct = activePrices.length > 0
-    ? activePrices.reduce((sum, p) => sum + ((p.selling_price - p.buying_price) / p.selling_price * 100), 0) / activePrices.length
-    : 0
+  const avgMarginPct =
+    activePrices.length > 0
+      ? activePrices.reduce(
+          (sum, p) => sum + ((p.selling_price - p.buying_price) / p.selling_price) * 100,
+          0,
+        ) / activePrices.length
+      : 0
+
+  const columns: ErpColumnDef<Price>[] = [
+    {
+      id: 'item_name',
+      accessorKey: 'item_name',
+      header: t('col_item'),
+      cell: ({ row }) => (
+        <div>
+          <p className="font-medium">{row.original.item_name}</p>
+          <p className="text-xs text-muted-foreground font-mono">{row.original.item_id}</p>
+        </div>
+      ),
+      meta: { label: t('col_item') },
+    },
+    { id: 'sp_name', accessorKey: 'sp_name', header: t('col_sp'), meta: { label: t('col_sp') } },
+    {
+      id: 'brand',
+      accessorKey: 'brand',
+      header: t('col_brand'),
+      cell: ({ getValue }) => <span className="badge-status bg-muted">{String(getValue())}</span>,
+      meta: { label: t('col_brand'), align: 'center' },
+    },
+    {
+      id: 'price_source',
+      accessorKey: 'price_source',
+      header: t('col_source'),
+      cell: ({ getValue }) => {
+        const k = (getValue() as string) ?? 'NEW'
+        return (
+          <span className={`badge-status ${SOURCE_BADGE[k]}`}>{t(SOURCE_KEY[k]!)}</span>
+        )
+      },
+      meta: { label: t('col_source'), align: 'center' },
+    },
+    {
+      id: 'qty_range',
+      header: t('col_qty_range'),
+      cell: ({ row }) => {
+        const p = row.original
+        if (p.min_qty_m == null && p.max_qty_m == null) return <span className="text-xs text-muted-foreground">{t('qty_all')}</span>
+        return (
+          <span className="text-xs cell-mono text-muted-foreground">
+            {p.min_qty_m ?? 0}~{p.max_qty_m ?? '∞'}m
+          </span>
+        )
+      },
+      meta: { label: t('col_qty_range'), align: 'center' },
+    },
+    {
+      id: 'selling_price',
+      accessorKey: 'selling_price',
+      header: t('col_selling'),
+      cell: ({ getValue }) => <span className="cell-mono">{formatCurrency(Number(getValue()), 'USD')}</span>,
+      meta: { label: t('col_selling'), align: 'right', editable: true, editType: 'number' },
+    },
+    {
+      id: 'buying_price',
+      accessorKey: 'buying_price',
+      header: t('col_buying'),
+      cell: ({ getValue }) => <span className="cell-mono">{formatCurrency(Number(getValue()), 'USD')}</span>,
+      meta: { label: t('col_buying'), align: 'right', editable: true, editType: 'number' },
+    },
+    {
+      id: 'margin',
+      header: t('col_margin'),
+      cell: ({ row }) => (
+        <span className="font-mono text-green-600">
+          {formatCurrency(row.original.selling_price - row.original.buying_price, 'USD')}
+        </span>
+      ),
+      meta: { label: t('col_margin'), align: 'right' },
+    },
+    {
+      id: 'margin_pct',
+      header: t('col_margin_pct'),
+      cell: ({ row }) => {
+        const pct =
+          ((row.original.selling_price - row.original.buying_price) / row.original.selling_price) *
+          100
+        return <span className="font-medium text-green-600">{pct.toFixed(1)}%</span>
+      },
+      meta: { label: t('col_margin_pct'), align: 'right' },
+    },
+    {
+      id: 'effective',
+      header: t('col_effective'),
+      cell: ({ row }) => (
+        <span className="text-xs">
+          <span className="font-mono">{row.original.effective_from}</span>
+          <span className="text-muted-foreground"> ~ </span>
+          <span className="font-mono">{row.original.effective_to ?? t('current')}</span>
+        </span>
+      ),
+      meta: { label: t('col_effective'), align: 'center' },
+    },
+    {
+      id: 'status',
+      accessorKey: 'status',
+      header: t('col_status'),
+      cell: ({ getValue }) => (
+        <span
+          className={`badge-status ${
+            getValue() === 'ACTIVE' ? 'badge-green' : 'bg-gray-100 text-gray-500'
+          }`}
+        >
+          {getValue() === 'ACTIVE' ? t('status_active') : t('status_expired')}
+        </span>
+      ),
+      meta: { label: t('col_status'), align: 'center' },
+    },
+  ]
 
   return (
     <div className="p-6 space-y-6">
@@ -71,7 +178,9 @@ export default function MasterPricesPage() {
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_expired')}</p>
-          <p className="text-2xl font-bold text-gray-400">{MOCK_PRICE_LIST.filter((p) => p.status === 'EXPIRED').length}</p>
+          <p className="text-2xl font-bold text-gray-400">
+            {MOCK_PRICE_LIST.filter((p) => p.status === 'EXPIRED').length}
+          </p>
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_avg_margin')}</p>
@@ -79,95 +188,36 @@ export default function MasterPricesPage() {
         </div>
       </div>
 
-      <div className="flex gap-2 items-center">
-        <div className="relative flex-1 max-w-sm">
-          <input
-            type="text"
-            placeholder={t('search_placeholder')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="erp-input w-full"
-          />
-        </div>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="erp-select">
-          {STATUS_OPTIONS.map((s) => (
-            <option key={s} value={s}>{s === 'all' ? t('filter_status') : s === 'ACTIVE' ? t('status_active') : t('status_expired')}</option>
-          ))}
-        </select>
-        <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="erp-select">
-          {SOURCE_OPTIONS.map((s) => (
-            <option key={s} value={s}>{s === 'all' ? t('filter_source') : t(SOURCE_KEY[s]!)}</option>
-          ))}
-        </select>
-        <span className="text-xs text-muted-foreground ml-2">{t('count_total', { n: filtered.length })}</span>
-      </div>
-
-      <div className="card-elevated overflow-x-auto">
-        <table className="erp-table">
-          <thead>
-            <tr>
-              <th className="text-left">{t('col_item')}</th>
-              <th className="text-left">{t('col_sp')}</th>
-              <th className="text-center">{t('col_brand')}</th>
-              <th className="text-center">{t('col_source')}</th>
-              <th className="text-center">{t('col_qty_range')}</th>
-              <th className="text-right">{t('col_selling')}</th>
-              <th className="text-right">{t('col_buying')}</th>
-              <th className="text-right">{t('col_margin')}</th>
-              <th className="text-right">{t('col_margin_pct')}</th>
-              <th className="text-center">{t('col_effective')}</th>
-              <th className="text-center">{t('col_status')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((price, i) => {
-              const margin = price.selling_price - price.buying_price
-              const marginPct = (margin / price.selling_price * 100)
-              const sourceKey = price.price_source ?? 'NEW'
-              return (
-                <tr key={`${price.item_id}-${price.sp_id}-${i}`}>
-                  <td>
-                    <div>
-                      <p className="font-medium">{price.item_name}</p>
-                      <p className="text-xs text-muted-foreground font-mono">{price.item_id}</p>
-                    </div>
-                  </td>
-                  <td>{price.sp_name}</td>
-                  <td className="text-center">
-                    <span className="badge-status bg-muted">{price.brand}</span>
-                  </td>
-                  <td className="text-center">
-                    <span className={`badge-status ${SOURCE_BADGE[sourceKey]}`}>
-                      {t(SOURCE_KEY[sourceKey]!)}
-                    </span>
-                  </td>
-                  <td className="text-center text-xs cell-mono text-muted-foreground">
-                    {price.min_qty_m != null || price.max_qty_m != null
-                      ? `${price.min_qty_m ?? 0}~${price.max_qty_m ?? '∞'}m`
-                      : t('qty_all')}
-                  </td>
-                  <td className="text-right cell-mono">{formatCurrency(price.selling_price, 'USD')}</td>
-                  <td className="text-right cell-mono">{formatCurrency(price.buying_price, 'USD')}</td>
-                  <td className="p-2 text-right font-mono text-green-600">{formatCurrency(margin, 'USD')}</td>
-                  <td className="text-right font-medium text-green-600">{marginPct.toFixed(1)}%</td>
-                  <td className="text-center text-xs">
-                    <span className="font-mono">{price.effective_from}</span>
-                    <span className="text-muted-foreground"> ~ </span>
-                    <span className="font-mono">{price.effective_to ?? t('current')}</span>
-                  </td>
-                  <td className="text-center">
-                    <span className={`badge-status ${price.status === 'ACTIVE' ? 'badge-green' : 'bg-gray-100 text-gray-500'}`}>
-                      {price.status === 'ACTIVE' ? t('status_active') : t('status_expired')}
-                    </span>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="text-xs text-muted-foreground">{t('footer_note')}</div>
+      <ErpDataTable
+        data={filtered}
+        columns={columns}
+        getRowId={(p, i) => `${p.item_id}-${p.sp_id}-${i}`}
+        enableKeyboardNav
+        enableCellCopy
+        enableExcelExport
+        excelFilename="prices"
+        onCellEdit={async (row, columnKey, newValue) => {
+          // TODO: DB 연결 시 실제 update API 호출
+          console.log('Cell edit (mock):', { row, columnKey, newValue })
+        }}
+        headerActions={
+          <>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="erp-select">
+              <option value="all">{t('filter_status')}</option>
+              <option value="ACTIVE">{t('status_active')}</option>
+              <option value="EXPIRED">{t('status_expired')}</option>
+            </select>
+            <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="erp-select">
+              <option value="all">{t('filter_source')}</option>
+              {Object.keys(SOURCE_KEY).map((s) => (
+                <option key={s} value={s}>{t(SOURCE_KEY[s]!)}</option>
+              ))}
+            </select>
+          </>
+        }
+        searchPlaceholder={t('search_placeholder')}
+        footerExtra={<p className="text-xs text-muted-foreground">{t('footer_note')}</p>}
+      />
     </div>
   )
 }

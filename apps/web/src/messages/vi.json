@@ -166,7 +166,7 @@
     "items": "Danh mục sản phẩm",
     "suppliers": "Nhà cung cấp (SP)",
     "colors": "Danh mục màu",
-    "prices": "Quản lý giá",
+    "unit_prices": "Đơn giá",
     "codes": "Mã danh mục",
     "users": "Quản lý người dùng",
     "i18n": "Quản lý ngôn ngữ",
@@ -344,7 +344,12 @@
     "color_valid_expired": "Hết hạn",
     "color_valid_unconfirmed": "Chưa xác nhận",
     "unassigned_label": "Chưa giao",
-    "extra_count": "+ {n} khác"
+    "extra_count": "+ {n} khác",
+    "view_detail": "Xem chi tiết",
+    "edit_inline": "Sửa",
+    "register_shipment": "Đăng ký xuất",
+    "view_history": "Lịch sử thay đổi",
+    "view_same_sp": "Xem tất cả từ cùng SP"
   },
   "po": {
     "title": "Quản lý PO",

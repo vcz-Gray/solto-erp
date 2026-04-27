@@ -1,9 +1,21 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
+import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { formatCurrency } from '@solto/shared'
 
-const MOCK_DEBIT_NOTES = [
+interface DebitNote {
+  id: number
+  type: string
+  from: string
+  to: string
+  amount: number
+  currency: string
+  period: string
+  status: string
+}
+
+const MOCK_DEBIT_NOTES: DebitNote[] = [
   { id: 1, type: 'DTP_SAMPLE', from: 'SKS VN', to: 'SOLTO KR', amount: 2340, currency: 'USD', period: '2026-03', status: 'ISSUED' },
   { id: 2, type: 'DTP_BULK', from: 'SKS VN', to: 'SOLTO KR', amount: 15670, currency: 'USD', period: '2026-03', status: 'DRAFT' },
   { id: 3, type: 'DESIGN', from: 'SKS VN', to: 'SOLTO KR', amount: 890, currency: 'USD', period: '2026-03', status: 'PAID' },
@@ -25,6 +37,38 @@ const STATUS_COLORS: Record<string, string> = {
 export default function DebitNotesPage() {
   const t = useTranslations('debit_notes')
 
+  const columns: ErpColumnDef<DebitNote>[] = [
+    {
+      id: 'type',
+      accessorKey: 'type',
+      header: t('col_type'),
+      cell: ({ getValue }) => (
+        <span className="px-1.5 py-0.5 rounded bg-muted text-xs">{t(TYPE_KEYS[String(getValue())]!)}</span>
+      ),
+      meta: { label: t('col_type') },
+    },
+    { id: 'from', accessorKey: 'from', header: t('col_from'), meta: { label: t('col_from') } },
+    { id: 'to', accessorKey: 'to', header: t('col_to'), meta: { label: t('col_to') } },
+    {
+      id: 'amount',
+      header: t('col_amount'),
+      cell: ({ row }) => (
+        <span className="cell-mono">{formatCurrency(row.original.amount, row.original.currency)}</span>
+      ),
+      meta: { label: t('col_amount'), align: 'right' },
+    },
+    { id: 'period', accessorKey: 'period', header: t('col_period'), meta: { label: t('col_period') } },
+    {
+      id: 'status',
+      accessorKey: 'status',
+      header: t('col_status'),
+      cell: ({ getValue }) => (
+        <span className={`badge-status ${STATUS_COLORS[String(getValue())] ?? ''}`}>{String(getValue())}</span>
+      ),
+      meta: { label: t('col_status'), align: 'center' },
+    },
+  ]
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
@@ -32,34 +76,11 @@ export default function DebitNotesPage() {
         <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('create')}</button>
       </div>
 
-      <div className="card-elevated">
-        <table className="erp-table">
-          <thead>
-            <tr>
-              <th className="text-left">{t('col_type')}</th>
-              <th className="text-left">{t('col_from')}</th>
-              <th className="text-left">{t('col_to')}</th>
-              <th className="text-right">{t('col_amount')}</th>
-              <th className="text-left">{t('col_period')}</th>
-              <th className="text-center">{t('col_status')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {MOCK_DEBIT_NOTES.map((dn) => (
-              <tr key={dn.id}>
-                <td><span className="px-1.5 py-0.5 rounded bg-muted text-xs">{t(TYPE_KEYS[dn.type]!)}</span></td>
-                <td>{dn.from}</td>
-                <td>{dn.to}</td>
-                <td className="text-right cell-mono">{formatCurrency(dn.amount, dn.currency)}</td>
-                <td>{dn.period}</td>
-                <td className="text-center">
-                  <span className={`badge-status ${STATUS_COLORS[dn.status] ?? ''}`}>{dn.status}</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ErpDataTable
+        data={MOCK_DEBIT_NOTES}
+        columns={columns}
+        getRowId={(d) => String(d.id)}
+      />
     </div>
   )
 }

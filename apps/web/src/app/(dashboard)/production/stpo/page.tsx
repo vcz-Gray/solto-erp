@@ -1,6 +1,7 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
+import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { formatDate, formatNumber } from '@solto/shared'
 
 interface MockStpo {
@@ -38,6 +39,79 @@ export default function STPOPage() {
 
   const mlShortageNegotiable = MOCK_STPO.filter((s) => s.ml_shortage && s.ml_shortage <= ML_THRESHOLD_M)
   const mlShortageNeedsProduction = MOCK_STPO.filter((s) => s.ml_shortage && s.ml_shortage > ML_THRESHOLD_M)
+
+  const columns: ErpColumnDef<MockStpo>[] = [
+    {
+      id: 'po_id',
+      accessorKey: 'po_id',
+      header: t('col_stpo'),
+      cell: ({ getValue }) => <span className="font-mono text-xs font-medium">{String(getValue())}</span>,
+      meta: { label: t('col_stpo') },
+    },
+    { id: 'factory', accessorKey: 'factory', header: t('col_factory'), meta: { label: t('col_factory') } },
+    { id: 'item', accessorKey: 'item', header: t('col_item'), meta: { label: t('col_item') } },
+    { id: 'color', accessorKey: 'color', header: t('col_color'), meta: { label: t('col_color') } },
+    {
+      id: 'total_qty',
+      accessorKey: 'total_qty',
+      header: t('col_total_qty'),
+      cell: ({ getValue }) => <span className="cell-mono">{formatNumber(Number(getValue()))}</span>,
+      meta: { label: t('col_total_qty'), align: 'right' },
+    },
+    {
+      id: 'stock_qty',
+      accessorKey: 'stock_qty',
+      header: t('col_ml_used'),
+      cell: ({ getValue }) => {
+        const v = Number(getValue())
+        return v > 0 ? <span className="text-blue-600 cell-mono">{formatNumber(v)}</span> : <span className="text-muted-foreground">-</span>
+      },
+      meta: { label: t('col_ml_used'), align: 'right' },
+    },
+    {
+      id: 'ml_shortage',
+      accessorKey: 'ml_shortage',
+      header: t('col_ml_shortage'),
+      cell: ({ row }) => {
+        const v = row.original.ml_shortage
+        if (!v) return <span className="text-muted-foreground">-</span>
+        const isNeg = v <= ML_THRESHOLD_M
+        return (
+          <span
+            className={`badge-status ${isNeg ? 'badge-yellow' : 'badge-red'}`}
+            title={isNeg ? t('tooltip_negotiable') : t('tooltip_needs_prod')}
+          >
+            {v}m
+          </span>
+        )
+      },
+      meta: { label: t('col_ml_shortage'), align: 'right' },
+    },
+    {
+      id: 'new_prod',
+      header: t('col_new_prod'),
+      cell: ({ row }) => (
+        <span className="cell-mono">{formatNumber(row.original.total_qty - row.original.stock_qty)}</span>
+      ),
+      meta: { label: t('col_new_prod'), align: 'right' },
+    },
+    {
+      id: 'issued_date',
+      accessorKey: 'issued_date',
+      header: t('col_issued'),
+      cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
+      meta: { label: t('col_issued') },
+    },
+    {
+      id: 'status',
+      accessorKey: 'status',
+      header: t('col_status'),
+      cell: ({ getValue }) => (
+        <span className={`badge-status ${STATUS_COLORS[String(getValue())] ?? ''}`}>{String(getValue())}</span>
+      ),
+      meta: { label: t('col_status'), align: 'center' },
+    },
+  ]
 
   return (
     <div className="p-6 space-y-6">
@@ -80,58 +154,11 @@ export default function STPOPage() {
         ))}
       </div>
 
-      <div className="card-elevated">
-        <table className="erp-table">
-          <thead>
-            <tr>
-              <th className="text-left">{t('col_stpo')}</th>
-              <th className="text-left">{t('col_factory')}</th>
-              <th className="text-left">{t('col_item')}</th>
-              <th className="text-left">{t('col_color')}</th>
-              <th className="text-right">{t('col_total_qty')}</th>
-              <th className="text-right">{t('col_ml_used')}</th>
-              <th className="text-right">{t('col_ml_shortage')}</th>
-              <th className="text-right">{t('col_new_prod')}</th>
-              <th className="text-left">{t('col_issued')}</th>
-              <th className="text-center">{t('col_status')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {MOCK_STPO.map((s) => {
-              const isNegotiable = s.ml_shortage && s.ml_shortage <= ML_THRESHOLD_M
-              return (
-                <tr key={s.po_id}>
-                  <td className="p-2 font-mono text-xs font-medium">{s.po_id}</td>
-                  <td>{s.factory}</td>
-                  <td>{s.item}</td>
-                  <td>{s.color}</td>
-                  <td className="text-right cell-mono">{formatNumber(s.total_qty)}</td>
-                  <td className="text-right cell-mono">
-                    {s.stock_qty > 0 ? <span className="text-blue-600">{formatNumber(s.stock_qty)}</span> : '-'}
-                  </td>
-                  <td className="text-right cell-mono">
-                    {s.ml_shortage ? (
-                      <span
-                        className={`badge-status ${isNegotiable ? 'badge-yellow' : 'badge-red'}`}
-                        title={isNegotiable ? t('tooltip_negotiable') : t('tooltip_needs_prod')}
-                      >
-                        {s.ml_shortage}m
-                      </span>
-                    ) : '-'}
-                  </td>
-                  <td className="text-right cell-mono">{formatNumber(s.total_qty - s.stock_qty)}</td>
-                  <td className="text-xs">{formatDate(s.issued_date)}</td>
-                  <td className="text-center">
-                    <span className={`badge-status ${STATUS_COLORS[s.status] ?? 'bg-gray-100'}`}>
-                      {s.status}
-                    </span>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ErpDataTable
+        data={MOCK_STPO}
+        columns={columns}
+        getRowId={(s) => s.po_id}
+      />
     </div>
   )
 }

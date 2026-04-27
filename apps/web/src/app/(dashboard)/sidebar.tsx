@@ -138,6 +138,12 @@ const MENU_GROUPS: MenuGroup[] = [
                 icon: CreditCard,
                 roles: ['admin', 'accounting', 'vn_finance', 'vn_design'],
             },
+            {
+                labelKey: 'unit_prices',
+                href: '/master/prices',
+                icon: DollarSign,
+                roles: ['admin', 'executive', 'accounting'],
+            },
         ],
     },
     {
@@ -180,12 +186,6 @@ const MENU_GROUPS: MenuGroup[] = [
                 href: '/master/colors',
                 icon: Palette,
                 roles: ['admin', 'executive', 'development', 'vn_design'],
-            },
-            {
-                labelKey: 'prices',
-                href: '/master/prices',
-                icon: DollarSign,
-                roles: ['admin', 'executive', 'accounting'],
             },
             { labelKey: 'codes', href: '/admin/codes', icon: Settings, roles: ['admin'] },
             { labelKey: 'users', href: '/admin/users', icon: UserCog, roles: ['admin'] },

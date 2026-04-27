@@ -1,9 +1,20 @@
 'use client'
 
-import { formatRelativeTime } from '@solto/shared'
 import { useTranslations } from 'next-intl'
+import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
+import { formatRelativeTime } from '@solto/shared'
 
-const MOCK_PO_FILES = [
+interface POFile {
+  id: string
+  status: string
+  received_at: string
+  sp_name: string
+  filename: string
+  format: string
+  line_count: number | null
+}
+
+const MOCK_PO_FILES: POFile[] = [
   { id: '1', status: 'PENDING', received_at: '2026-04-15T09:23:00Z', sp_name: "D'LUXE", filename: 'PO_1000095063.pdf', format: 'PDF', line_count: null },
   { id: '2', status: 'PENDING', received_at: '2026-04-15T08:45:00Z', sp_name: 'SUPERL', filename: 'EH-2604-00123.xlsx', format: 'XLS', line_count: null },
   { id: '3', status: 'PARSING', received_at: '2026-04-15T08:30:00Z', sp_name: 'POWER LOONG', filename: 'MK_ORDER_0415.jpg', format: 'IMG', line_count: null },
@@ -22,6 +33,77 @@ const STATUS_META: Record<string, { icon: string; key: string; color: string }> 
 
 export default function POInboxPage() {
   const t = useTranslations('po')
+
+  const columns: ErpColumnDef<POFile>[] = [
+    {
+      id: 'status',
+      accessorKey: 'status',
+      header: t('col_status'),
+      cell: ({ row }) => {
+        const meta = STATUS_META[row.original.status] ?? { icon: '⚪', key: 'status_pending', color: 'badge-gray' }
+        return (
+          <span className={`badge-status ${meta.color}`}>
+            {meta.icon} {t(meta.key)}
+          </span>
+        )
+      },
+      meta: { label: t('col_status'), align: 'center', width: '110px' },
+    },
+    {
+      id: 'received_at',
+      accessorKey: 'received_at',
+      header: t('col_received'),
+      cell: ({ getValue }) => <span className="text-xs">{formatRelativeTime(String(getValue()))}</span>,
+      meta: { label: t('col_received') },
+    },
+    {
+      id: 'sp_name',
+      accessorKey: 'sp_name',
+      header: t('col_sp'),
+      cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
+      meta: { label: t('col_sp') },
+    },
+    {
+      id: 'filename',
+      accessorKey: 'filename',
+      header: t('col_filename'),
+      cell: ({ getValue }) => <span className="text-xs font-mono">{String(getValue())}</span>,
+      meta: { label: t('col_filename') },
+    },
+    {
+      id: 'format',
+      accessorKey: 'format',
+      header: t('col_format'),
+      cell: ({ getValue }) => (
+        <span className="px-1.5 py-0.5 rounded bg-muted text-xs">{String(getValue())}</span>
+      ),
+      meta: { label: t('col_format'), align: 'center' },
+    },
+    {
+      id: 'line_count',
+      accessorKey: 'line_count',
+      header: t('col_count'),
+      cell: ({ getValue }) => <span>{(getValue() as number | null) ?? '-'}</span>,
+      meta: { label: t('col_count'), align: 'center' },
+    },
+    {
+      id: 'action',
+      header: t('col_action'),
+      cell: ({ row }) => {
+        const s = row.original.status
+        if (s === 'PARSED' || s === 'CONFIRMED')
+          return <a href="/po/parse" className="text-xs text-primary hover:underline font-medium">{t('action_parse')} →</a>
+        if (s === 'FAILED')
+          return <button className="text-xs text-red-500 hover:underline">{t('action_retry')}</button>
+        if (s === 'PARSING')
+          return <span className="text-xs text-blue-500 animate-pulse">🔵 {t('action_analyzing')}</span>
+        if (s === 'PENDING')
+          return <button className="text-xs text-primary hover:underline">{t('action_start_parse')}</button>
+        return null
+      },
+      meta: { label: t('col_action'), align: 'center' },
+    },
+  ]
 
   return (
     <div className="p-6 space-y-6">
@@ -44,56 +126,12 @@ export default function POInboxPage() {
         <span className="text-red-500">{t('count_failed', { n: MOCK_PO_FILES.filter((f) => f.status === 'FAILED').length })}</span>
       </div>
 
-      <div className="card-elevated">
-        <table className="erp-table">
-          <thead>
-            <tr>
-              <th className="p-2 text-center w-20">{t('col_status')}</th>
-              <th className="text-left">{t('col_received')}</th>
-              <th className="text-left">{t('col_sp')}</th>
-              <th className="text-left">{t('col_filename')}</th>
-              <th className="text-center">{t('col_format')}</th>
-              <th className="text-center">{t('col_count')}</th>
-              <th className="text-center">{t('col_action')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {MOCK_PO_FILES.map((f) => {
-              const meta = STATUS_META[f.status] ?? { icon: '⚪', key: 'status_pending', color: 'badge-gray' }
-              return (
-                <tr key={f.id} className="border-t hover:bg-muted/30 cursor-pointer">
-                  <td className="text-center">
-                    <span className={`badge-status ${meta.color}`}>
-                      {meta.icon} {t(meta.key)}
-                    </span>
-                  </td>
-                  <td className="text-xs">{formatRelativeTime(f.received_at)}</td>
-                  <td className="font-medium">{f.sp_name}</td>
-                  <td className="p-2 text-xs font-mono">{f.filename}</td>
-                  <td className="text-center">
-                    <span className="px-1.5 py-0.5 rounded bg-muted text-xs">{f.format}</span>
-                  </td>
-                  <td className="text-center">{f.line_count ?? '-'}</td>
-                  <td className="text-center">
-                    {(f.status === 'PARSED' || f.status === 'CONFIRMED') && (
-                      <a href="/po/parse" className="text-xs text-primary hover:underline font-medium">{t('action_parse')} →</a>
-                    )}
-                    {f.status === 'FAILED' && (
-                      <button className="text-xs text-red-500 hover:underline">{t('action_retry')}</button>
-                    )}
-                    {f.status === 'PARSING' && (
-                      <span className="text-xs text-blue-500 animate-pulse">🔵 {t('action_analyzing')}</span>
-                    )}
-                    {f.status === 'PENDING' && (
-                      <button className="text-xs text-primary hover:underline">{t('action_start_parse')}</button>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ErpDataTable
+        data={MOCK_PO_FILES}
+        columns={columns}
+        getRowId={(f) => f.id}
+        searchPlaceholder={t('filter_sender')}
+      />
     </div>
   )
 }

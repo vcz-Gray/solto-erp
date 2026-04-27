@@ -1,21 +1,14 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
+import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { getItems, getItemDetail } from '@/actions/master-data'
 import { useAction } from '@/lib/use-action'
 import type { Tables } from '@solto/supabase'
-import { Loader2, PackageSearch } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 
 type Item = Tables<'items'>
-type ItemAlias = Tables<'item_aliases'>
-type ColorVariant = Tables<'color_variants'>
-
-interface ItemDetail {
-  item: Item
-  aliases: ItemAlias[]
-  colors: ColorVariant[]
-}
 
 const MATERIAL_OPTIONS = ['all', 'PVC', 'PU', 'GP4'] as const
 const STATUS_OPTIONS = ['all', 'ACTIVE', 'INACTIVE', 'DISCONTINUED'] as const
@@ -32,12 +25,7 @@ export default function MasterItemsPage() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null)
 
-  const {
-    data: listData,
-    loading: listLoading,
-    error: listError,
-    execute: fetchList,
-  } = useAction(getItems, {
+  const { data: listData, loading: listLoading, error: listError, execute: fetchList } = useAction(getItems, {
     initialInput: {},
     autoFetch: true,
   })
@@ -52,13 +40,77 @@ export default function MasterItemsPage() {
 
   const { data: detail, loading: detailLoading, execute: fetchDetail } = useAction(getItemDetail)
 
-  const handleSelectItem = (itemId: string) => {
-    setSelectedItemId(itemId)
-    fetchDetail({ item_id: itemId })
+  const handleSelectItem = (item: Item) => {
+    setSelectedItemId(item.item_id)
+    fetchDetail({ item_id: item.item_id })
   }
 
   const items = listData?.items ?? []
   const total = listData?.total ?? 0
+
+  const columns = useMemo<ErpColumnDef<Item>[]>(
+    () => [
+      {
+        id: 'item_id',
+        accessorKey: 'item_id',
+        header: t('col_id'),
+        cell: ({ getValue }) => <span className="cell-mono">{String(getValue())}</span>,
+        meta: { label: t('col_id') },
+      },
+      {
+        id: 'common_name',
+        accessorKey: 'common_name',
+        header: t('col_common_name'),
+        cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
+        meta: { label: t('col_common_name') },
+      },
+      {
+        id: 'material_type',
+        accessorKey: 'material_type',
+        header: t('col_material'),
+        cell: ({ getValue }) => <span className="badge-status badge-blue">{String(getValue())}</span>,
+        meta: { label: t('col_material'), align: 'center' },
+      },
+      {
+        id: 'thickness_mm',
+        accessorKey: 'thickness_mm',
+        header: t('col_thickness'),
+        cell: ({ getValue }) => <span className="cell-mono">{(getValue() as number | null)?.toFixed(2) ?? '-'}</span>,
+        meta: { label: t('col_thickness'), align: 'right' },
+      },
+      {
+        id: 'full_width_cm',
+        accessorKey: 'full_width_cm',
+        header: t('col_width'),
+        cell: ({ getValue }) => <span className="cell-mono">{(getValue() as number | null) ?? '-'}</span>,
+        meta: { label: t('col_width'), align: 'right' },
+      },
+      {
+        id: 'hs_code',
+        accessorKey: 'hs_code',
+        header: t('col_hs'),
+        cell: ({ getValue }) => <span className="cell-mono">{String(getValue())}</span>,
+        meta: { label: t('col_hs') },
+      },
+      {
+        id: 'country_of_origin',
+        accessorKey: 'country_of_origin',
+        header: t('col_origin'),
+        meta: { label: t('col_origin'), align: 'center' },
+      },
+      {
+        id: 'status',
+        accessorKey: 'status',
+        header: t('col_status'),
+        cell: ({ getValue }) => {
+          const v = (getValue() as string | null) ?? '-'
+          return <span className={`badge-status ${STATUS_BADGE[v] ?? 'badge-gray'}`}>{v}</span>
+        },
+        meta: { label: t('col_status'), align: 'center' },
+      },
+    ],
+    [t],
+  )
 
   return (
     <div className="p-6 space-y-5">
@@ -74,105 +126,54 @@ export default function MasterItemsPage() {
         </div>
       </div>
 
-      <div className="flex gap-2 items-center">
-        <input
-          type="text"
-          placeholder={t('search_placeholder')}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="erp-input flex-1 max-w-sm"
-        />
-        <select
-          value={materialFilter}
-          onChange={(e) => setMaterialFilter(e.target.value)}
-          className="erp-select"
-        >
-          {MATERIAL_OPTIONS.map((m) => (
-            <option key={m} value={m}>
-              {m === 'all' ? t('filter_material') : m}
-            </option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="erp-select"
-        >
-          {STATUS_OPTIONS.map((s) => (
-            <option key={s} value={s}>
-              {s === 'all' ? t('filter_status') : s}
-            </option>
-          ))}
-        </select>
-        <span className="text-xs text-muted-foreground ml-auto">
-          {listLoading ? t('count_loading') : t('count_total', { n: total })}
-        </span>
-      </div>
-
       {listError && (
         <div className="card-elevated p-4 border-red-200 bg-red-50 text-red-700 text-sm">
           {t('error_load', { msg: listError })}
-          <button onClick={() => fetchList({})} className="ml-2 underline">
-            {t('retry')}
-          </button>
+          <button onClick={() => fetchList({})} className="ml-2 underline">{t('retry')}</button>
         </div>
       )}
 
       <div className="flex gap-5">
-        <div className="flex-1 card-elevated overflow-hidden">
-          {listLoading ? (
-            <div className="flex items-center justify-center py-20 text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin mr-2" />
-              <span className="text-sm">{t('loading_text')}</span>
-            </div>
-          ) : items.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
-              <PackageSearch className="h-10 w-10 mb-3 opacity-40" />
-              <p className="text-sm font-medium">{t('empty_title')}</p>
-              <p className="text-xs mt-1">{t('empty_subtitle')}</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="erp-table">
-                <thead>
-                  <tr>
-                    <th>{t('col_id')}</th>
-                    <th>{t('col_common_name')}</th>
-                    <th className="text-center">{t('col_material')}</th>
-                    <th className="text-right">{t('col_thickness')}</th>
-                    <th className="text-right">{t('col_width')}</th>
-                    <th>{t('col_hs')}</th>
-                    <th className="text-center">{t('col_origin')}</th>
-                    <th className="text-center">{t('col_status')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => (
-                    <tr
-                      key={item.item_id}
-                      className={`cursor-pointer ${selectedItemId === item.item_id ? 'row-selected' : ''}`}
-                      onClick={() => handleSelectItem(item.item_id)}
-                    >
-                      <td className="cell-mono">{item.item_id}</td>
-                      <td className="font-medium">{item.common_name}</td>
-                      <td className="text-center">
-                        <span className="badge-status badge-blue">{item.material_type}</span>
-                      </td>
-                      <td className="text-right cell-mono">{item.thickness_mm?.toFixed(2) ?? '-'}</td>
-                      <td className="text-right cell-mono">{item.full_width_cm ?? '-'}</td>
-                      <td className="cell-mono">{item.hs_code}</td>
-                      <td className="text-center">{item.country_of_origin}</td>
-                      <td className="text-center">
-                        <span className={`badge-status ${STATUS_BADGE[item.status ?? ''] ?? 'badge-gray'}`}>
-                          {item.status ?? '-'}
-                        </span>
-                      </td>
-                    </tr>
+        <div className="flex-1 min-w-0">
+          <ErpDataTable
+            data={items}
+            columns={columns}
+            getRowId={(i) => i.item_id}
+            onRowClick={handleSelectItem}
+            getRowClassName={(i) => (selectedItemId === i.item_id ? 'bg-primary/5' : '')}
+            searchPlaceholder={t('search_placeholder')}
+            headerActions={
+              <>
+                <input
+                  type="text"
+                  placeholder={t('search_placeholder')}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="erp-input flex-1 max-w-sm"
+                />
+                <select value={materialFilter} onChange={(e) => setMaterialFilter(e.target.value)} className="erp-select">
+                  {MATERIAL_OPTIONS.map((m) => (
+                    <option key={m} value={m}>{m === 'all' ? t('filter_material') : m}</option>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                </select>
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="erp-select">
+                  {STATUS_OPTIONS.map((s) => (
+                    <option key={s} value={s}>{s === 'all' ? t('filter_status') : s}</option>
+                  ))}
+                </select>
+              </>
+            }
+            enableGlobalSearch={false}
+            labels={{
+              empty: listLoading ? t('count_loading') : t('empty_title'),
+              rowCount: (n) => t('count_total', { n }),
+            }}
+            footerExtra={
+              <span className="text-xs text-muted-foreground">
+                {listLoading ? t('count_loading') : t('count_total', { n: total })}
+              </span>
+            }
+          />
         </div>
 
         {selectedItemId && (
@@ -187,64 +188,23 @@ export default function MasterItemsPage() {
                 <div className="card-elevated p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold">{t('detail_basic')}</h3>
-                    <button
-                      onClick={() => setSelectedItemId(null)}
-                      className="erp-btn-secondary h-6 px-2 text-[11px]"
-                    >
+                    <button onClick={() => setSelectedItemId(null)} className="erp-btn-secondary h-6 px-2 text-[11px]">
                       {t('detail_close')}
                     </button>
                   </div>
                   <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-xs">
-                    <div>
-                      <span className="text-muted-foreground">{t('col_id')}:</span>{' '}
-                      <span className="cell-mono">{detail.item.item_id}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">{t('col_material')}:</span>{' '}
-                      <span className="badge-status badge-blue">{detail.item.material_type}</span>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="text-muted-foreground">{t('col_common_name')}:</span>{' '}
-                      <span className="font-medium">{detail.item.common_name}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">{t('detail_thickness')}:</span>{' '}
-                      {detail.item.thickness_mm ?? '-'}mm
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">{t('detail_width')}:</span>{' '}
-                      {detail.item.full_width_cm ?? '-'}cm
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">{t('detail_backing')}:</span>{' '}
-                      {detail.item.backing_type ?? '-'}
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">{t('col_origin')}:</span>{' '}
-                      {detail.item.country_of_origin}
-                    </div>
-                    <div className="col-span-2">
-                      <span className="text-muted-foreground">{t('detail_composition')}:</span>{' '}
-                      {detail.item.composition ?? '-'}
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">{t('col_hs')}:</span>{' '}
-                      <span className="cell-mono">{detail.item.hs_code}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">{t('col_status')}:</span>{' '}
-                      <span className={`badge-status ${STATUS_BADGE[detail.item.status ?? ''] ?? 'badge-gray'}`}>
-                        {detail.item.status ?? '-'}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">{t('detail_m_per_roll')}:</span>{' '}
-                      {detail.item.m_per_roll ?? '-'}M
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">{t('detail_kg_per_roll')}:</span>{' '}
-                      {detail.item.kg_per_roll ?? '-'}kg
-                    </div>
+                    <div><span className="text-muted-foreground">{t('col_id')}:</span> <span className="cell-mono">{detail.item.item_id}</span></div>
+                    <div><span className="text-muted-foreground">{t('col_material')}:</span> <span className="badge-status badge-blue">{detail.item.material_type}</span></div>
+                    <div className="col-span-2"><span className="text-muted-foreground">{t('col_common_name')}:</span> <span className="font-medium">{detail.item.common_name}</span></div>
+                    <div><span className="text-muted-foreground">{t('detail_thickness')}:</span> {detail.item.thickness_mm ?? '-'}mm</div>
+                    <div><span className="text-muted-foreground">{t('detail_width')}:</span> {detail.item.full_width_cm ?? '-'}cm</div>
+                    <div><span className="text-muted-foreground">{t('detail_backing')}:</span> {detail.item.backing_type ?? '-'}</div>
+                    <div><span className="text-muted-foreground">{t('col_origin')}:</span> {detail.item.country_of_origin}</div>
+                    <div className="col-span-2"><span className="text-muted-foreground">{t('detail_composition')}:</span> {detail.item.composition ?? '-'}</div>
+                    <div><span className="text-muted-foreground">{t('col_hs')}:</span> <span className="cell-mono">{detail.item.hs_code}</span></div>
+                    <div><span className="text-muted-foreground">{t('col_status')}:</span> <span className={`badge-status ${STATUS_BADGE[detail.item.status ?? ''] ?? 'badge-gray'}`}>{detail.item.status ?? '-'}</span></div>
+                    <div><span className="text-muted-foreground">{t('detail_m_per_roll')}:</span> {detail.item.m_per_roll ?? '-'}M</div>
+                    <div><span className="text-muted-foreground">{t('detail_kg_per_roll')}:</span> {detail.item.kg_per_roll ?? '-'}kg</div>
                   </div>
                 </div>
 
@@ -258,13 +218,8 @@ export default function MasterItemsPage() {
                   ) : (
                     <div className="space-y-1.5">
                       {detail.aliases.map((alias) => (
-                        <div
-                          key={alias.alias_id}
-                          className="flex items-center justify-between text-xs px-2.5 py-2 rounded-lg bg-muted/40"
-                        >
-                          <span className="cell-mono font-medium">
-                            {alias.alias_name ?? alias.alias_code ?? '-'}
-                          </span>
+                        <div key={alias.alias_id} className="flex items-center justify-between text-xs px-2.5 py-2 rounded-lg bg-muted/40">
+                          <span className="cell-mono font-medium">{alias.alias_name ?? alias.alias_code ?? '-'}</span>
                           <div className="flex gap-1.5">
                             <span className="badge-status badge-blue">{alias.context_type}</span>
                             <span className="text-muted-foreground">{alias.context_id}</span>
@@ -282,14 +237,9 @@ export default function MasterItemsPage() {
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       {detail.colors.map((color) => (
-                        <div
-                          key={color.color_id}
-                          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border bg-card text-xs hover:shadow-sm transition-shadow"
-                        >
+                        <div key={color.color_id} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border bg-card text-xs">
                           <span className="font-medium">{color.color_name_en}</span>
-                          {color.coach_p_code && (
-                            <span className="text-muted-foreground cell-mono">{color.coach_p_code}</span>
-                          )}
+                          {color.coach_p_code && <span className="text-muted-foreground cell-mono">{color.coach_p_code}</span>}
                         </div>
                       ))}
                     </div>

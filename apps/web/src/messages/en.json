@@ -166,7 +166,7 @@
     "items": "Item Master",
     "suppliers": "Suppliers (SP)",
     "colors": "Color Master",
-    "prices": "Price Management",
+    "unit_prices": "Unit Prices",
     "codes": "Code Master",
     "users": "User Management",
     "i18n": "Language Management",
@@ -345,7 +345,12 @@
     "color_valid_expired": "Expired",
     "color_valid_unconfirmed": "Unconfirmed",
     "unassigned_label": "Unassigned",
-    "extra_count": "+ {n} more"
+    "extra_count": "+ {n} more",
+    "view_detail": "View detail",
+    "edit_inline": "Edit",
+    "register_shipment": "Register shipment",
+    "view_history": "Change history",
+    "view_same_sp": "View all from same SP"
   },
   "po": {
     "title": "PO Management",

@@ -2040,3 +2040,92 @@ const [filters, setFilters] = useQueryStates({
 | 스케줄러 | D05 Phase 1(PI 3일, 미수금 60일, 환율 조회) |
 | 채번 | D04 invoices + production_orders 번호 체계 |
 | 알림 | D09 Screen 18(알림 센터) + 카카오톡 알림톡 API |
+
+---
+
+## 🆕 2026-04-27 인증·이메일·i18n 인프라 보완
+
+### 이메일 인프라 — Supabase Auth 내장 SMTP 재활용
+
+**패턴**: 자체 메일 서비스(Resend/SendGrid) 도입 대신 Supabase Auth가 이미 사용 중인 SMTP를 활용.
+
+| 설정 | 값 |
+|------|-----|
+| SMTP host | `smtp.naver.com` |
+| SMTP port | `465` (SSL/TLS) |
+| OTP length | 6자리 |
+| OTP expiry | 600초 (10분) |
+| Rate limit | 동일 이메일 60초 |
+
+**구현**:
+- 발송: `supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: '${SITE_URL}/auth/callback' } })`
+- 검증 (코드 입력): `supabase.auth.verifyOtp({ email, token, type: 'email' })`
+- 검증 (매직링크): `/auth/callback`이 `verifyOtp({ token_hash, type })` 처리
+
+**장점**: SMTP가 비밀번호 재설정에 이미 작동 중 → 추가 인프라 비용/관리 없음. 자체 추상화 (`apps/web/src/lib/email.ts`)는 미래 전환 대비용으로만 유지 (현재 console mode).
+
+**Supabase Auth 설정** (Management API로 적용):
+- `site_url`: 프로덕션 도메인
+- `uri_allow_list`: 콜백/리셋 URL 화이트리스트 (preview 빌드 와일드카드 포함)
+- `mailer_otp_length: 6`, `mailer_otp_exp: 600`
+- Magic Link 템플릿: `{{ .Token }}` (6자리 박스) + `{{ .ConfirmationURL }}` (버튼) 모두 포함
+
+**환경변수**:
+| 키 | 용도 |
+|---|---|
+| `NEXT_PUBLIC_SITE_URL` | 매직링크 redirect 도메인. 미설정 시 요청 origin 폴백 |
+| `EMAIL_PROVIDER` | `console`(기본 dev) / `resend`(미래 전환 시) |
+| `RESEND_API_KEY` | Resend 사용 시 |
+
+### MFA 쿠키 모델
+
+| 쿠키 | scope | 수명 | 용도 |
+|------|-------|------|------|
+| Supabase Auth 세션 | httpOnly | 1시간 (refresh) | 인증 |
+| `solto.mfa_verified` | httpOnly, sameSite=lax | 세션 (브라우저 종료 시 만료) | MFA 통과 표시 — 매 로그인마다 재검증 |
+| `solto.locale` | not httpOnly | 1년 | 언어 |
+
+### 미들웨어 분기 (개정)
+
+```
+1. 세션 없음 → /login (redirect 쿼리 보존)
+2. is_active=false → /pending
+3. mfa_setup_completed_at IS NULL && mfa_enrolled → /mfa/setup     (첫 로그인 onboarding)
+4. mfa_enrolled && !mfa_verified 쿠키 → /mfa/verify                  (정상 검증)
+5. !mfa_enrolled && mfa_required → /mfa/setup                       (관리자 강제 + 미등록)
+6. 정상 진행
+```
+
+### i18n 캐시 전략
+
+**다층 캐시**:
+```
+[브라우저] ─ next-intl 클라이언트 (RSC/SSR 통해 받은 messages)
+[서버 인스턴스] ─ db-messages.ts: Map<Locale, {version, loadedAt, messages}>
+                  TTL 5분 + bumpI18nVersion()으로 강제 무효화
+[DB] ─ i18n_terms (1014+ rows)
+[폴백] ─ apps/web/src/messages/{en,ko,vi,zh_cn}.json (DB 실패 시)
+```
+
+**무효화 트리거**:
+- `/admin/i18n` 편집/저장 → `bumpI18nVersion()` + `revalidatePath('/', 'layout')`
+- 명시적 "캐시 초기화" 버튼
+
+**중요 — Supabase JS 1000행 제한**: 모든 `.select()`에 `.range(from, from+999)` 페이지네이션 필수. 1000개 초과 시 silently 누락. 영향:
+- `apps/web/src/i18n/db-messages.ts:loadFromDb`
+- `apps/web/scripts/seed-i18n.mjs:fill mode`
+
+### 시드 스크립트 정책
+
+`apps/web/scripts/seed-i18n.mjs` 두 모드:
+- `--mode=fill` (기본, **운영 안전**): 신규 키 INSERT + 기존 행의 NULL 번역 채움. admin 편집 보존.
+- `--mode=overwrite` (위험, **초기 부트스트랩만**): JSON 값으로 모든 행 덮어쓰기.
+
+**워크플로**:
+```
+개발자 새 키 추가
+  → JSON 파일 편집 (apps/web/src/messages/*.json)
+  → seed-i18n.mjs --mode=fill (배포 후크 또는 수동)
+  → DB 갱신 (admin 편집 안전)
+  → bumpI18nVersion (선택) → 즉시 캐시 무효화
+```

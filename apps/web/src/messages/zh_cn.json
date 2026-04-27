@@ -166,7 +166,7 @@
     "items": "产品主数据",
     "suppliers": "供应商 (SP)",
     "colors": "颜色主数据",
-    "prices": "价格管理",
+    "unit_prices": "单价管理",
     "codes": "代码管理",
     "users": "用户管理",
     "i18n": "语言管理",
@@ -344,7 +344,12 @@
     "color_valid_expired": "已过期",
     "color_valid_unconfirmed": "未确认",
     "unassigned_label": "未分配",
-    "extra_count": "+ {n} 其他"
+    "extra_count": "+ {n} 其他",
+    "view_detail": "查看详情",
+    "edit_inline": "编辑",
+    "register_shipment": "登记出货",
+    "view_history": "修改历史",
+    "view_same_sp": "查看相同 SP 全部"
   },
   "po": {
     "title": "PO 管理",

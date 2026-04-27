@@ -1,12 +1,14 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
+import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { MOCK_BUSINESS_PARTNERS } from '@/lib/mock-data'
+
+type Partner = (typeof MOCK_BUSINESS_PARTNERS)[number]
 
 const BP_TYPE_OPTIONS = ['all', 'CUSTOMER', 'FACTORY'] as const
 const COUNTRY_OPTIONS = ['all', 'KR', 'VN', 'KH', 'PH', 'CN'] as const
-
 const BP_TYPE_COLORS: Record<string, string> = {
   CUSTOMER: 'badge-blue',
   FACTORY: 'badge-orange',
@@ -15,25 +17,71 @@ const BP_TYPE_COLORS: Record<string, string> = {
 export default function MasterSuppliersPage() {
   const t = useTranslations('master_suppliers')
 
-  const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState<string>('all')
+  const [typeFilter, setTypeFilter] = useState('all')
   const [countryFilter, setCountryFilter] = useState('all')
-  const [selectedBp, setSelectedBp] = useState<typeof MOCK_BUSINESS_PARTNERS[number] | null>(null)
+  const [selectedBp, setSelectedBp] = useState<Partner | null>(null)
 
   const filtered = useMemo(
     () =>
       MOCK_BUSINESS_PARTNERS.filter((bp) => {
         if (typeFilter !== 'all' && bp.bp_type !== typeFilter) return false
         if (countryFilter !== 'all' && bp.country !== countryFilter) return false
-        if (search) {
-          const s = search.toLowerCase()
-          return bp.legal_name.toLowerCase().includes(s) ||
-            bp.kr_display_name.toLowerCase().includes(s) ||
-            bp.bp_id.toLowerCase().includes(s)
-        }
         return true
       }),
-    [search, typeFilter, countryFilter],
+    [typeFilter, countryFilter],
+  )
+
+  const columns = useMemo<ErpColumnDef<Partner>[]>(
+    () => [
+      { id: 'bp_id', accessorKey: 'bp_id', header: t('col_code'), cell: ({ getValue }) => <span className="cell-mono">{String(getValue())}</span>, meta: { label: t('col_code') } },
+      { id: 'legal_name', accessorKey: 'legal_name', header: t('col_legal'), meta: { label: t('col_legal') } },
+      { id: 'kr_display_name', accessorKey: 'kr_display_name', header: t('col_kr_name'), cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>, meta: { label: t('col_kr_name') } },
+      {
+        id: 'country',
+        accessorKey: 'country',
+        header: t('col_country'),
+        cell: ({ getValue }) => {
+          const c = String(getValue())
+          return (
+            <span className={`badge-status ${c === 'KR' ? 'bg-blue-50 text-blue-700' : c === 'VN' ? 'bg-green-50 text-green-700' : 'badge-gray'}`}>
+              {c}
+            </span>
+          )
+        },
+        meta: { label: t('col_country'), align: 'center' },
+      },
+      {
+        id: 'bp_type',
+        accessorKey: 'bp_type',
+        header: t('col_type'),
+        cell: ({ getValue }) => (
+          <span className={`badge-status ${BP_TYPE_COLORS[String(getValue())] ?? 'bg-gray-100'}`}>
+            {getValue() === 'CUSTOMER' ? t('type_customer') : t('type_factory')}
+          </span>
+        ),
+        meta: { label: t('col_type'), align: 'center' },
+      },
+      {
+        id: 'payment_terms',
+        accessorKey: 'payment_terms',
+        header: t('col_payment'),
+        cell: ({ getValue }) => <span className="text-xs">{(getValue() as string | null) ?? '-'}</span>,
+        meta: { label: t('col_payment'), align: 'center' },
+      },
+      {
+        id: 'brands',
+        header: t('col_brand'),
+        cell: ({ row }) => (
+          <div className="flex gap-1">
+            {(row.original.brands ?? []).map((b) => (
+              <span key={b} className="px-1 py-0.5 rounded text-[10px] bg-muted">{b}</span>
+            ))}
+          </div>
+        ),
+        meta: { label: t('col_brand') },
+      },
+    ],
+    [t],
   )
 
   return (
@@ -65,83 +113,36 @@ export default function MasterSuppliersPage() {
         </div>
       </div>
 
-      <div className="flex gap-2 items-center">
-        <div className="relative flex-1 max-w-sm">
-          <input
-            type="text"
-            placeholder={t('search_placeholder')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="erp-input w-full"
-          />
-        </div>
-        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="erp-select">
-          {BP_TYPE_OPTIONS.map((tt) => (
-            <option key={tt} value={tt}>
-              {tt === 'all' ? t('filter_type') : tt === 'CUSTOMER' ? t('type_customer') : t('type_factory')}
-            </option>
-          ))}
-        </select>
-        <select value={countryFilter} onChange={(e) => setCountryFilter(e.target.value)} className="erp-select">
-          {COUNTRY_OPTIONS.map((c) => (
-            <option key={c} value={c}>{c === 'all' ? t('filter_country') : c}</option>
-          ))}
-        </select>
-        <span className="text-xs text-muted-foreground ml-2">{t('count_total', { n: filtered.length })}</span>
-      </div>
-
       <div className="flex gap-6">
-        <div className="flex-1 card-elevated overflow-x-auto">
-          <table className="erp-table">
-            <thead>
-              <tr>
-                <th className="text-left">{t('col_code')}</th>
-                <th className="text-left">{t('col_legal')}</th>
-                <th className="text-left">{t('col_kr_name')}</th>
-                <th className="text-center">{t('col_country')}</th>
-                <th className="text-center">{t('col_type')}</th>
-                <th className="text-center">{t('col_payment')}</th>
-                <th className="text-left">{t('col_brand')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((bp) => (
-                <tr
-                  key={bp.bp_id}
-                  className={`border-t cursor-pointer transition-colors ${
-                    selectedBp?.bp_id === bp.bp_id ? 'bg-primary/5' : 'hover:bg-muted/30'
-                  }`}
-                  onClick={() => setSelectedBp(bp)}
-                >
-                  <td className="cell-mono">{bp.bp_id}</td>
-                  <td>{bp.legal_name}</td>
-                  <td className="font-medium">{bp.kr_display_name}</td>
-                  <td className="text-center">
-                    <span className={`badge-status ${
-                      bp.country === 'KR' ? 'bg-blue-50 text-blue-700' :
-                      bp.country === 'VN' ? 'bg-green-50 text-green-700' :
-                      'badge-gray'
-                    }`}>
-                      {bp.country}
-                    </span>
-                  </td>
-                  <td className="text-center">
-                    <span className={`badge-status ${BP_TYPE_COLORS[bp.bp_type] ?? 'bg-gray-100'}`}>
-                      {bp.bp_type === 'CUSTOMER' ? t('type_customer') : t('type_factory')}
-                    </span>
-                  </td>
-                  <td className="text-center text-xs">{bp.payment_terms ?? '-'}</td>
-                  <td>
-                    <div className="flex gap-1">
-                      {(bp.brands ?? []).map((b) => (
-                        <span key={b} className="px-1 py-0.5 rounded text-[10px] bg-muted">{b}</span>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="flex-1 min-w-0">
+          <ErpDataTable
+            data={filtered}
+            columns={columns}
+            getRowId={(bp) => bp.bp_id}
+            onRowClick={(bp) => setSelectedBp(bp)}
+            getRowClassName={(bp) => (selectedBp?.bp_id === bp.bp_id ? 'bg-primary/5' : '')}
+            searchPlaceholder={t('search_placeholder')}
+            headerActions={
+              <>
+                <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="erp-select">
+                  {BP_TYPE_OPTIONS.map((tt) => (
+                    <option key={tt} value={tt}>
+                      {tt === 'all' ? t('filter_type') : tt === 'CUSTOMER' ? t('type_customer') : t('type_factory')}
+                    </option>
+                  ))}
+                </select>
+                <select value={countryFilter} onChange={(e) => setCountryFilter(e.target.value)} className="erp-select">
+                  {COUNTRY_OPTIONS.map((c) => (
+                    <option key={c} value={c}>{c === 'all' ? t('filter_country') : c}</option>
+                  ))}
+                </select>
+              </>
+            }
+            labels={{
+              search: t('search_placeholder'),
+              rowCount: (n) => t('count_total', { n }),
+            }}
+          />
         </div>
 
         {selectedBp && (
@@ -149,7 +150,9 @@ export default function MasterSuppliersPage() {
             <div className="card-elevated p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold">{t('detail_title')}</h3>
-                <button onClick={() => setSelectedBp(null)} className="text-xs text-muted-foreground hover:text-foreground">{t('detail_close')}</button>
+                <button onClick={() => setSelectedBp(null)} className="text-xs text-muted-foreground hover:text-foreground">
+                  {t('detail_close')}
+                </button>
               </div>
               <div className="space-y-2 text-xs">
                 <div><span className="text-muted-foreground">{t('col_code')}:</span> <span className="font-mono">{selectedBp.bp_id}</span></div>
@@ -159,7 +162,10 @@ export default function MasterSuppliersPage() {
                   <div><span className="text-muted-foreground">{t('detail_vn')}:</span> {selectedBp.vn_display_name}</div>
                 )}
                 <div><span className="text-muted-foreground">{t('col_country')}:</span> {selectedBp.country}</div>
-                <div><span className="text-muted-foreground">{t('col_type')}:</span> {selectedBp.bp_type === 'CUSTOMER' ? t('type_customer') + ' (SP)' : t('type_factory')}</div>
+                <div>
+                  <span className="text-muted-foreground">{t('col_type')}:</span>{' '}
+                  {selectedBp.bp_type === 'CUSTOMER' ? `${t('type_customer')} (SP)` : t('type_factory')}
+                </div>
                 {'parent_bp_id' in selectedBp && selectedBp.parent_bp_id && (
                   <div><span className="text-muted-foreground">{t('detail_parent')}:</span> <span className="font-mono">{selectedBp.parent_bp_id}</span></div>
                 )}

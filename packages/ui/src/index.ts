@@ -158,3 +158,42 @@ export { Progress } from './components/ui/progress';
 export { Switch } from './components/ui/switch';
 export { Textarea } from './components/ui/textarea';
 export { Checkbox } from './components/ui/checkbox';
+
+// Context Menu
+export {
+    ContextMenu,
+    ContextMenuTrigger,
+    ContextMenuContent,
+    ContextMenuItem,
+    ContextMenuCheckboxItem,
+    ContextMenuRadioItem,
+    ContextMenuLabel,
+    ContextMenuSeparator,
+    ContextMenuShortcut,
+    ContextMenuGroup,
+    ContextMenuPortal,
+    ContextMenuSub,
+    ContextMenuSubContent,
+    ContextMenuSubTrigger,
+    ContextMenuRadioGroup,
+} from './components/ui/context-menu';
+
+// Data Table — D10 §32 표준
+export {
+    ErpDataTable,
+    type ErpDataTableProps,
+    type ErpColumnDef,
+    type ErpColumnMeta,
+    type ContextMenuEntry,
+    type ContextMenuItemDef,
+    type ContextMenuDivider,
+    type BulkAction,
+    type UserContext,
+} from './components/data-table/erp-data-table';
+export { VirtualDataTable } from './components/data-table/virtual-data-table';
+export {
+    ChangeHistoryPanel,
+    type ChangeHistoryPanelProps,
+    type HistoryEvent,
+} from './components/data-table/change-history-panel';
+export { useRealtimeTable } from './components/data-table/use-realtime-table';

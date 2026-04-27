@@ -3576,3 +3576,235 @@ API:
 - `POST /api/profile/avatar` (FormData)
 - `POST /api/profile/change-password` { current, new }
 
+---
+
+## 🆕 2026-04-27 MFA 듀얼 방식 (TOTP + Email OTP) 화면 보완
+
+### 배경
+- 모든 사용자에게 `mfa_email_enabled = true` (D04 §11 참조) — Email은 디폴트
+- TOTP는 옵션 (인증기 앱 보유 시 추가 설정)
+- 첫 로그인 시 onboarding 게이트 (`/mfa/setup`) → 이후 로그인은 `/mfa/verify`만
+
+### Screen 22 (개정): `/mfa/setup` — 첫 로그인 MFA 초기 설정
+
+**진입 조건**: middleware가 `mfa_setup_completed_at IS NULL` 사용자를 강제 리다이렉트.
+
+**Step 1: Choose**
+```
+┌── 2차 인증 설정 ─────────────────────────────────────┐
+│   🛡️  Set up two-factor authentication             │
+│  이메일 인증은 기본 활성화되어 있습니다. 추가로...    │
+│                                                      │
+│  ┌─────────────────────────────────────────────┐   │
+│  │ ☑ ✉ 이메일 코드 (체크됨, 비활성)            │   │
+│  │   ✓ 디폴트 · 항상 활성                      │   │
+│  └─────────────────────────────────────────────┘   │
+│  ┌─────────────────────────────────────────────┐   │
+│  │ ☐ 🔑 인증기 앱 (TOTP) — 선택사항            │   │
+│  └─────────────────────────────────────────────┘   │
+│              [          다음          ]              │
+└──────────────────────────────────────────────────────┘
+```
+
+**Step 2-A (OTP 미선택)**: Email 코드 즉시 발송 → 입력 검증
+- `requestEmailOtpForLogin()` → Supabase `signInWithOtp` 호출 → 이메일 발송
+- 카운트다운: `✓ 코드 발송됨 · 9:32 남음` (10분 TTL, 매초 갱신)
+- 6자리 입력 → `verifyMfa({method:'EMAIL'})` → `markMfaSetupCompleted()` → 대시보드
+
+**Step 2-B (OTP 선택)**: TOTP 등록 플로우
+- `enrollTotp()` → QR + 시크릿 자동 발급
+- 1·2·3단계 안내 (앱 설치 / 스캔 / 코드 입력)
+- 6자리 입력 → `verifyTotpEnrollment()` → 백업코드 화면 → `markMfaSetupCompleted()` → 대시보드
+
+**Step 3 (OTP만 해당): Backup**
+- 10개 백업 코드 표시 (`XXXX-XXXX` hex)
+- 복사 버튼 + 경고 ("기기 분실 시 필요")
+- [확인] → 대시보드
+
+**API**:
+- `enrollTotp() → {secret, otpauthUrl, qrDataUrl}`
+- `verifyTotpEnrollment(code) → {backupCodes: string[10]}`
+- `requestEmailOtpForLogin() → null`
+- `verifyMfa({method, code}) → null` (mfa_verified 쿠키 발급)
+- `markMfaSetupCompleted() → null` (mfa_setup_completed_at = NOW())
+
+### Screen 22b (개정): `/mfa/verify` — 로그인 MFA 검증
+
+**진입 조건**: setup_completed = true && `solto.mfa_verified` 쿠키 없음.
+
+```
+┌── 2차 인증이 필요합니다 ─────────────────────────────┐
+│   🛡️                                                │
+│  ┌──────────────┬──────────────┐                    │
+│  │ ✉ 이메일     │ 🔑 OTP        │  ← 탭                │
+│  └──────────────┴──────────────┘                    │
+│                                                      │
+│  [이메일 탭]                                          │
+│   📧 등록된 이메일로 6자리 코드 발송                  │
+│              [ 이메일로 코드 받기 ]                   │
+│   (발송 후) ✓ 코드 발송됨 · 8:54 남음                │
+│              코드 재전송                              │
+│                                                      │
+│  [OTP 탭 — 등록자]                                    │
+│   인증기 앱에 표시된 6자리 코드 입력                  │
+│                                                      │
+│  [OTP 탭 — 미등록자]  ← 인라인 등록 가능              │
+│   1. 인증기 앱 설치 / 2. QR 스캔 / 3. 코드 입력       │
+│   [ QR 코드 ]                                        │
+│                                                      │
+│   [ 6 - d i g i t  ]                                 │
+│              [    확인    ]   또는 [등록하고 로그인]│
+│   기기를 잃어버리셨나요? 복구 코드 사용                │
+│   ─────────────────                                  │
+│              로그아웃                                 │
+└──────────────────────────────────────────────────────┘
+```
+
+**탭 표시 규칙**:
+- 등록된 방식만 탭으로 보임 (대부분 사용자: Email 1개. OTP 등록자: 둘 다)
+- 시스템 정책 `mfa.allowed_methods`로 탭 제한 가능 (`["TOTP"]` 또는 `["EMAIL"]`만)
+
+**OTP 탭 — 미등록자 인라인 등록**:
+- `enrollTotp()` 자동 호출 → QR 표시
+- 첫 6자리 코드 입력 시 `verifyTotpEnrollment` → 등록 + 즉시 로그인 + 백업 코드
+- 버튼 라벨: "등록하고 로그인"
+
+**백업 코드 옵션**:
+- OTP 등록자만 사용 가능 (TOTP의 폴백)
+- 작은 텍스트 링크 "기기를 잃어버리셨나요? 복구 코드 사용"
+- 입력 모드 전환 (8~12자리, `XXXX-XXXX`)
+- 사용된 코드는 즉시 폐기
+
+**검증 후**: `setVerifiedCookie()` → `solto.mfa_verified` (httpOnly, 세션 쿠키) → `redirect` 쿼리 또는 `/`.
+
+**API**:
+- `getMyMfaStatus() → {enrolled: MfaMethod[], allowedMethods: MfaMethod[], backupCodesRemaining: number}`
+- `verifyMfa({method: 'EMAIL'|'TOTP'|'BACKUP', code}) → null`
+
+### Screen 22c (신규): `/auth/callback` — 매직링크 콜백
+
+**용도**: 이메일에 포함된 매직링크 (`{{ .ConfirmationURL }}`) 클릭 시 진입. OTP 코드 입력의 대체 수단.
+
+**플로우**:
+```
+이메일 매직링크 클릭
+  → ${SITE_URL}/auth/callback?token_hash=...&type=magiclink
+  → supabase.auth.verifyOtp({token_hash, type})
+  → user_profiles.is_active 확인
+  → solto.mfa_verified 쿠키 발급
+  → 감사 이벤트 (MFA_VERIFIED, method=magiclink)
+  → /로 리다이렉트
+```
+
+**환경변수**:
+- `NEXT_PUBLIC_SITE_URL`: 프로덕션 도메인 (Vercel) — 미설정 시 요청 origin 폴백
+- Supabase `uri_allow_list`: `${SITE_URL}/auth/callback` 화이트리스트 필수
+- Supabase `site_url`: 프로덕션 도메인
+
+**보안**:
+- 콜백은 PUBLIC_PATHS — 미인증자도 접근 가능 (verifyOtp가 자체 검증)
+- token_hash 만료/위조 → `/login?error=callback`
+- 비활성 사용자 → `/pending`
+
+### Screen 23 (개정): `/profile` MFA 섹션
+
+```
+┌── 2차 인증 ───────────────────────────────────────┐
+│  🛡️  계정 보안을 강화합니다                       │
+│  ⚠ 관리자 강제 — 최소 한 가지는 유지 필요          │
+│                                                    │
+│  ┌────────────────────────────────────────────┐  │
+│  │ ✉ 이메일 코드  ✓                           │  │
+│  │              디폴트 · 항상 활성             │  │
+│  └────────────────────────────────────────────┘  │
+│  ┌────────────────────────────────────────────┐  │
+│  │ 🔑 인증기 앱 (TOTP)         [활성화]        │  │
+│  └────────────────────────────────────────────┘  │
+│                                                    │
+│  복구 코드 (TOTP 등록자만)                         │
+│  🔒 7개 남음                          [재생성]    │
+└────────────────────────────────────────────────────┘
+```
+
+- Email은 비활성화 불가 (`disableMfaMethod('EMAIL')` → `FORBIDDEN`)
+- TOTP 활성화 → `/mfa/setup`으로 이동
+- 비활성화 → 비밀번호 재확인 후 `mfa_totp_enabled=false`, `mfa_secret=null`, `mfa_backup_codes=null`
+- 백업 코드 재생성 → 현재 TOTP 코드 입력 → 새 10개 발급
+
+### Screen 16 (보완): `/admin/users` MFA 컬럼
+
+각 사용자 행:
+- 🛡️✓ 활성화됨 / 🛡️✗ 미설정
+- 인디케이터: `T` (TOTP), `E` (Email) 뱃지
+- `required` 라벨 (`mfa_required=true`)
+
+액션:
+- MFA 강제 토글
+- MFA 초기화 (분실/리셋 — 모든 mfa_* 컬럼 NULL/false)
+- 시스템 정책 모달 (`mfa.required_for_all`, `mfa.required_for_roles`, `mfa.allowed_methods`)
+
+---
+
+## 🆕 2026-04-27 i18n DB-as-Source-of-Truth 화면 보완
+
+### Screen 20 (개정): `/admin/i18n` — 실제 CRUD
+
+기존 mock에서 **DB 연동 + 실시간 편집**으로 전환 (D04 §12 참조).
+
+```
+┌── 언어 관리 ────────────────────────────────────────┐
+│  Coverage: 🇺🇸 100% (1014/1014)  🇰🇷 100% (1014/1014)│
+│              🇻🇳 32% (327/1014)  🇨🇳 28% (284/1014)  │
+│                                                      │
+│  [ 검색: auth.mfa_      ]  [모든 네임스페이스 ▼]     │
+│             [ + 키 추가 ]  [ 캐시 초기화 ]  [저장(3)] │
+│                                                      │
+│  ┌─ 키 ─────────────┬─ ns ─┬─ 🇺🇸 ──┬─ 🇰🇷 ─┬─ 🇻🇳 ─┬─ 🇨🇳 ─┐│
+│  │ auth.mfa_code    │ auth │ Code   │ 인증.. │       │       ││
+│  │ auth.mfa_email_..│ auth │ Email..│ 이메일.│       │       ││
+│  │ ...              │      │        │        │       │       ││
+│  └──────────────────┴──────┴────────┴────────┴───────┴───────┘│
+└──────────────────────────────────────────────────────┘
+```
+
+**기능**:
+- 인라인 편집 (셀 클릭 → 입력 → 저장 시 노란색 dirty 표시)
+- 일괄 저장 (`bulkUpsertTerms` Server Action) → `bumpI18nVersion()` + `revalidatePath('/', 'layout')`
+- 새 키 추가 모달 (term_key, namespace, ko/en/vi/zh_cn, description)
+- 키 삭제 (휴지통 아이콘) — 사용 중인 키는 fallback chain에 의해 영문으로 대체
+- 캐시 초기화 버튼 — 5분 TTL을 즉시 무효화
+- 네임스페이스 필터 + 키/값 검색
+- Coverage 표시 (각 언어별 채워진 비율)
+
+**시드 정책**:
+- 개발자가 `apps/web/src/messages/{en,ko,vi,zh_cn}.json`에 키 추가 → `node scripts/seed-i18n.mjs --mode=fill`
+- `--mode=fill` (안전): 신규 키만 INSERT, 기존 admin 편집은 보존
+- `--mode=overwrite` (위험): JSON 값으로 모든 행 덮어쓰기
+
+**Supabase JS 1000행 제한 주의**: `loadFromDb`와 시드 스크립트 둘 다 `.range()` 페이지네이션 필수. 1000개 초과 키 발생 시 silently 누락됨.
+
+**약어 정책**: `PO`, `SP`, `PI`, `B&S`, `STPO`, `ML`, `NC`, `DTP`, `FDS`, `K/V/G/0`, `FULIN`, `MK`, `Coach`, `KS` 등 업무 용어는 모든 언어에서 동일하게 영문 유지 (글로벌 운영팀 공통 용어).
+
+### Sidebar (보완): 시스템 관리 그룹
+
+기존 D09 §1 라인 89에서 "i18n 사이드바 제거 (Phase 2+)"로 표기됐으나, 관리자 운영 편의를 위해 **사이드바에 노출**:
+
+```
+시스템 관리
+├── 코드 관리 (admin/codes)
+├── 사용자 관리 (admin/users)
+└── 언어 관리 (admin/i18n)  ← 추가됨
+```
+
+### Header (보완): 언어 스위처
+
+헤더의 프로필 dropdown 안에 4개 국기 버튼 (🇺🇸 🇰🇷 🇻🇳 🇨🇳). 클릭 시 `setLocale` Server Action 호출 → 쿠키 + `user_profiles.locale` 동기화 → `router.refresh()`.
+
+### Breadcrumb (보완): i18n 통합
+
+URL 경로 → 번역 키 매핑 (`/weekly` → `weekly.title`, `/po` → `po.title`, ...). 동적 세그먼트는 `{parent} {detail_suffix}` 형식 (예: "PO 관리 상세").
+
+### 모든 페이지 (보완): 변환 완료
+
+D08/D09에 정의된 25개 화면 + 인증 6개 + 관리자 3개 + 프로필 3개 = **약 37개 라우트**의 모든 표시 텍스트(타이틀, 라벨, 컬럼 헤더, 버튼, 빈 상태, 에러 메시지) 번역 키로 변환. 데이터 값(SP명, 아이템명 등)은 변환하지 않음.
+
