@@ -49,16 +49,23 @@ function unflatten(flat: FlatMessages): NestedMessages {
 
 async function loadFromDb(locale: Locale): Promise<FlatMessages> {
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase
-    .from('i18n_terms')
-    .select(`term_key, ko, en, vi, zh_cn`)
 
-  if (error || !data) {
-    throw error ?? new Error('i18n_terms read returned no data')
+  // Supabase JS 기본 1000행 제한 우회 — 페이지네이션
+  const all: Array<{ term_key: string; ko: string; en: string | null; vi: string | null; zh_cn: string | null }> = []
+  const PAGE = 1000
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('i18n_terms')
+      .select('term_key, ko, en, vi, zh_cn')
+      .range(from, from + PAGE - 1)
+    if (error) throw error
+    if (!data || data.length === 0) break
+    all.push(...data)
+    if (data.length < PAGE) break
   }
 
   const flat: FlatMessages = {}
-  for (const row of data) {
+  for (const row of all) {
     const value = (row as Record<string, string | null>)[locale]
     // 누락된 번역은 영어 → 한국어 → key 순으로 폴백
     flat[row.term_key] =
