@@ -3,15 +3,15 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { LoaderCircle, KeyRound, CheckCircle2 } from 'lucide-react'
 import { updatePassword } from '@/actions/auth'
 import { LanguageSwitcher } from '@/components/language-switcher'
 
 export default function ResetPasswordPage() {
   const router = useRouter()
-  const tAuth = useTranslations('auth')
-  const tCommon = useTranslations('common')
+  const tAuth = useT('auth')
+  const tCommon = useT('common')
 
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -23,11 +23,11 @@ export default function ResetPasswordPage() {
     e.preventDefault()
     setError(null)
     if (password !== confirm) {
-      setError(tAuth('password_mismatch'))
+      setError(tAuth('password_mismatch', 'Passwords do not match'))
       return
     }
     if (password.length < 8) {
-      setError(tAuth('password_min_8'))
+      setError(tAuth('password_min_8', 'Password must be at least 8 characters'))
       return
     }
 
@@ -52,18 +52,18 @@ export default function ResetPasswordPage() {
       <div className="w-full max-w-sm space-y-6 p-6 flex-1 flex flex-col justify-center">
         <div className="flex flex-col items-center justify-center space-y-6">
           <img src="/images/logo.png" alt="Solto ERP Logo" className="mx-auto h-24 w-auto" />
-          <h2 className="text-lg font-semibold">{tAuth('reset_password')}</h2>
+          <h2 className="text-lg font-semibold">{tAuth('reset_password', 'Reset Password')}</h2>
         </div>
 
         {done ? (
           <div className="text-center space-y-4">
             <CheckCircle2 className="h-12 w-12 mx-auto text-green-400" />
-            <p className="text-sm text-white/80">{tCommon('save')} ✓</p>
+            <p className="text-sm text-white/80">{tCommon('save', 'Save')} ✓</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <label htmlFor="password" className="text-sm font-medium">{tAuth('new_password')}</label>
+              <label htmlFor="password" className="text-sm font-medium">{tAuth('new_password', 'New Password')}</label>
               <input
                 id="password"
                 type="password"
@@ -76,7 +76,7 @@ export default function ResetPasswordPage() {
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="confirm" className="text-sm font-medium">{tAuth('password_confirm')}</label>
+              <label htmlFor="confirm" className="text-sm font-medium">{tAuth('password_confirm', 'Confirm Password')}</label>
               <input
                 id="confirm"
                 type="password"
@@ -99,7 +99,7 @@ export default function ResetPasswordPage() {
               ) : (
                 <div className="flex items-center justify-center gap-2">
                   <KeyRound className="size-4" />
-                  <span>{tAuth('reset_password')}</span>
+                  <span>{tAuth('reset_password', 'Reset Password')}</span>
                 </div>
               )}
             </button>
@@ -108,7 +108,7 @@ export default function ResetPasswordPage() {
 
         <p className="text-center text-sm text-white/80">
           <Link href="/login" className="text-blue-400 hover:underline">
-            ← {tCommon('back')}
+            ← {tCommon('back', 'Back')}
           </Link>
         </p>
       </div>

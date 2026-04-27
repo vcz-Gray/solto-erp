@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@solto/ui';
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useT } from '@/i18n/use-t';
 
 interface SidebarProps {
     userRole: string;
@@ -46,6 +46,8 @@ interface SidebarProps {
 interface MenuItem {
     /** i18n 키 (예: 'menu.dashboard') */
     labelKey: string;
+    /** 영문 fallback (DB 미적용/장애 시) */
+    enLabel: string;
     href: string;
     icon: LucideIcon;
     roles?: string[];
@@ -56,6 +58,7 @@ interface MenuItem {
 interface MenuGroup {
     /** i18n 키 (예: 'menu.group_orders') */
     labelKey: string;
+    enLabel: string;
     items: MenuItem[];
     defaultOpen?: boolean;
 }
@@ -76,20 +79,21 @@ interface MenuGroup {
 const MENU_GROUPS: MenuGroup[] = [
     {
         labelKey: 'group_dashboard',
+        enLabel: 'Dashboard',
         defaultOpen: true,
-        items: [{ labelKey: 'dashboard', href: '/', icon: LayoutDashboard }],
+        items: [{ labelKey: 'dashboard', enLabel: 'Dashboard', href: '/', icon: LayoutDashboard }],
     },
-    // PO 파싱(/po/parse)은 PO 관리에서 행 클릭으로 진입하는 하위 화면 (D09 §1.4)
-    // 미매칭 확인(/product-codes/queue)는 PO 파싱 중 미매칭 발생 시 진입
     {
         labelKey: 'group_orders',
+        enLabel: 'Orders',
         defaultOpen: true,
         items: [
-            { labelKey: 'weekly', href: '/weekly', icon: CalendarRange },
-            { labelKey: 'po', href: '/po', icon: Mail, matchPrefix: '/po' },
-            { labelKey: 'pi', href: '/pi', icon: FileText },
+            { labelKey: 'weekly', enLabel: 'Weekly Orders', href: '/weekly', icon: CalendarRange },
+            { labelKey: 'po', enLabel: 'PO Management', href: '/po', icon: Mail, matchPrefix: '/po' },
+            { labelKey: 'pi', enLabel: 'PI Management', href: '/pi', icon: FileText },
             {
                 labelKey: 'product_codes',
+                enLabel: 'Product Codes',
                 href: '/product-codes',
                 icon: BookOpen,
                 roles: ['admin', 'mk_order', 'coach_order'],
@@ -98,12 +102,14 @@ const MENU_GROUPS: MenuGroup[] = [
     },
     {
         labelKey: 'group_production',
+        enLabel: 'Production',
         items: [
-            { labelKey: 'stpo', href: '/production/stpo', icon: Factory },
-            { labelKey: 'ml', href: '/inventory/ml', icon: Package },
-            { labelKey: 'film', href: '/production/film', icon: Film },
+            { labelKey: 'stpo', enLabel: 'Production Orders', href: '/production/stpo', icon: Factory },
+            { labelKey: 'ml', enLabel: 'ML Inventory', href: '/inventory/ml', icon: Package },
+            { labelKey: 'film', enLabel: 'Transfer Paper', href: '/production/film', icon: Film },
             {
                 labelKey: 'dtp',
+                enLabel: 'DTP / Ink',
                 href: '/production/dtp',
                 icon: Printer,
                 roles: ['admin', 'vn_design'],
@@ -112,34 +118,40 @@ const MENU_GROUPS: MenuGroup[] = [
     },
     {
         labelKey: 'group_shipping',
+        enLabel: 'Shipping',
         items: [
-            { labelKey: 'shipment', href: '/shipment', icon: Ship },
-            { labelKey: 'invoice', href: '/shipment/invoice', icon: Receipt },
+            { labelKey: 'shipment', enLabel: 'Shipment Schedule', href: '/shipment', icon: Ship },
+            { labelKey: 'invoice', enLabel: 'Invoices', href: '/shipment/invoice', icon: Receipt },
         ],
     },
     {
         labelKey: 'group_finance',
+        enLabel: 'Finance',
         items: [
             {
                 labelKey: 'bs',
+                enLabel: 'B&S',
                 href: '/finance/bs',
                 icon: DollarSign,
                 roles: ['admin', 'executive', 'accounting', 'shipping', 'vn_finance'],
             },
             {
                 labelKey: 'receivables',
+                enLabel: 'Receivables',
                 href: '/finance/receivables',
                 icon: BarChart3,
                 roles: ['admin', 'executive', 'accounting', 'vn_finance'],
             },
             {
                 labelKey: 'debit_notes',
+                enLabel: 'Debit Notes',
                 href: '/finance/debit-notes',
                 icon: CreditCard,
                 roles: ['admin', 'accounting', 'vn_finance', 'vn_design'],
             },
             {
                 labelKey: 'unit_prices',
+                enLabel: 'Unit Prices',
                 href: '/master/prices',
                 icon: DollarSign,
                 roles: ['admin', 'executive', 'accounting'],
@@ -148,18 +160,21 @@ const MENU_GROUPS: MenuGroup[] = [
     },
     {
         labelKey: 'group_quality',
+        enLabel: 'Development',
         items: [
-            { labelKey: 'trials', href: '/development/trials', icon: Palette },
-            { labelKey: 'tests', href: '/quality/tests', icon: FlaskConical },
-            { labelKey: 'nc', href: '/quality/nc', icon: AlertTriangle },
+            { labelKey: 'trials', enLabel: 'Color Trials', href: '/development/trials', icon: Palette },
+            { labelKey: 'tests', enLabel: 'Test Results', href: '/quality/tests', icon: FlaskConical },
+            { labelKey: 'nc', enLabel: 'Non-Conformance', href: '/quality/nc', icon: AlertTriangle },
             {
                 labelKey: 'labels',
+                enLabel: 'Labels',
                 href: '/labels',
                 icon: Tag,
                 roles: ['admin', 'development', 'mk_order', 'coach_order', 'vn_pdt_mk'],
             },
             {
                 labelKey: 'backing',
+                enLabel: 'Backing Stock',
                 href: '/inventory/backing',
                 icon: Layers,
                 roles: ['admin', 'vn_pdt_quality', 'vn_pdt_mk'],
@@ -168,33 +183,38 @@ const MENU_GROUPS: MenuGroup[] = [
     },
     {
         labelKey: 'group_admin',
+        enLabel: 'System',
         items: [
             {
                 labelKey: 'items',
+                enLabel: 'Item Master',
                 href: '/master/items',
                 icon: Database,
                 roles: ['admin', 'executive', 'mk_order', 'coach_order', 'development'],
             },
             {
                 labelKey: 'suppliers',
+                enLabel: 'Suppliers (SP)',
                 href: '/master/suppliers',
                 icon: Users,
                 roles: ['admin', 'executive', 'mk_order', 'coach_order', 'shipping'],
             },
             {
                 labelKey: 'colors',
+                enLabel: 'Color Master',
                 href: '/master/colors',
                 icon: Palette,
                 roles: ['admin', 'executive', 'development', 'vn_design'],
             },
-            { labelKey: 'codes', href: '/admin/codes', icon: Settings, roles: ['admin'] },
-            { labelKey: 'users', href: '/admin/users', icon: UserCog, roles: ['admin'] },
-            { labelKey: 'i18n', href: '/admin/i18n', icon: Languages, roles: ['admin'] },
+            { labelKey: 'codes', enLabel: 'Code Master', href: '/admin/codes', icon: Settings, roles: ['admin'] },
+            { labelKey: 'users', enLabel: 'User Management', href: '/admin/users', icon: UserCog, roles: ['admin'] },
+            { labelKey: 'i18n', enLabel: 'Language Management', href: '/admin/i18n', icon: Languages, roles: ['admin'] },
         ],
     },
     {
         labelKey: 'group_ai',
-        items: [{ labelKey: 'ai', href: '/ai', icon: Bot }],
+        enLabel: 'AI',
+        items: [{ labelKey: 'ai', enLabel: 'AI Assistant', href: '/ai', icon: Bot }],
     },
 ];
 
@@ -202,7 +222,7 @@ const COLLAPSED_KEY = 'solto.sidebar.collapsed';
 
 export function Sidebar({ userRole }: SidebarProps) {
     const pathname = usePathname();
-    const tMenu = useTranslations('menu');
+    const tMenu = useT('menu');
 
     const filteredGroups = MENU_GROUPS.map((group) => ({
         ...group,
@@ -281,7 +301,7 @@ export function Sidebar({ userRole }: SidebarProps) {
                 <button
                     onClick={toggleCollapsed}
                     className="flex h-8 w-8 items-center justify-center rounded-md text-white/50 hover:text-white hover:bg-white/[0.06] transition-colors"
-                    title={collapsed ? tMenu('expand') : tMenu('collapse')}
+                    title={collapsed ? tMenu('expand', 'Expand') : tMenu('collapse', 'Collapse')}
                 >
                     {collapsed ? (
                         <PanelLeftOpen className="h-[18px] w-[18px]" />
@@ -346,13 +366,13 @@ function SidebarGroup({
     pathname: string;
     collapsed: boolean;
 }) {
-    const tMenu = useTranslations('menu');
+    const tMenu = useT('menu');
     const hasActiveChild = group.items.some((item) => {
         const prefix = item.matchPrefix ?? item.href;
         return pathname === item.href || (prefix !== '/' && pathname.startsWith(prefix));
     });
     const [isOpen, setIsOpen] = useState(group.defaultOpen ?? hasActiveChild);
-    const groupLabel = tMenu(group.labelKey);
+    const groupLabel = tMenu(group.labelKey, group.enLabel);
 
     return (
         <div className={collapsed ? 'mb-0.5' : 'mb-2'}>
@@ -405,7 +425,7 @@ function SidebarGroup({
                                     className={`h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-white/40'}`}
                                     strokeWidth={isActive ? 2 : 1.5}
                                 />
-                                {!collapsed && <span>{tMenu(item.labelKey)}</span>}
+                                {!collapsed && <span>{tMenu(item.labelKey, item.enLabel)}</span>}
                             </Link>
                         );
 
@@ -414,7 +434,7 @@ function SidebarGroup({
                             <Tooltip key={item.href}>
                                 <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
                                 <TooltipContent side="right" sideOffset={8}>
-                                    {tMenu(item.labelKey)}
+                                    {tMenu(item.labelKey, item.enLabel)}
                                 </TooltipContent>
                             </Tooltip>
                         ) : (

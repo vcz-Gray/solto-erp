@@ -1,6 +1,6 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { formatDate } from '@solto/shared'
 
 const MOCK_SHIPMENTS = [
@@ -19,15 +19,15 @@ const STAGE_KEYS: Record<string, string> = {
 }
 
 export default function ShipmentPage() {
-  const t = useTranslations('shipment')
+  const t = useT('shipment')
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <h1 className="text-2xl font-bold">{t('title', 'Shipment Schedule')}</h1>
         <div className="flex gap-3">
-          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('register')}</button>
-          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('auto_booking')}</button>
+          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('register', 'Register shipment')}</button>
+          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('auto_booking', 'Auto booking')}</button>
         </div>
       </div>
 
@@ -52,17 +52,17 @@ export default function ShipmentPage() {
                       }`}>{s.brand}</span>
                     </div>
                     <p className="text-xs text-muted-foreground">{s.qty}m / {s.mode}</p>
-                    <p className="text-xs text-muted-foreground">{t('etd')}: {formatDate(s.etd)}</p>
+                    <p className="text-xs text-muted-foreground">{t('etd', 'ETD')}: {formatDate(s.etd)}</p>
                     {s.cutoff && (
                       <p className="text-xs text-orange-600 font-medium mt-1">
-                        ⚠️ {t('cutoff')}: {s.cutoff}
+                        ⚠️ {t('cutoff', 'CUT OFF')}: {s.cutoff}
                       </p>
                     )}
                   </div>
                 ))}
                 {items.length === 0 && (
                   <div className="flex items-center justify-center h-20 text-xs text-muted-foreground border border-dashed rounded">
-                    {t('empty_stage')}
+                    {t('empty_stage', 'None')}
                   </div>
                 )}
               </div>

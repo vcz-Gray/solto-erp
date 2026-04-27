@@ -1,6 +1,6 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { formatDate, formatNumber } from '@solto/shared'
 
@@ -35,7 +35,7 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 export default function STPOPage() {
-  const t = useTranslations('stpo')
+  const t = useT('stpo')
 
   const mlShortageNegotiable = MOCK_STPO.filter((s) => s.ml_shortage && s.ml_shortage <= ML_THRESHOLD_M)
   const mlShortageNeedsProduction = MOCK_STPO.filter((s) => s.ml_shortage && s.ml_shortage > ML_THRESHOLD_M)
@@ -44,34 +44,34 @@ export default function STPOPage() {
     {
       id: 'po_id',
       accessorKey: 'po_id',
-      header: t('col_stpo'),
+      header: t('col_stpo', 'STPO #'),
       cell: ({ getValue }) => <span className="font-mono text-xs font-medium">{String(getValue())}</span>,
-      meta: { label: t('col_stpo') },
+      meta: { label: t('col_stpo', 'STPO #') },
     },
-    { id: 'factory', accessorKey: 'factory', header: t('col_factory'), meta: { label: t('col_factory') } },
-    { id: 'item', accessorKey: 'item', header: t('col_item'), meta: { label: t('col_item') } },
-    { id: 'color', accessorKey: 'color', header: t('col_color'), meta: { label: t('col_color') } },
+    { id: 'factory', accessorKey: 'factory', header: t('col_factory', 'Factory'), meta: { label: t('col_factory', 'Factory') } },
+    { id: 'item', accessorKey: 'item', header: t('col_item', 'Item'), meta: { label: t('col_item', 'Item') } },
+    { id: 'color', accessorKey: 'color', header: t('col_color', 'Color'), meta: { label: t('col_color', 'Color') } },
     {
       id: 'total_qty',
       accessorKey: 'total_qty',
-      header: t('col_total_qty'),
+      header: t('col_total_qty', 'Total qty (m)'),
       cell: ({ getValue }) => <span className="cell-mono">{formatNumber(Number(getValue()))}</span>,
-      meta: { label: t('col_total_qty'), align: 'right' },
+      meta: { label: t('col_total_qty', 'Total qty (m)'), align: 'right' },
     },
     {
       id: 'stock_qty',
       accessorKey: 'stock_qty',
-      header: t('col_ml_used'),
+      header: t('col_ml_used', 'ML used (m)'),
       cell: ({ getValue }) => {
         const v = Number(getValue())
         return v > 0 ? <span className="text-blue-600 cell-mono">{formatNumber(v)}</span> : <span className="text-muted-foreground">-</span>
       },
-      meta: { label: t('col_ml_used'), align: 'right' },
+      meta: { label: t('col_ml_used', 'ML used (m)'), align: 'right' },
     },
     {
       id: 'ml_shortage',
       accessorKey: 'ml_shortage',
-      header: t('col_ml_shortage'),
+      header: t('col_ml_shortage', 'ML short'),
       cell: ({ row }) => {
         const v = row.original.ml_shortage
         if (!v) return <span className="text-muted-foreground">-</span>
@@ -79,46 +79,46 @@ export default function STPOPage() {
         return (
           <span
             className={`badge-status ${isNeg ? 'badge-yellow' : 'badge-red'}`}
-            title={isNeg ? t('tooltip_negotiable') : t('tooltip_needs_prod')}
+            title={isNeg ? t('tooltip_negotiable', 'Negotiable with buyer (≤10m)') : t('tooltip_needs_prod', 'Needs additional production (>10m)')}
           >
             {v}m
           </span>
         )
       },
-      meta: { label: t('col_ml_shortage'), align: 'right' },
+      meta: { label: t('col_ml_shortage', 'ML short'), align: 'right' },
     },
     {
       id: 'new_prod',
-      header: t('col_new_prod'),
+      header: t('col_new_prod', 'New prod (m)'),
       cell: ({ row }) => (
         <span className="cell-mono">{formatNumber(row.original.total_qty - row.original.stock_qty)}</span>
       ),
-      meta: { label: t('col_new_prod'), align: 'right' },
+      meta: { label: t('col_new_prod', 'New prod (m)'), align: 'right' },
     },
     {
       id: 'issued_date',
       accessorKey: 'issued_date',
-      header: t('col_issued'),
+      header: t('col_issued', 'Issued'),
       cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
-      meta: { label: t('col_issued') },
+      meta: { label: t('col_issued', 'Issued') },
     },
     {
       id: 'status',
       accessorKey: 'status',
-      header: t('col_status'),
+      header: t('col_status', 'Status'),
       cell: ({ getValue }) => (
         <span className={`badge-status ${STATUS_COLORS[String(getValue())] ?? ''}`}>{String(getValue())}</span>
       ),
-      meta: { label: t('col_status'), align: 'center' },
+      meta: { label: t('col_status', 'Status'), align: 'center' },
     },
   ]
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <h1 className="text-2xl font-bold">{t('title', 'STPO Orders')}</h1>
         <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">
-          {t('new_stpo')}
+          {t('new_stpo', '+ New STPO')}
         </button>
       </div>
 
@@ -127,17 +127,17 @@ export default function STPOPage() {
           <div className="flex items-start gap-3">
             <div className="text-amber-600 text-lg">⚠️</div>
             <div className="flex-1 space-y-2">
-              <p className="text-sm font-semibold">{t('ml_alert_title')}</p>
+              <p className="text-sm font-semibold">{t('ml_alert_title', 'ML stock shortage alerts')}</p>
               {mlShortageNegotiable.length > 0 && (
                 <p className="text-xs text-muted-foreground">
-                  <span className="badge-status badge-yellow mr-2">{t('ml_negotiable_label')}</span>
-                  {t('ml_negotiable_desc', { threshold: ML_THRESHOLD_M, n: mlShortageNegotiable.length })}
+                  <span className="badge-status badge-yellow mr-2">{t('ml_negotiable_label', 'Negotiate with buyer')}</span>
+                  {t('ml_negotiable_desc', '≤ {threshold}m short: {n} — can ship as-is after buyer agreement', { threshold: ML_THRESHOLD_M, n: mlShortageNegotiable.length })}
                 </p>
               )}
               {mlShortageNeedsProduction.length > 0 && (
                 <p className="text-xs text-muted-foreground">
-                  <span className="badge-status badge-red mr-2">{t('ml_needs_prod_label')}</span>
-                  {t('ml_needs_prod_desc', { threshold: ML_THRESHOLD_M, n: mlShortageNeedsProduction.length })}
+                  <span className="badge-status badge-red mr-2">{t('ml_needs_prod_label', 'Needs production')}</span>
+                  {t('ml_needs_prod_desc', '> {threshold}m short: {n} — STPO production order required', { threshold: ML_THRESHOLD_M, n: mlShortageNeedsProduction.length })}
                 </p>
               )}
             </div>

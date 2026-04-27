@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { createServerSupabaseClient } from '@solto/supabase/server'
 import { createServiceRoleClient } from '@solto/supabase/admin'
 import type { Database } from '@solto/supabase/types'
-import { getTranslations } from 'next-intl/server'
+import { getT } from '@/i18n/use-t';
 import { UsersAdminClient } from './users-admin-client'
 
 type UserRow = Database['public']['Tables']['user_profiles']['Row']
@@ -52,11 +52,11 @@ export default async function AdminUsersPage() {
     (settings?.find((s) => s.key === 'mfa.required_for_roles')?.value as { roles?: string[] })
       ?.roles ?? []
 
-  const t = await getTranslations('user_mgmt')
+  const t = await getT('user_mgmt')
 
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
+      <h1 className="text-2xl font-bold">{t('title', 'User Management')}</h1>
       <UsersAdminClient
         users={users ?? []}
         departments={deptList ?? []}

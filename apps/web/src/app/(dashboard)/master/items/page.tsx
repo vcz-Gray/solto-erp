@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { getItems, getItemDetail } from '@/actions/master-data'
 import { useAction } from '@/lib/use-action'
@@ -19,7 +19,7 @@ const STATUS_BADGE: Record<string, string> = {
 }
 
 export default function MasterItemsPage() {
-  const t = useTranslations('master_items')
+  const t = useT('master_items')
   const [search, setSearch] = useState('')
   const [materialFilter, setMaterialFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -53,60 +53,60 @@ export default function MasterItemsPage() {
       {
         id: 'item_id',
         accessorKey: 'item_id',
-        header: t('col_id'),
+        header: t('col_id', 'ID'),
         cell: ({ getValue }) => <span className="cell-mono">{String(getValue())}</span>,
-        meta: { label: t('col_id') },
+        meta: { label: t('col_id', 'ID') },
       },
       {
         id: 'common_name',
         accessorKey: 'common_name',
-        header: t('col_common_name'),
+        header: t('col_common_name', 'Common name'),
         cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
-        meta: { label: t('col_common_name') },
+        meta: { label: t('col_common_name', 'Common name') },
       },
       {
         id: 'material_type',
         accessorKey: 'material_type',
-        header: t('col_material'),
+        header: t('col_material', 'Material'),
         cell: ({ getValue }) => <span className="badge-status badge-blue">{String(getValue())}</span>,
-        meta: { label: t('col_material'), align: 'center' },
+        meta: { label: t('col_material', 'Material'), align: 'center' },
       },
       {
         id: 'thickness_mm',
         accessorKey: 'thickness_mm',
-        header: t('col_thickness'),
+        header: t('col_thickness', 'Thickness (mm)'),
         cell: ({ getValue }) => <span className="cell-mono">{(getValue() as number | null)?.toFixed(2) ?? '-'}</span>,
-        meta: { label: t('col_thickness'), align: 'right' },
+        meta: { label: t('col_thickness', 'Thickness (mm)'), align: 'right' },
       },
       {
         id: 'full_width_cm',
         accessorKey: 'full_width_cm',
-        header: t('col_width'),
+        header: t('col_width', 'Width (cm)'),
         cell: ({ getValue }) => <span className="cell-mono">{(getValue() as number | null) ?? '-'}</span>,
-        meta: { label: t('col_width'), align: 'right' },
+        meta: { label: t('col_width', 'Width (cm)'), align: 'right' },
       },
       {
         id: 'hs_code',
         accessorKey: 'hs_code',
-        header: t('col_hs'),
+        header: t('col_hs', 'HS code'),
         cell: ({ getValue }) => <span className="cell-mono">{String(getValue())}</span>,
-        meta: { label: t('col_hs') },
+        meta: { label: t('col_hs', 'HS code') },
       },
       {
         id: 'country_of_origin',
         accessorKey: 'country_of_origin',
-        header: t('col_origin'),
-        meta: { label: t('col_origin'), align: 'center' },
+        header: t('col_origin', 'Origin'),
+        meta: { label: t('col_origin', 'Origin'), align: 'center' },
       },
       {
         id: 'status',
         accessorKey: 'status',
-        header: t('col_status'),
+        header: t('col_status', 'Status'),
         cell: ({ getValue }) => {
           const v = (getValue() as string | null) ?? '-'
           return <span className={`badge-status ${STATUS_BADGE[v] ?? 'badge-gray'}`}>{v}</span>
         },
-        meta: { label: t('col_status'), align: 'center' },
+        meta: { label: t('col_status', 'Status'), align: 'center' },
       },
     ],
     [t],
@@ -116,20 +116,20 @@ export default function MasterItemsPage() {
     <div className="p-6 space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t('title')}</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{t('subtitle')}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('title', 'Item Master')}</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{t('subtitle', 'Manage items, aliases and color variants')}</p>
         </div>
         <div className="flex gap-2">
-          <button className="erp-btn-primary">{t('new_item')}</button>
-          <button className="erp-btn-secondary">{t('import_excel')}</button>
-          <button className="erp-btn-secondary">{t('export_excel')}</button>
+          <button className="erp-btn-primary">{t('new_item', '+ Add item')}</button>
+          <button className="erp-btn-secondary">{t('import_excel', 'Import Excel')}</button>
+          <button className="erp-btn-secondary">{t('export_excel', 'Export Excel')}</button>
         </div>
       </div>
 
       {listError && (
         <div className="card-elevated p-4 border-red-200 bg-red-50 text-red-700 text-sm">
-          {t('error_load', { msg: listError })}
-          <button onClick={() => fetchList({})} className="ml-2 underline">{t('retry')}</button>
+          {t('error_load', 'Failed to load: {msg}', { msg: listError })}
+          <button onClick={() => fetchList({})} className="ml-2 underline">{t('retry', 'Retry')}</button>
         </div>
       )}
 
@@ -141,36 +141,36 @@ export default function MasterItemsPage() {
             getRowId={(i) => i.item_id}
             onRowClick={handleSelectItem}
             getRowClassName={(i) => (selectedItemId === i.item_id ? 'bg-primary/5' : '')}
-            searchPlaceholder={t('search_placeholder')}
+            searchPlaceholder={t('search_placeholder', 'Search by name/code...')}
             headerActions={
               <>
                 <input
                   type="text"
-                  placeholder={t('search_placeholder')}
+                  placeholder={t('search_placeholder', 'Search by name/code...')}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   className="erp-input flex-1 max-w-sm"
                 />
                 <select value={materialFilter} onChange={(e) => setMaterialFilter(e.target.value)} className="erp-select">
                   {MATERIAL_OPTIONS.map((m) => (
-                    <option key={m} value={m}>{m === 'all' ? t('filter_material') : m}</option>
+                    <option key={m} value={m}>{m === 'all' ? t('filter_material', 'Material') : m}</option>
                   ))}
                 </select>
                 <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="erp-select">
                   {STATUS_OPTIONS.map((s) => (
-                    <option key={s} value={s}>{s === 'all' ? t('filter_status') : s}</option>
+                    <option key={s} value={s}>{s === 'all' ? t('filter_status', 'Status') : s}</option>
                   ))}
                 </select>
               </>
             }
             enableGlobalSearch={false}
             labels={{
-              empty: listLoading ? t('count_loading') : t('empty_title'),
-              rowCount: (n) => t('count_total', { n }),
+              empty: listLoading ? t('count_loading', 'Loading...') : t('empty_title', 'No items'),
+              rowCount: (n) => t('count_total', '{n}', { n }),
             }}
             footerExtra={
               <span className="text-xs text-muted-foreground">
-                {listLoading ? t('count_loading') : t('count_total', { n: total })}
+                {listLoading ? t('count_loading', 'Loading...') : t('count_total', '{n}', { n: total })}
               </span>
             }
           />
@@ -181,40 +181,40 @@ export default function MasterItemsPage() {
             {detailLoading ? (
               <div className="card-elevated p-8 flex items-center justify-center text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                <span className="text-sm">{t('loading_text')}</span>
+                <span className="text-sm">{t('loading_text', 'Loading items...')}</span>
               </div>
             ) : detail ? (
               <>
                 <div className="card-elevated p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold">{t('detail_basic')}</h3>
+                    <h3 className="text-sm font-semibold">{t('detail_basic', 'Basic info')}</h3>
                     <button onClick={() => setSelectedItemId(null)} className="erp-btn-secondary h-6 px-2 text-[11px]">
-                      {t('detail_close')}
+                      {t('detail_close', 'Close')}
                     </button>
                   </div>
                   <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-xs">
-                    <div><span className="text-muted-foreground">{t('col_id')}:</span> <span className="cell-mono">{detail.item.item_id}</span></div>
-                    <div><span className="text-muted-foreground">{t('col_material')}:</span> <span className="badge-status badge-blue">{detail.item.material_type}</span></div>
-                    <div className="col-span-2"><span className="text-muted-foreground">{t('col_common_name')}:</span> <span className="font-medium">{detail.item.common_name}</span></div>
-                    <div><span className="text-muted-foreground">{t('detail_thickness')}:</span> {detail.item.thickness_mm ?? '-'}mm</div>
-                    <div><span className="text-muted-foreground">{t('detail_width')}:</span> {detail.item.full_width_cm ?? '-'}cm</div>
-                    <div><span className="text-muted-foreground">{t('detail_backing')}:</span> {detail.item.backing_type ?? '-'}</div>
-                    <div><span className="text-muted-foreground">{t('col_origin')}:</span> {detail.item.country_of_origin}</div>
-                    <div className="col-span-2"><span className="text-muted-foreground">{t('detail_composition')}:</span> {detail.item.composition ?? '-'}</div>
-                    <div><span className="text-muted-foreground">{t('col_hs')}:</span> <span className="cell-mono">{detail.item.hs_code}</span></div>
-                    <div><span className="text-muted-foreground">{t('col_status')}:</span> <span className={`badge-status ${STATUS_BADGE[detail.item.status ?? ''] ?? 'badge-gray'}`}>{detail.item.status ?? '-'}</span></div>
-                    <div><span className="text-muted-foreground">{t('detail_m_per_roll')}:</span> {detail.item.m_per_roll ?? '-'}M</div>
-                    <div><span className="text-muted-foreground">{t('detail_kg_per_roll')}:</span> {detail.item.kg_per_roll ?? '-'}kg</div>
+                    <div><span className="text-muted-foreground">{t('col_id', 'ID')}:</span> <span className="cell-mono">{detail.item.item_id}</span></div>
+                    <div><span className="text-muted-foreground">{t('col_material', 'Material')}:</span> <span className="badge-status badge-blue">{detail.item.material_type}</span></div>
+                    <div className="col-span-2"><span className="text-muted-foreground">{t('col_common_name', 'Common name')}:</span> <span className="font-medium">{detail.item.common_name}</span></div>
+                    <div><span className="text-muted-foreground">{t('detail_thickness', 'Thickness')}:</span> {detail.item.thickness_mm ?? '-'}mm</div>
+                    <div><span className="text-muted-foreground">{t('detail_width', 'Width')}:</span> {detail.item.full_width_cm ?? '-'}cm</div>
+                    <div><span className="text-muted-foreground">{t('detail_backing', 'Backing')}:</span> {detail.item.backing_type ?? '-'}</div>
+                    <div><span className="text-muted-foreground">{t('col_origin', 'Origin')}:</span> {detail.item.country_of_origin}</div>
+                    <div className="col-span-2"><span className="text-muted-foreground">{t('detail_composition', 'Composition')}:</span> {detail.item.composition ?? '-'}</div>
+                    <div><span className="text-muted-foreground">{t('col_hs', 'HS code')}:</span> <span className="cell-mono">{detail.item.hs_code}</span></div>
+                    <div><span className="text-muted-foreground">{t('col_status', 'Status')}:</span> <span className={`badge-status ${STATUS_BADGE[detail.item.status ?? ''] ?? 'badge-gray'}`}>{detail.item.status ?? '-'}</span></div>
+                    <div><span className="text-muted-foreground">{t('detail_m_per_roll', 'M/roll')}:</span> {detail.item.m_per_roll ?? '-'}M</div>
+                    <div><span className="text-muted-foreground">{t('detail_kg_per_roll', 'KG/roll')}:</span> {detail.item.kg_per_roll ?? '-'}kg</div>
                   </div>
                 </div>
 
                 <div className="card-elevated p-4 space-y-2">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold">{t('aliases_title', { n: detail.aliases.length })}</h3>
-                    <button className="text-xs text-primary hover:underline">{t('add_alias')}</button>
+                    <h3 className="text-sm font-semibold">{t('aliases_title', 'Aliases ({n})', { n: detail.aliases.length })}</h3>
+                    <button className="text-xs text-primary hover:underline">{t('add_alias', '+ Add')}</button>
                   </div>
                   {detail.aliases.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">{t('no_aliases')}</p>
+                    <p className="text-xs text-muted-foreground">{t('no_aliases', 'No aliases yet')}</p>
                   ) : (
                     <div className="space-y-1.5">
                       {detail.aliases.map((alias) => (
@@ -231,9 +231,9 @@ export default function MasterItemsPage() {
                 </div>
 
                 <div className="card-elevated p-4 space-y-2">
-                  <h3 className="text-sm font-semibold">{t('colors_title', { n: detail.colors.length })}</h3>
+                  <h3 className="text-sm font-semibold">{t('colors_title', 'Colors ({n})', { n: detail.colors.length })}</h3>
                   {detail.colors.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">{t('no_colors')}</p>
+                    <p className="text-xs text-muted-foreground">{t('no_colors', 'No colors yet')}</p>
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       {detail.colors.map((color) => (

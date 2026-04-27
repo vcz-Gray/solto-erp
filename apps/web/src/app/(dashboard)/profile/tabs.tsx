@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import type { Database } from '@solto/supabase/types'
 import { User, Bell, Lock, ShieldCheck } from 'lucide-react'
 import { BasicInfoForm } from './basic-info-form'
@@ -19,14 +19,14 @@ interface ProfileTabsProps {
 type Tab = 'basic' | 'notifications' | 'password' | 'mfa'
 
 export function ProfileTabs({ profile, mfaEnforced }: ProfileTabsProps) {
-  const t = useTranslations('profile')
+  const t = useT('profile')
   const [tab, setTab] = useState<Tab>('basic')
 
   const tabs: { key: Tab; label: string; icon: typeof User }[] = [
-    { key: 'basic', label: t('basic_info'), icon: User },
-    { key: 'notifications', label: t('notifications'), icon: Bell },
-    { key: 'password', label: t('change_password'), icon: Lock },
-    { key: 'mfa', label: t('two_factor'), icon: ShieldCheck },
+    { key: 'basic', label: t('basic_info', 'Basic Info'), icon: User },
+    { key: 'notifications', label: t('notifications', 'Notifications'), icon: Bell },
+    { key: 'password', label: t('change_password', 'Change Password'), icon: Lock },
+    { key: 'mfa', label: t('two_factor', 'Two-Factor Authentication'), icon: ShieldCheck },
   ]
 
   return (

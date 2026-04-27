@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { formatNumber } from '@solto/shared'
 
 const MOCK_PARSE_RESULT = {
@@ -73,7 +73,7 @@ const WARN_KEYS: Record<string, string> = {
 }
 
 export default function POParsePage() {
-  const t = useTranslations('po_parse')
+  const t = useT('po_parse')
 
   const result = MOCK_PARSE_RESULT
   const [lineStatuses, setLineStatuses] = useState<Record<number, 'confirmed' | 'editing' | 'pending'>>(
@@ -97,12 +97,12 @@ export default function POParsePage() {
   return (
     <div className="flex h-full">
       <div className="w-1/2 border-r p-6 overflow-y-auto">
-        <h2 className="text-lg font-semibold mb-4">{t('original')}</h2>
+        <h2 className="text-lg font-semibold mb-4">{t('original', 'Original PO')}</h2>
         <div className="rounded-xl border bg-muted/30 p-6 min-h-[400px] flex items-center justify-center">
           <div className="text-center space-y-3">
             <span className="text-4xl">📄</span>
             <p className="text-sm font-medium">{result.filename}</p>
-            <p className="text-xs text-muted-foreground">{t('viewer_placeholder')}</p>
+            <p className="text-xs text-muted-foreground">{t('viewer_placeholder', 'PDF viewer (coming)')}</p>
             <div className="text-left bg-card rounded p-4 text-sm font-mono space-y-1 mt-4">
               <p className="font-bold">D&apos;LUXE GROUP LIMITED</p>
               <p>PO: {result.po_number}</p>
@@ -121,17 +121,17 @@ export default function POParsePage() {
       <div className="w-1/2 p-6 overflow-y-auto">
         <div className="space-y-6">
           <div>
-            <h2 className="text-lg font-semibold mb-4">{t('parsed_result')}</h2>
+            <h2 className="text-lg font-semibold mb-4">{t('parsed_result', 'Parsed result')}</h2>
             <div className="grid grid-cols-2 gap-3">
-              <InfoField label={t('sp_match')} value={result.sp_name} confidence={result.sp_confidence} />
-              <InfoField label={t('po_number')} value={result.po_number} />
-              <InfoField label={t('brand_label')} value={result.brand} />
-              <InfoField label={t('method_label')} value={`${result.parse_method} (${Math.round(result.parse_confidence * 100)}%)`} />
+              <InfoField label={t('sp_match', 'SP')} value={result.sp_name} confidence={result.sp_confidence} />
+              <InfoField label={t('po_number', 'PO #')} value={result.po_number} />
+              <InfoField label={t('brand_label', 'Brand')} value={result.brand} />
+              <InfoField label={t('method_label', 'Parse method')} value={`${result.parse_method} (${Math.round(result.parse_confidence * 100)}%)`} />
             </div>
           </div>
 
           <div>
-            <h3 className="font-semibold mb-3">{t('lines_title', { n: result.lines.length })}</h3>
+            <h3 className="font-semibold mb-3">{t('lines_title', 'Line items ({n})', { n: result.lines.length })}</h3>
             <div className="space-y-4">
               {result.lines.map((line) => (
                 <div
@@ -149,7 +149,7 @@ export default function POParsePage() {
 
                   <div className="grid grid-cols-2 gap-3 mt-3">
                     <div>
-                      <p className="text-xs text-muted-foreground mb-1">{t('col_item')}</p>
+                      <p className="text-xs text-muted-foreground mb-1">{t('col_item', 'Item match')}</p>
                       {line.match_status === 'auto' && line.matched_item ? (
                         <div className="flex items-center gap-2">
                           <span className="text-green-600">✅</span>
@@ -160,7 +160,7 @@ export default function POParsePage() {
                         <div className="space-y-2">
                           <div className="flex items-center gap-2">
                             <span className="text-yellow-600">⚠️</span>
-                            <span className="text-sm text-yellow-700">{t('low_conf_msg', { pct: Math.round(line.match_confidence * 100) })}</span>
+                            <span className="text-sm text-yellow-700">{t('low_conf_msg', 'Confidence {pct}% — selection needed', { pct: Math.round(line.match_confidence * 100) })}</span>
                           </div>
                           {'suggestions' in line && line.suggestions && (
                             <div className="space-y-1 ml-6">
@@ -178,7 +178,7 @@ export default function POParsePage() {
                                   <span className="text-xs text-muted-foreground ml-2">({Math.round(s.similarity * 100)}%)</span>
                                 </button>
                               ))}
-                              <button className="text-xs text-primary hover:underline ml-3">{t('search_directly')}</button>
+                              <button className="text-xs text-primary hover:underline ml-3">{t('search_directly', 'Search directly...')}</button>
                             </div>
                           )}
                         </div>
@@ -186,7 +186,7 @@ export default function POParsePage() {
                     </div>
 
                     <div>
-                      <p className="text-xs text-muted-foreground mb-1">{t('col_color')}</p>
+                      <p className="text-xs text-muted-foreground mb-1">{t('col_color', 'Color')}</p>
                       {line.color_confidence >= 0.85 ? (
                         <div className="flex items-center gap-2">
                           <span className="text-green-600">✅</span>
@@ -197,7 +197,7 @@ export default function POParsePage() {
                           <div className="flex items-center gap-2">
                             <span className="text-yellow-600">⚠️</span>
                             <span className="text-sm">
-                              &quot;{line.raw_color}&quot; — {t('chinese_detected')}
+                              &quot;{line.raw_color}&quot; — {t('chinese_detected', 'Chinese detected')}
                             </span>
                           </div>
                           {'color_suggestions' in line && line.color_suggestions && (
@@ -228,14 +228,14 @@ export default function POParsePage() {
                   </div>
 
                   <div className="flex items-center gap-6 mt-3 text-sm">
-                    <span>{t('qty_label')}: <strong>{formatNumber(line.qty)}m</strong></span>
-                    <span>{t('price_label')}: <strong>${line.unit_price}</strong></span>
-                    {line.division && <span>{t('division_label')}: <strong>{line.division}</strong></span>}
+                    <span>{t('qty_label', 'Qty')}: <strong>{formatNumber(line.qty)}m</strong></span>
+                    <span>{t('price_label', 'Unit price')}: <strong>${line.unit_price}</strong></span>
+                    {line.division && <span>{t('division_label', 'Division')}: <strong>{line.division}</strong></span>}
                     <div className="flex-1" />
                     <span className={`text-xs px-2 py-0.5 rounded ${
                       lineStatuses[line.line_number] === 'confirmed' ? 'badge-green' : 'badge-yellow'
                     }`}>
-                      {lineStatuses[line.line_number] === 'confirmed' ? t('status_confirmed') : t('status_needs_check')}
+                      {lineStatuses[line.line_number] === 'confirmed' ? t('status_confirmed', '✅ Confirmed') : t('status_needs_check', '⏳ Needs check')}
                     </span>
                   </div>
 
@@ -258,13 +258,13 @@ export default function POParsePage() {
               disabled={!allConfirmed}
               className="h-10 px-6 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50"
             >
-              {allConfirmed ? t('approve_to_weekly') : t('needs_count', { n: needsCount })}
+              {allConfirmed ? t('approve_to_weekly', 'Approve all → Weekly') : t('needs_count', '{n} need confirmation', { n: needsCount })}
             </button>
             <button className="h-10 px-4 rounded-md border text-sm hover:bg-muted">
-              {t('reparse')}
+              {t('reparse', 'Re-parse')}
             </button>
             <button className="h-10 px-4 rounded-md border text-sm hover:bg-muted">
-              {t('manual_input')}
+              {t('manual_input', 'Switch to manual input')}
             </button>
           </div>
         </div>

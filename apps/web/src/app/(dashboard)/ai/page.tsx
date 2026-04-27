@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 
 interface Message {
   role: 'user' | 'assistant'
@@ -17,7 +17,7 @@ const SUGGESTED_KEYS = [
   'q_ml_recolor',
 ] as const
 
-function getMockResponse(question: string, _t: (k: string) => string): string {
+function getMockResponse(question: string, _t: (k: string, en?: string) => string): string {
   if (question.toLowerCase().includes('margin') || question.includes('마진') || question.includes('利润') || question.toLowerCase().includes('lợi nhuận')) {
     return `Q1 brand margin (sample):
 
@@ -51,7 +51,7 @@ Total 206m, est. recolor cost: $450`
 }
 
 export default function AIPage() {
-  const t = useTranslations('ai_assistant')
+  const t = useT('ai_assistant')
 
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -80,15 +80,15 @@ export default function AIPage() {
   return (
     <div className="flex flex-col h-full">
       <div className="p-6 pb-0">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('subtitle')}</p>
+        <h1 className="text-2xl font-bold">{t('title', 'AI Assistant')}</h1>
+        <p className="text-sm text-muted-foreground">{t('subtitle', 'Ask anything in natural language (MCP-based).')}</p>
       </div>
 
       {messages.length === 0 && (
         <div className="flex-1 flex items-center justify-center p-6">
           <div className="max-w-lg text-center space-y-6">
             <span className="text-5xl">🤖</span>
-            <p className="text-muted-foreground">{t('ask_anything')}</p>
+            <p className="text-muted-foreground">{t('ask_anything', 'Ask anything')}</p>
             <div className="grid grid-cols-2 gap-2">
               {SUGGESTED_KEYS.map((key) => (
                 <button
@@ -120,7 +120,7 @@ export default function AIPage() {
           {isLoading && (
             <div className="flex justify-start">
               <div className="bg-muted rounded-lg px-4 py-3 text-sm text-muted-foreground">
-                {t('analyzing')}
+                {t('analyzing', '🤖 Analyzing...')}
               </div>
             </div>
           )}
@@ -136,7 +136,7 @@ export default function AIPage() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={t('input_placeholder')}
+            placeholder={t('input_placeholder', 'Type your question...')}
             className="flex-1 h-10 rounded-md border border-input bg-background px-4 text-sm"
             disabled={isLoading}
           />
@@ -145,7 +145,7 @@ export default function AIPage() {
             disabled={!input.trim() || isLoading}
             className="h-10 px-6 rounded-md bg-primary text-primary-foreground text-sm disabled:opacity-50"
           >
-            {t('send')}
+            {t('send', 'Send')}
           </button>
         </form>
       </div>

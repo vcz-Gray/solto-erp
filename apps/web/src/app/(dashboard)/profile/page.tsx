@@ -1,13 +1,13 @@
 import { redirect } from 'next/navigation'
 import { createServerSupabaseClient } from '@solto/supabase/server'
 import type { Database } from '@solto/supabase/types'
-import { getTranslations } from 'next-intl/server'
+import { getT } from '@/i18n/use-t';
 import { ProfileTabs } from './tabs'
 
 type ProfileRow = Database['public']['Tables']['user_profiles']['Row']
 
 export default async function ProfilePage() {
-  const t = await getTranslations('profile')
+  const t = await getT('profile')
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
 
@@ -36,7 +36,7 @@ export default async function ProfilePage() {
 
   return (
     <div className="max-w-3xl mx-auto p-6">
-      <h1 className="text-2xl font-bold mb-6">{t('title')}</h1>
+      <h1 className="text-2xl font-bold mb-6">{t('title', 'My Profile')}</h1>
       <ProfileTabs profile={profile} mfaEnforced={mfaEnforced} />
     </div>
   )

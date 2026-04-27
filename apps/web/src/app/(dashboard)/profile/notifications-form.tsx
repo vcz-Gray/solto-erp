@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import type { Database } from '@solto/supabase/types'
 import { LoaderCircle, Check } from 'lucide-react'
 import { updateNotificationSettings } from '@/actions/profile'
@@ -15,8 +15,8 @@ interface NotificationSettings {
 }
 
 export function NotificationsForm({ profile }: { profile: Profile }) {
-  const t = useTranslations('profile')
-  const tCommon = useTranslations('common')
+  const t = useT('profile')
+  const tCommon = useT('common')
 
   const initial = (profile.notification_settings ?? {}) as NotificationSettings
   const [emailOn, setEmailOn] = useState(initial.email ?? true)
@@ -48,17 +48,17 @@ export function NotificationsForm({ profile }: { profile: Profile }) {
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="space-y-3">
         <Toggle
-          label={t('notification_email')}
+          label={t('notification_email', 'Email')}
           checked={emailOn}
           onChange={setEmailOn}
         />
         <Toggle
-          label={t('notification_app')}
+          label={t('notification_app', 'In-app')}
           checked={appOn}
           onChange={setAppOn}
         />
         <Toggle
-          label={t('notification_kakao')}
+          label={t('notification_kakao', 'KakaoTalk')}
           checked={kakaoOn}
           onChange={setKakaoOn}
           hint={!profile.phone ? 'Phone number required for KakaoTalk' : undefined}
@@ -71,7 +71,7 @@ export function NotificationsForm({ profile }: { profile: Profile }) {
         {saved && (
           <span className="inline-flex items-center gap-1 text-sm text-green-600">
             <Check className="h-4 w-4" />
-            {t('save_success')}
+            {t('save_success', 'Profile updated')}
           </span>
         )}
         <button
@@ -79,7 +79,7 @@ export function NotificationsForm({ profile }: { profile: Profile }) {
           disabled={busy}
           className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
-          {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : tCommon('save')}
+          {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : tCommon('save', 'Save')}
         </button>
       </div>
     </form>

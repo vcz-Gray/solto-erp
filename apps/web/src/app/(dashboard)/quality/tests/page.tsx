@@ -1,6 +1,6 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { formatDate } from '@solto/shared'
 
@@ -37,31 +37,31 @@ function TestCell({ result }: { result: string | null }) {
 }
 
 export default function TestsPage() {
-  const t = useTranslations('tests')
+  const t = useT('tests')
 
   const columns: ErpColumnDef<TestRow>[] = [
     {
       id: 'lab',
       accessorKey: 'lab',
-      header: t('col_lab'),
+      header: t('col_lab', 'Lab'),
       cell: ({ getValue }) => <span className="px-1.5 py-0.5 rounded bg-muted text-xs">{String(getValue())}</span>,
-      meta: { label: t('col_lab') },
+      meta: { label: t('col_lab', 'Lab') },
     },
-    { id: 'brand', accessorKey: 'brand', header: t('col_brand'), meta: { label: t('col_brand') } },
+    { id: 'brand', accessorKey: 'brand', header: t('col_brand', 'Brand'), meta: { label: t('col_brand', 'Brand') } },
     {
       id: 'item',
       accessorKey: 'item',
-      header: t('col_item'),
+      header: t('col_item', 'Item'),
       cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
-      meta: { label: t('col_item') },
+      meta: { label: t('col_item', 'Item') },
     },
-    { id: 'color', accessorKey: 'color', header: t('col_color'), meta: { label: t('col_color') } },
+    { id: 'color', accessorKey: 'color', header: t('col_color', 'Color'), meta: { label: t('col_color', 'Color') } },
     {
       id: 'report',
       accessorKey: 'report',
-      header: t('col_report'),
+      header: t('col_report', 'Report #'),
       cell: ({ getValue }) => <span className="text-xs font-mono">{String(getValue())}</span>,
-      meta: { label: t('col_report') },
+      meta: { label: t('col_report', 'Report #') },
     },
     { id: 'abrasion', accessorKey: 'abrasion', header: 'Abr', cell: ({ getValue }) => <TestCell result={getValue() as string | null} />, meta: { label: 'Abrasion', align: 'center' } },
     { id: 'bally', accessorKey: 'bally', header: 'Bal', cell: ({ getValue }) => <TestCell result={getValue() as string | null} />, meta: { label: 'Bally', align: 'center' } },
@@ -72,7 +72,7 @@ export default function TestsPage() {
     {
       id: 'overall',
       accessorKey: 'overall',
-      header: t('col_overall'),
+      header: t('col_overall', 'Overall'),
       cell: ({ getValue }) => {
         const v = String(getValue())
         return (
@@ -81,24 +81,24 @@ export default function TestsPage() {
           </span>
         )
       },
-      meta: { label: t('col_overall'), align: 'center' },
+      meta: { label: t('col_overall', 'Overall'), align: 'center' },
     },
     {
       id: 'date',
       accessorKey: 'date',
-      header: t('col_date'),
+      header: t('col_date', 'Date'),
       cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
-      meta: { label: t('col_date') },
+      meta: { label: t('col_date', 'Date') },
     },
   ]
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <h1 className="text-2xl font-bold">{t('title', 'Test Results')}</h1>
         <div className="flex gap-3">
-          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('register_result')}</button>
-          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('upload_pdf')}</button>
+          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('register_result', 'Register result')}</button>
+          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('upload_pdf', 'Upload PDF (OCR)')}</button>
         </div>
       </div>
 
@@ -107,7 +107,7 @@ export default function TestsPage() {
         columns={columns}
         getRowId={(row) => String(row.id)}
         getRowClassName={(row) => (row.overall === 'FAIL' ? 'bg-red-50' : '')}
-        footerExtra={<p className="text-xs text-muted-foreground">{t('footer_note')}</p>}
+        footerExtra={<p className="text-xs text-muted-foreground">{t('footer_note', '※ Phe (Phenollic Yellowing) is only performed for VN tests. Overall = PASS only if all items PASS.')}</p>}
       />
     </div>
   )

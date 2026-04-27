@@ -1,6 +1,6 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { formatDate } from '@solto/shared'
 
@@ -35,78 +35,78 @@ const STATUS_KEYS: Record<string, { key: string; color: string }> = {
 }
 
 export default function TrialsPage() {
-  const t = useTranslations('trials')
+  const t = useT('trials')
 
   const columns: ErpColumnDef<Trial>[] = [
     {
       id: 'status',
       accessorKey: 'status',
-      header: t('col_status'),
+      header: t('col_status', 'Status'),
       cell: ({ getValue }) => {
         const meta = STATUS_KEYS[String(getValue())] ?? { key: 'status_submitted', color: 'bg-gray-100' }
         return <span className={`badge-status ${meta.color}`}>{t(meta.key)}</span>
       },
-      meta: { label: t('col_status'), align: 'center' },
+      meta: { label: t('col_status', 'Status'), align: 'center' },
     },
     {
       id: 'brand',
       accessorKey: 'brand',
-      header: t('col_brand'),
+      header: t('col_brand', 'Brand'),
       cell: ({ getValue }) => (
         <span className={`badge-status ${getValue() === 'MK' ? 'badge-blue' : 'badge-purple'}`}>
           {String(getValue())}
         </span>
       ),
-      meta: { label: t('col_brand') },
+      meta: { label: t('col_brand', 'Brand') },
     },
-    { id: 'season', accessorKey: 'season', header: t('col_season'), meta: { label: t('col_season') } },
+    { id: 'season', accessorKey: 'season', header: t('col_season', 'Season'), meta: { label: t('col_season', 'Season') } },
     {
       id: 'stage',
       accessorKey: 'stage',
-      header: t('col_stage'),
+      header: t('col_stage', 'Stage'),
       cell: ({ getValue }) => <span className="text-xs">{(getValue() as string) ?? '-'}</span>,
-      meta: { label: t('col_stage') },
+      meta: { label: t('col_stage', 'Stage') },
     },
     {
       id: 'item',
       accessorKey: 'item',
-      header: t('col_item'),
+      header: t('col_item', 'Item'),
       cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
-      meta: { label: t('col_item') },
+      meta: { label: t('col_item', 'Item') },
     },
-    { id: 'color', accessorKey: 'color', header: t('col_color'), meta: { label: t('col_color') } },
+    { id: 'color', accessorKey: 'color', header: t('col_color', 'Color'), meta: { label: t('col_color', 'Color') } },
     {
       id: 'trial_num',
-      header: t('col_trial_num'),
+      header: t('col_trial_num', 'Trial #'),
       cell: ({ row }) => (
         <span>
           {row.original.trial_num}
           {row.original.type === 'LAB_DIP' ? ' L/DIP' : ' ETD'}
         </span>
       ),
-      meta: { label: t('col_trial_num'), align: 'center' },
+      meta: { label: t('col_trial_num', 'Trial #'), align: 'center' },
     },
     {
       id: 'approver',
       accessorKey: 'approver',
-      header: t('col_approver'),
+      header: t('col_approver', 'Approver'),
       cell: ({ getValue }) => {
         const v = getValue() as string | null
         return v ? <span>{v}</span> : <span className="text-muted-foreground">-</span>
       },
-      meta: { label: t('col_approver') },
+      meta: { label: t('col_approver', 'Approver') },
     },
     {
       id: 'date',
       accessorKey: 'date',
-      header: t('col_date'),
+      header: t('col_date', 'Date'),
       cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
-      meta: { label: t('col_date') },
+      meta: { label: t('col_date', 'Date') },
     },
     {
       id: 'ai_summary',
       accessorKey: 'ai_summary',
-      header: t('col_ai_summary'),
+      header: t('col_ai_summary', 'AI summary'),
       cell: ({ getValue }) => {
         const v = getValue() as string | null
         if (!v) return <span className="text-muted-foreground">-</span>
@@ -116,17 +116,17 @@ export default function TrialsPage() {
           </span>
         )
       },
-      meta: { label: t('col_ai_summary') },
+      meta: { label: t('col_ai_summary', 'AI summary') },
     },
   ]
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <h1 className="text-2xl font-bold">{t('title', 'Color Trials')}</h1>
         <div className="flex gap-3">
-          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('register')}</button>
-          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('import_comments')}</button>
+          <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('register', '+ Register trial')}</button>
+          <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">{t('import_comments', 'Import MK Comment AI')}</button>
         </div>
       </div>
 

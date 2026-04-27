@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useT } from '@/i18n/use-t';
 import { createClient } from '@solto/supabase/client';
 import { LoaderCircle, LogIn } from 'lucide-react';
 import { LanguageSwitcher } from '@/components/language-switcher';
@@ -11,8 +11,8 @@ import { LanguageSwitcher } from '@/components/language-switcher';
 export default function LoginPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
-    const tAuth = useTranslations('auth');
-    const tCommon = useTranslations('common');
+    const tAuth = useT('auth');
+    const tCommon = useT('common');
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -32,7 +32,7 @@ export default function LoginPage() {
 
         if (authError || !data.user) {
             const msg = authError?.message ?? '';
-            setError(msg.includes('Invalid login') ? tAuth('invalid_credentials') : msg);
+            setError(msg.includes('Invalid login') ? tAuth('invalid_credentials', 'Invalid email or password') : msg);
             setLoading(false);
             return;
         }
@@ -49,11 +49,11 @@ export default function LoginPage() {
                 await supabase.auth.signOut();
                 setError(
                     profile.rejection_reason
-                        ? tAuth('rejected_with_reason').replace(
+                        ? tAuth('rejected_with_reason', 'Rejected: {reason}').replace(
                               '{reason}',
                               profile.rejection_reason,
                           )
-                        : tAuth('rejected'),
+                        : tAuth('rejected', 'Your registration was rejected'),
                 );
                 setLoading(false);
                 return;
@@ -118,14 +118,14 @@ export default function LoginPage() {
                 <form onSubmit={handleLogin} className="space-y-4">
                     <div className="space-y-2">
                         <label htmlFor="email" className="text-sm font-medium">
-                            {tAuth('email')}
+                            {tAuth('email', 'Email')}
                         </label>
                         <input
                             id="email"
                             type="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            placeholder={tAuth('email_placeholder')}
+                            placeholder={tAuth('email_placeholder', 'name@solto.biz')}
                             required
                             className="flex h-10 w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         />
@@ -134,13 +134,13 @@ export default function LoginPage() {
                     <div className="space-y-2">
                         <div className="flex items-center justify-between">
                             <label htmlFor="password" className="text-sm font-medium">
-                                {tAuth('password')}
+                                {tAuth('password', 'Password')}
                             </label>
                             <Link
                                 href="/forgot-password"
                                 className="text-xs text-blue-400 hover:text-blue-300 hover:underline"
                             >
-                                {tAuth('forgot_password')}
+                                {tAuth('forgot_password', 'Forgot password?')}
                             </Link>
                         </div>
                         <input
@@ -165,16 +165,16 @@ export default function LoginPage() {
                         ) : (
                             <div className="flex items-center justify-center gap-2">
                                 <LogIn className="size-4" />
-                                <span>{tAuth('sign_in').toUpperCase()}</span>
+                                <span>{tAuth('sign_in', 'Sign In').toUpperCase()}</span>
                             </div>
                         )}
                     </button>
                 </form>
 
                 <p className="text-center text-sm text-white/80">
-                    {tAuth('no_account')}{' '}
+                    {tAuth('no_account', 'Don\'t have an account?')}{' '}
                     <Link href="/register" className="font-bold text-blue-500 hover:underline">
-                        {tAuth('sign_up')}
+                        {tAuth('sign_up', 'Sign Up')}
                     </Link>
                 </p>
             </div>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import type { Database } from '@solto/supabase/types'
 import {
   CheckCircle2,
@@ -59,8 +59,8 @@ const ROLE_OPTIONS = [
 ]
 
 export function UsersAdminClient({ users, departments, systemMfa }: Props) {
-  const t = useTranslations('user_mgmt')
-  const tCommon = useTranslations('common')
+  const t = useT('user_mgmt')
+  const tCommon = useT('common')
   const [tab, setTab] = useState<Tab>('pending')
   const [policyOpen, setPolicyOpen] = useState(false)
 
@@ -79,10 +79,10 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
   }, [users])
 
   const tabs: { key: Tab; label: string; count: number }[] = [
-    { key: 'pending', label: t('tab_pending'), count: groups.pending.length },
-    { key: 'active', label: t('tab_active'), count: groups.active.length },
-    { key: 'rejected', label: t('tab_rejected'), count: groups.rejected.length },
-    { key: 'inactive', label: t('tab_inactive'), count: groups.inactive.length },
+    { key: 'pending', label: t('tab_pending', 'Pending'), count: groups.pending.length },
+    { key: 'active', label: t('tab_active', 'Active'), count: groups.active.length },
+    { key: 'rejected', label: t('tab_rejected', 'Rejected'), count: groups.rejected.length },
+    { key: 'inactive', label: t('tab_inactive', 'Inactive'), count: groups.inactive.length },
   ]
 
   return (
@@ -110,7 +110,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
           className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-muted"
         >
           <Settings className="h-3.5 w-3.5" />
-          {t('system_mfa_policy')}
+          {t('system_mfa_policy', 'System MFA Policy')}
         </button>
       </div>
 
@@ -139,7 +139,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
     const [rejectTarget, setRejectTarget] = useState<User | null>(null)
 
     if (users.length === 0) {
-      return <Empty msg={t('tab_pending') + ' — ' + tCommon('no_data')} />
+      return <Empty msg={t('tab_pending', 'Pending') + ' — ' + tCommon('no_data', 'No data')} />
     }
 
     return (
@@ -148,7 +148,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
           <table className="erp-table">
             <thead>
               <tr>
-                <Th>{tCommon('search')}</Th>
+                <Th>{tCommon('search', 'Search')}</Th>
                 <Th>Email</Th>
                 <Th>Created</Th>
                 <Th>Locale</Th>
@@ -171,14 +171,14 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
                         className="inline-flex h-7 items-center gap-1 rounded bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
                       >
                         <CheckCircle2 className="h-3 w-3" />
-                        {t('approve')}
+                        {t('approve', 'Approve')}
                       </button>
                       <button
                         onClick={() => setRejectTarget(u)}
                         className="inline-flex h-7 items-center gap-1 rounded border px-2.5 text-xs font-medium hover:bg-muted"
                       >
                         <XCircle className="h-3 w-3" />
-                        {t('reject')}
+                        {t('reject', 'Reject')}
                       </button>
                     </div>
                   </Td>
@@ -207,7 +207,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
     const [deactivateTarget, setDeactivateTarget] = useState<User | null>(null)
 
     if (users.length === 0) {
-      return <Empty msg={t('tab_active') + ' — ' + tCommon('no_data')} />
+      return <Empty msg={t('tab_active', 'Active') + ' — ' + tCommon('no_data', 'No data')} />
     }
 
     const handleToggleMfa = async (u: User) => {
@@ -277,7 +277,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
                     <div className="flex justify-center gap-1">
                       <button
                         onClick={() => handleToggleMfa(u)}
-                        title={u.mfa_required ? t('remove_mfa') : t('force_mfa')}
+                        title={u.mfa_required ? t('remove_mfa', 'Remove MFA requirement') : t('force_mfa', 'Require MFA')}
                         className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-muted"
                       >
                         {u.mfa_required ? (
@@ -289,7 +289,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
                       {(u.mfa_totp_enabled || u.mfa_email_enabled) && (
                         <button
                           onClick={() => handleResetMfa(u)}
-                          title={t('reset_mfa')}
+                          title={t('reset_mfa', 'Reset MFA')}
                           className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-muted"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
@@ -297,7 +297,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
                       )}
                       <button
                         onClick={() => setDeactivateTarget(u)}
-                        title={t('deactivate')}
+                        title={t('deactivate', 'Deactivate')}
                         className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-red-50 text-red-600"
                       >
                         <UserX className="h-3.5 w-3.5" />
@@ -322,7 +322,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
 
   // --------------------------------------------------------
   function RejectedTable({ users }: { users: User[] }) {
-    if (users.length === 0) return <Empty msg={t('tab_rejected') + ' — ' + tCommon('no_data')} />
+    if (users.length === 0) return <Empty msg={t('tab_rejected', 'Rejected') + ' — ' + tCommon('no_data', 'No data')} />
 
     return (
       <div className="card-elevated">
@@ -331,7 +331,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
             <tr>
               <Th>Name</Th>
               <Th>Email</Th>
-              <Th>{t('rejection_reason')}</Th>
+              <Th>{t('rejection_reason', 'Rejection Reason')}</Th>
               <Th>Rejected at</Th>
             </tr>
           </thead>
@@ -352,7 +352,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
 
   // --------------------------------------------------------
   function InactiveTable({ users }: { users: User[] }) {
-    if (users.length === 0) return <Empty msg={t('tab_inactive') + ' — ' + tCommon('no_data')} />
+    if (users.length === 0) return <Empty msg={t('tab_inactive', 'Inactive') + ' — ' + tCommon('no_data', 'No data')} />
 
     const handleReactivate = async (u: User) => {
       if (!confirm(`Reactivate ${u.display_name || u.email}?`)) return
@@ -367,7 +367,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
               <Th>Name</Th>
               <Th>Email</Th>
               <Th>Role</Th>
-              <Th>{t('deactivation_reason')}</Th>
+              <Th>{t('deactivation_reason', 'Deactivation Reason')}</Th>
               <Th>Deactivated</Th>
               <Th align="center">Action</Th>
             </tr>
@@ -385,7 +385,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
                     onClick={() => handleReactivate(u)}
                     className="inline-flex h-7 items-center rounded border px-3 text-xs font-medium hover:bg-muted"
                   >
-                    {t('reactivate')}
+                    {t('reactivate', 'Reactivate')}
                   </button>
                 </Td>
               </tr>
@@ -410,8 +410,8 @@ function ApproveModal({
   departments: Dept[]
   onClose: () => void
 }) {
-  const t = useTranslations('user_mgmt')
-  const tCommon = useTranslations('common')
+  const t = useT('user_mgmt')
+  const tCommon = useT('common')
   const [role, setRole] = useState('viewer')
   const [departmentId, setDepartmentId] = useState<string>('')
   const [jobTitle, setJobTitle] = useState('')
@@ -439,9 +439,9 @@ function ApproveModal({
   }
 
   return (
-    <Modal title={`${t('approve')}: ${user.email}`} onClose={onClose}>
+    <Modal title={`${t('approve', 'Approve')}: ${user.email}`} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Field label={t('select_role')} required>
+        <Field label={t('select_role', 'Select role')} required>
           <select
             value={role}
             onChange={(e) => setRole(e.target.value)}
@@ -475,7 +475,7 @@ function ApproveModal({
           </select>
         </Field>
 
-        <Field label={t('select_department')}>
+        <Field label={t('select_department', 'Select department')}>
           <select
             value={departmentId}
             onChange={(e) => setDepartmentId(e.target.value)}
@@ -519,14 +519,14 @@ function ApproveModal({
             onClick={onClose}
             className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted"
           >
-            {tCommon('cancel')}
+            {tCommon('cancel', 'Cancel')}
           </button>
           <button
             type="submit"
             disabled={busy}
             className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
-            {busy ? '...' : t('approve_with_role')}
+            {busy ? '...' : t('approve_with_role', 'Approve with role')}
           </button>
         </div>
       </form>
@@ -541,8 +541,8 @@ function RejectModal({
   user: Database['public']['Tables']['user_profiles']['Row']
   onClose: () => void
 }) {
-  const t = useTranslations('user_mgmt')
-  const tCommon = useTranslations('common')
+  const t = useT('user_mgmt')
+  const tCommon = useT('common')
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -561,13 +561,13 @@ function RejectModal({
   }
 
   return (
-    <Modal title={`${t('reject')}: ${user.email}`} onClose={onClose}>
+    <Modal title={`${t('reject', 'Reject')}: ${user.email}`} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Field label={t('rejection_reason')} required>
+        <Field label={t('rejection_reason', 'Rejection Reason')} required>
           <textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder={t('rejection_reason_placeholder')}
+            placeholder={t('rejection_reason_placeholder', 'Reason for rejecting this registration')}
             rows={3}
             required
             className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -582,14 +582,14 @@ function RejectModal({
             onClick={onClose}
             className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted"
           >
-            {tCommon('cancel')}
+            {tCommon('cancel', 'Cancel')}
           </button>
           <button
             type="submit"
             disabled={busy || !reason.trim()}
             className="inline-flex h-9 items-center rounded-md bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
-            {busy ? '...' : t('reject')}
+            {busy ? '...' : t('reject', 'Reject')}
           </button>
         </div>
       </form>
@@ -604,8 +604,8 @@ function DeactivateModal({
   user: Database['public']['Tables']['user_profiles']['Row']
   onClose: () => void
 }) {
-  const t = useTranslations('user_mgmt')
-  const tCommon = useTranslations('common')
+  const t = useT('user_mgmt')
+  const tCommon = useT('common')
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -624,17 +624,17 @@ function DeactivateModal({
   }
 
   return (
-    <Modal title={`${t('deactivate')}: ${user.display_name || user.email}`} onClose={onClose}>
+    <Modal title={`${t('deactivate', 'Deactivate')}: ${user.display_name || user.email}`} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <p className="text-xs text-muted-foreground">
           User data (orders, comments, etc.) will be preserved. The user will be signed out
           immediately and cannot log in until reactivated.
         </p>
-        <Field label={t('deactivation_reason')} required>
+        <Field label={t('deactivation_reason', 'Deactivation Reason')} required>
           <textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder={t('deactivation_reason_placeholder')}
+            placeholder={t('deactivation_reason_placeholder', 'e.g. Resigned, Leave of absence')}
             rows={3}
             required
             className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -649,14 +649,14 @@ function DeactivateModal({
             onClick={onClose}
             className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted"
           >
-            {tCommon('cancel')}
+            {tCommon('cancel', 'Cancel')}
           </button>
           <button
             type="submit"
             disabled={busy || !reason.trim()}
             className="inline-flex h-9 items-center rounded-md bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
-            {busy ? '...' : t('deactivate')}
+            {busy ? '...' : t('deactivate', 'Deactivate')}
           </button>
         </div>
       </form>
@@ -673,8 +673,8 @@ function SystemMfaPolicyModal({
   roles: string[]
   onClose: () => void
 }) {
-  const t = useTranslations('user_mgmt')
-  const tCommon = useTranslations('common')
+  const t = useT('user_mgmt')
+  const tCommon = useT('common')
   const [requiredForAll, setRequiredForAll] = useState(initial.requiredForAll)
   const [requiredRoles, setRequiredRoles] = useState<string[]>(initial.requiredRoles)
   const [busy, setBusy] = useState(false)
@@ -700,7 +700,7 @@ function SystemMfaPolicyModal({
   }
 
   return (
-    <Modal title={t('system_mfa_policy')} onClose={onClose}>
+    <Modal title={t('system_mfa_policy', 'System MFA Policy')} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <label className="flex items-center gap-2 cursor-pointer">
           <input
@@ -709,12 +709,12 @@ function SystemMfaPolicyModal({
             onChange={(e) => setRequiredForAll(e.target.checked)}
             className="h-4 w-4"
           />
-          <span className="text-sm font-medium">{t('mfa_required_for_all')}</span>
+          <span className="text-sm font-medium">{t('mfa_required_for_all', 'Require MFA for all users')}</span>
         </label>
 
         {!requiredForAll && (
           <div>
-            <p className="text-sm font-medium mb-2">{t('mfa_required_for_roles')}</p>
+            <p className="text-sm font-medium mb-2">{t('mfa_required_for_roles', 'Require MFA for these roles')}</p>
             <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto border rounded-md p-2">
               {roles.map((r) => (
                 <label key={r} className="flex items-center gap-2 text-xs cursor-pointer">
@@ -739,14 +739,14 @@ function SystemMfaPolicyModal({
             onClick={onClose}
             className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted"
           >
-            {tCommon('cancel')}
+            {tCommon('cancel', 'Cancel')}
           </button>
           <button
             type="submit"
             disabled={busy}
             className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
-            {busy ? '...' : tCommon('save')}
+            {busy ? '...' : tCommon('save', 'Save')}
           </button>
         </div>
       </form>

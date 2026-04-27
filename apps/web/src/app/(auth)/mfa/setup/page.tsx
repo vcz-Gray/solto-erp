@@ -17,7 +17,7 @@
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { LoaderCircle, ShieldCheck, Copy, Check, KeyRound, Mail } from 'lucide-react'
 import {
   enrollTotp,
@@ -34,8 +34,8 @@ const EMAIL_OTP_TTL_SEC = 600
 export default function MfaSetupPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const tAuth = useTranslations('auth')
-  const tCommon = useTranslations('common')
+  const tAuth = useT('auth')
+  const tCommon = useT('common')
 
   const [step, setStep] = useState<Step>('choose')
   const [addOtp, setAddOtp] = useState(false)
@@ -140,7 +140,7 @@ export default function MfaSetupPage() {
     const r = await verifyMfa({ method: 'EMAIL', code })
     if (!r.success) {
       setBusy(false)
-      setError(tAuth('mfa_invalid_code'))
+      setError(tAuth('mfa_invalid_code', 'Invalid code, please try again'))
       return
     }
     await markMfaSetupCompleted()
@@ -157,7 +157,7 @@ export default function MfaSetupPage() {
     const r = await verifyTotpEnrollment(code)
     setBusy(false)
     if (!r.success) {
-      setError(tAuth('mfa_invalid_code'))
+      setError(tAuth('mfa_invalid_code', 'Invalid code, please try again'))
       return
     }
     setBackupCodes(r.data.backupCodes)
@@ -188,12 +188,12 @@ export default function MfaSetupPage() {
       <div className="w-full max-w-md space-y-6 p-6 flex-1 flex flex-col justify-center">
         <div className="flex flex-col items-center justify-center space-y-4">
           <ShieldCheck className="h-10 w-10 text-blue-400" />
-          <h2 className="text-lg font-semibold">{tAuth('mfa_setup_title')}</h2>
+          <h2 className="text-lg font-semibold">{tAuth('mfa_setup_title', 'Set up two-factor authentication')}</h2>
         </div>
 
         {step === 'choose' && (
           <div className="space-y-4">
-            <p className="text-sm text-white/80 text-center">{tAuth('mfa_setup_choose_desc')}</p>
+            <p className="text-sm text-white/80 text-center">{tAuth('mfa_setup_choose_desc', 'Email verification is enabled by default. Would you like to also add an authenticator app for OTP?')}</p>
 
             {/* Email — 디폴트, 비활성 체크박스 */}
             <label className="flex items-start gap-3 rounded-lg border border-white/10 bg-white/5 p-4 opacity-90 cursor-not-allowed">
@@ -205,9 +205,9 @@ export default function MfaSetupPage() {
               />
               <div className="flex-1">
                 <div className="flex items-center gap-2 font-medium">
-                  <Mail className="h-4 w-4" /> {tAuth('mfa_method_email')}
+                  <Mail className="h-4 w-4" /> {tAuth('mfa_method_email', 'Email code')}
                 </div>
-                <p className="text-xs text-white/60 mt-1">{tAuth('mfa_method_email_desc')}</p>
+                <p className="text-xs text-white/60 mt-1">{tAuth('mfa_method_email_desc', '6-digit code sent to your email each login')}</p>
                 <p className="text-xs text-green-400 mt-1">{tAuth('mfa_email_default_label')}</p>
               </div>
             </label>
@@ -222,10 +222,10 @@ export default function MfaSetupPage() {
               />
               <div className="flex-1">
                 <div className="flex items-center gap-2 font-medium">
-                  <KeyRound className="h-4 w-4" /> {tAuth('mfa_method_totp')}
+                  <KeyRound className="h-4 w-4" /> {tAuth('mfa_method_totp', 'Authenticator app (TOTP)')}
                 </div>
-                <p className="text-xs text-white/60 mt-1">{tAuth('mfa_method_totp_desc')}</p>
-                <p className="text-xs text-white/50 mt-1 italic">{tAuth('mfa_totp_optional_hint')}</p>
+                <p className="text-xs text-white/60 mt-1">{tAuth('mfa_method_totp_desc', 'Google Authenticator, Authy, 1Password — works offline')}</p>
+                <p className="text-xs text-white/50 mt-1 italic">{tAuth('mfa_totp_optional_hint', 'Optional — faster and more secure if you have an authenticator app.')}</p>
               </div>
             </label>
 
@@ -234,7 +234,7 @@ export default function MfaSetupPage() {
               onClick={handleContinue}
               className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
             >
-              {tCommon('next')}
+              {tCommon('next', 'Next')}
             </button>
           </div>
         )}
@@ -243,12 +243,12 @@ export default function MfaSetupPage() {
           <form onSubmit={handleVerifyEmail} className="space-y-4">
             <div className="flex items-center justify-center gap-2 text-xs text-white/60">
               <Mail className="h-3.5 w-3.5" />
-              <span>{tAuth('mfa_method_email')}</span>
+              <span>{tAuth('mfa_method_email', 'Email code')}</span>
             </div>
 
             <div className="space-y-2 text-center">
               {emailSending ? (
-                <p className="text-xs text-white/60">{tAuth('mfa_email_sending')}</p>
+                <p className="text-xs text-white/60">{tAuth('mfa_email_sending', 'Sending verification code to your email...')}</p>
               ) : !emailSentAt ? (
                 <button
                   type="button"
@@ -256,16 +256,16 @@ export default function MfaSetupPage() {
                   className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-md border border-white/20 bg-white/5 text-xs hover:bg-white/10"
                 >
                   <Mail className="h-3.5 w-3.5" />
-                  {tAuth('mfa_send_email_code')}
+                  {tAuth('mfa_send_email_code', 'Send code to email')}
                 </button>
               ) : isExpired ? (
-                <p className="text-xs text-red-400">⚠ {tAuth('mfa_email_expired')}</p>
+                <p className="text-xs text-red-400">⚠ {tAuth('mfa_email_expired', 'Code expired. Please resend.')}</p>
               ) : (
                 <p className="text-xs text-green-400">
-                  ✓ {tAuth('mfa_email_sent_short')}
+                  ✓ {tAuth('mfa_email_sent_short', 'Code sent')}
                   {remainingSec !== null && (
                     <span className="ml-1.5 font-mono text-white/70">
-                      {tAuth('mfa_email_remaining', { time: formatRemaining(remainingSec) })}
+                      {tAuth('mfa_email_remaining', '· {time} left', { time: formatRemaining(remainingSec) })}
                     </span>
                   )}
                 </p>
@@ -277,14 +277,14 @@ export default function MfaSetupPage() {
                   disabled={emailSending}
                   className="text-xs text-blue-400 hover:underline"
                 >
-                  {tAuth('mfa_resend_email')}
+                  {tAuth('mfa_resend_email', 'Resend code')}
                 </button>
               )}
             </div>
 
             <div className="space-y-2">
               <label htmlFor="code" className="text-sm font-medium">
-                {tAuth('mfa_code')}
+                {tAuth('mfa_code', 'Authentication code')}
               </label>
               <input
                 id="code"
@@ -294,7 +294,7 @@ export default function MfaSetupPage() {
                 autoComplete="one-time-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder={tAuth('mfa_code_placeholder')}
+                placeholder={tAuth('mfa_code_placeholder', '6-digit code')}
                 required
                 autoFocus
                 disabled={!emailSentAt}
@@ -309,7 +309,7 @@ export default function MfaSetupPage() {
               disabled={busy || code.length !== 6 || !emailSentAt}
               className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
-              {busy ? <LoaderCircle className="text-white/80 animate-spin" /> : tAuth('mfa_verify')}
+              {busy ? <LoaderCircle className="text-white/80 animate-spin" /> : tAuth('mfa_verify', 'Verify')}
             </button>
 
             <button
@@ -317,7 +317,7 @@ export default function MfaSetupPage() {
               onClick={() => setStep('choose')}
               className="text-xs text-white/60 hover:text-white/90 w-full text-center"
             >
-              {tCommon('back')}
+              {tCommon('back', 'Back')}
             </button>
           </form>
         )}
@@ -326,12 +326,12 @@ export default function MfaSetupPage() {
           <form onSubmit={handleVerifyTotp} className="space-y-4">
             <div className="flex items-center justify-center gap-2 text-xs text-white/60">
               <KeyRound className="h-3.5 w-3.5" />
-              <span>{tAuth('mfa_method_totp')}</span>
+              <span>{tAuth('mfa_method_totp', 'Authenticator app (TOTP)')}</span>
             </div>
             <ol className="text-xs text-white/70 list-decimal list-inside space-y-1 px-2">
-              <li>{tAuth('mfa_otp_step_1')}</li>
-              <li>{tAuth('mfa_otp_step_2')}</li>
-              <li>{tAuth('mfa_otp_step_3')}</li>
+              <li>{tAuth('mfa_otp_step_1', 'Install Google Authenticator, Authy, or 1Password.')}</li>
+              <li>{tAuth('mfa_otp_step_2', 'Scan the QR code below with the app.')}</li>
+              <li>{tAuth('mfa_otp_step_3', 'Enter the 6-digit code shown in the app.')}</li>
             </ol>
 
             {enrolling || !enrollment ? (
@@ -345,7 +345,7 @@ export default function MfaSetupPage() {
                 </div>
 
                 <details className="text-xs text-white/60">
-                  <summary className="cursor-pointer hover:text-white/90">{tAuth('mfa_manual_key')}</summary>
+                  <summary className="cursor-pointer hover:text-white/90">{tAuth('mfa_manual_key', 'Or enter this key manually')}</summary>
                   <code className="block mt-2 text-xs font-mono bg-white/5 border border-white/10 rounded px-3 py-2 break-all">
                     {enrollment.secret}
                   </code>
@@ -353,7 +353,7 @@ export default function MfaSetupPage() {
 
                 <div className="space-y-2">
                   <label htmlFor="totp-code" className="text-sm font-medium">
-                    {tAuth('mfa_code')}
+                    {tAuth('mfa_code', 'Authentication code')}
                   </label>
                   <input
                     id="totp-code"
@@ -363,7 +363,7 @@ export default function MfaSetupPage() {
                     autoComplete="one-time-code"
                     value={code}
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder={tAuth('mfa_code_placeholder')}
+                    placeholder={tAuth('mfa_code_placeholder', '6-digit code')}
                     required
                     autoFocus
                     className="flex h-10 w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-center text-lg tracking-widest font-mono ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -377,7 +377,7 @@ export default function MfaSetupPage() {
                   disabled={busy || code.length !== 6}
                   className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
-                  {busy ? <LoaderCircle className="text-white/80 animate-spin" /> : tAuth('mfa_verify')}
+                  {busy ? <LoaderCircle className="text-white/80 animate-spin" /> : tAuth('mfa_verify', 'Verify')}
                 </button>
               </>
             )}
@@ -387,7 +387,7 @@ export default function MfaSetupPage() {
               onClick={() => setStep('choose')}
               className="text-xs text-white/60 hover:text-white/90 w-full text-center"
             >
-              {tCommon('back')}
+              {tCommon('back', 'Back')}
             </button>
           </form>
         )}
@@ -396,12 +396,12 @@ export default function MfaSetupPage() {
           <div className="space-y-4">
             <div className="flex flex-col items-center space-y-2">
               <ShieldCheck className="h-8 w-8 text-green-400" />
-              <p className="text-sm font-medium text-green-400">{tAuth('mfa_otp_enrolled')}</p>
+              <p className="text-sm font-medium text-green-400">{tAuth('mfa_otp_enrolled', 'OTP enabled')}</p>
             </div>
-            <p className="text-sm text-white/80 text-center">{tAuth('mfa_backup_save_now')}</p>
+            <p className="text-sm text-white/80 text-center">{tAuth('mfa_backup_save_now', 'Save your backup codes — needed if you lose your device.')}</p>
             <div className="space-y-2">
-              <p className="text-sm font-medium">{tAuth('mfa_backup_codes')}</p>
-              <p className="text-xs text-yellow-300">{tAuth('mfa_backup_codes_warning')}</p>
+              <p className="text-sm font-medium">{tAuth('mfa_backup_codes', 'Backup codes (save in a secure place)')}</p>
+              <p className="text-xs text-yellow-300">{tAuth('mfa_backup_codes_warning', 'Each code can be used only once. Generate new codes if you lose them.')}</p>
               <div className="grid grid-cols-2 gap-2 bg-white/5 border border-white/10 rounded-lg p-3 font-mono text-xs">
                 {backupCodes.map((c) => (
                   <code key={c} className="text-white/90">{c}</code>
@@ -424,7 +424,7 @@ export default function MfaSetupPage() {
               onClick={handleFinish}
               className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
             >
-              {tCommon('confirm')}
+              {tCommon('confirm', 'Confirm')}
             </button>
           </div>
         )}

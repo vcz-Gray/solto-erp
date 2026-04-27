@@ -2,7 +2,7 @@
 
 import { MOCK_DASHBOARD, MOCK_NOTIFICATIONS } from '@/lib/mock-data'
 import { formatCurrency, formatRelativeTime } from '@solto/shared'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import {
   TrendingUp,
   TrendingDown,
@@ -15,43 +15,43 @@ import {
 
 export default function DashboardPage() {
   const d = MOCK_DASHBOARD
-  const t = useTranslations('dashboard')
+  const t = useT('dashboard')
 
   return (
     <div className="space-y-6 p-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{t('title')}</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">{t('subtitle')}</p>
+        <h1 className="text-xl font-semibold tracking-tight">{t('title', 'Dashboard')}</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">{t('subtitle', 'Track key metrics and recent activity at a glance')}</p>
       </div>
 
       {/* KPI 카드 4개 */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KpiCard
-          title={t('kpi_margin')}
+          title={t('kpi_margin', 'Margin')}
           value={`${d.kpi.margin_pct}%`}
           change={`+${d.kpi.margin_change}%p`}
           trend="up"
           accent="blue"
         />
         <KpiCard
-          title={t('kpi_delivery')}
+          title={t('kpi_delivery', 'On-time delivery')}
           value={`${d.kpi.delivery_rate}%`}
-          target={`${t('target')} 95%`}
+          target={`${t('target', 'Target')} 95%`}
           trend="up"
           accent="emerald"
         />
         <KpiCard
-          title={t('kpi_nc')}
+          title={t('kpi_nc', 'NC rate')}
           value={`${d.kpi.nc_rate}%`}
           change="-0.5%p"
-          target={`${t('target')} 3%↓`}
+          target={`${t('target', 'Target')} 3%↓`}
           trend="down"
           accent="amber"
         />
         <KpiCard
-          title={t('kpi_ml')}
+          title={t('kpi_ml', 'ML consumption')}
           value={`${d.kpi.ml_consumption_rate}%`}
-          target={`${t('target')} 80%`}
+          target={`${t('target', 'Target')} 80%`}
           trend="neutral"
           accent="violet"
         />
@@ -60,7 +60,7 @@ export default function DashboardPage() {
       <div className="grid gap-5 lg:grid-cols-2">
         {/* 브랜드별 마진 */}
         <div className="card-elevated p-5">
-          <h2 className="text-sm font-semibold mb-4">{t('margin_by_brand')}</h2>
+          <h2 className="text-sm font-semibold mb-4">{t('margin_by_brand', 'Margin by brand')}</h2>
           <div className="space-y-4">
             {d.by_brand.map((b) => (
               <div key={b.brand} className="flex items-center gap-4">
@@ -87,19 +87,19 @@ export default function DashboardPage() {
 
         {/* 미수금 현황 */}
         <div className="card-elevated p-5">
-          <h2 className="text-sm font-semibold mb-1">{t('receivables')}</h2>
+          <h2 className="text-sm font-semibold mb-1">{t('receivables', 'Receivables')}</h2>
           <div className="text-2xl font-bold tracking-tight mb-4">
             {formatCurrency(d.receivables.total, 'USD')}
           </div>
           <div className="space-y-3">
-            <ReceivableBar label={t('receivables_normal')} amount={d.receivables.normal} total={d.receivables.total} color="bg-emerald-500" />
-            <ReceivableBar label={t('receivables_warning')} amount={d.receivables.warning} total={d.receivables.total} color="bg-amber-500" />
-            <ReceivableBar label={t('receivables_critical')} amount={d.receivables.critical} total={d.receivables.total} color="bg-red-500" />
+            <ReceivableBar label={t('receivables_normal', 'Normal (≤30d)')} amount={d.receivables.normal} total={d.receivables.total} color="bg-emerald-500" />
+            <ReceivableBar label={t('receivables_warning', 'Warning (31–60d)')} amount={d.receivables.warning} total={d.receivables.total} color="bg-amber-500" />
+            <ReceivableBar label={t('receivables_critical', 'Critical (>60d)')} amount={d.receivables.critical} total={d.receivables.total} color="bg-red-500" />
           </div>
           {d.receivables.overdue_count > 0 && (
             <div className="flex items-center gap-1.5 mt-3 text-sm text-red-600">
               <AlertCircle className="h-3.5 w-3.5" />
-              <span>{t('overdue_60d', { count: d.receivables.overdue_count })}</span>
+              <span>{t('overdue_60d', '{count} overdue beyond 60 days', { count: d.receivables.overdue_count })}</span>
             </div>
           )}
         </div>
@@ -108,7 +108,7 @@ export default function DashboardPage() {
       <div className="grid gap-5 lg:grid-cols-2">
         {/* 주의 사항 */}
         <div className="card-elevated p-5">
-          <h2 className="text-sm font-semibold mb-4">{t('alerts')}</h2>
+          <h2 className="text-sm font-semibold mb-4">{t('alerts', 'Alerts')}</h2>
           <div className="space-y-1">
             {d.alerts.map((alert, i) => (
               <a
@@ -126,14 +126,14 @@ export default function DashboardPage() {
           <div className="border-t mt-3 pt-3">
             <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <Clock className="h-3.5 w-3.5" />
-              <span>{t('pending_approvals', { bs: d.pending_approvals.bs_count, stpo: d.pending_approvals.stpo_count })}</span>
+              <span>{t('pending_approvals', 'Pending: B&S {bs} | STPO {stpo}', { bs: d.pending_approvals.bs_count, stpo: d.pending_approvals.stpo_count })}</span>
             </div>
           </div>
         </div>
 
         {/* 최근 알림 */}
         <div className="card-elevated p-5">
-          <h2 className="text-sm font-semibold mb-4">{t('recent_notifications')}</h2>
+          <h2 className="text-sm font-semibold mb-4">{t('recent_notifications', 'Recent notifications')}</h2>
           <div className="space-y-1">
             {MOCK_NOTIFICATIONS.map((n) => (
               <a

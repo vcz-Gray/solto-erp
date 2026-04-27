@@ -1,6 +1,6 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { formatRelativeTime } from '@solto/shared'
 
@@ -32,13 +32,13 @@ const STATUS_META: Record<string, { icon: string; key: string; color: string }> 
 }
 
 export default function POInboxPage() {
-  const t = useTranslations('po')
+  const t = useT('po')
 
   const columns: ErpColumnDef<POFile>[] = [
     {
       id: 'status',
       accessorKey: 'status',
-      header: t('col_status'),
+      header: t('col_status', 'Status'),
       cell: ({ row }) => {
         const meta = STATUS_META[row.original.status] ?? { icon: '⚪', key: 'status_pending', color: 'badge-gray' }
         return (
@@ -47,90 +47,90 @@ export default function POInboxPage() {
           </span>
         )
       },
-      meta: { label: t('col_status'), align: 'center', width: '110px' },
+      meta: { label: t('col_status', 'Status'), align: 'center', width: '110px' },
     },
     {
       id: 'received_at',
       accessorKey: 'received_at',
-      header: t('col_received'),
+      header: t('col_received', 'Received'),
       cell: ({ getValue }) => <span className="text-xs">{formatRelativeTime(String(getValue()))}</span>,
-      meta: { label: t('col_received') },
+      meta: { label: t('col_received', 'Received') },
     },
     {
       id: 'sp_name',
       accessorKey: 'sp_name',
-      header: t('col_sp'),
+      header: t('col_sp', 'Partner'),
       cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
-      meta: { label: t('col_sp') },
+      meta: { label: t('col_sp', 'Partner') },
     },
     {
       id: 'filename',
       accessorKey: 'filename',
-      header: t('col_filename'),
+      header: t('col_filename', 'Filename'),
       cell: ({ getValue }) => <span className="text-xs font-mono">{String(getValue())}</span>,
-      meta: { label: t('col_filename') },
+      meta: { label: t('col_filename', 'Filename') },
     },
     {
       id: 'format',
       accessorKey: 'format',
-      header: t('col_format'),
+      header: t('col_format', 'Format'),
       cell: ({ getValue }) => (
         <span className="px-1.5 py-0.5 rounded bg-muted text-xs">{String(getValue())}</span>
       ),
-      meta: { label: t('col_format'), align: 'center' },
+      meta: { label: t('col_format', 'Format'), align: 'center' },
     },
     {
       id: 'line_count',
       accessorKey: 'line_count',
-      header: t('col_count'),
+      header: t('col_count', 'Lines'),
       cell: ({ getValue }) => <span>{(getValue() as number | null) ?? '-'}</span>,
-      meta: { label: t('col_count'), align: 'center' },
+      meta: { label: t('col_count', 'Lines'), align: 'center' },
     },
     {
       id: 'action',
-      header: t('col_action'),
+      header: t('col_action', 'Action'),
       cell: ({ row }) => {
         const s = row.original.status
         if (s === 'PARSED' || s === 'CONFIRMED')
-          return <a href="/po/parse" className="text-xs text-primary hover:underline font-medium">{t('action_parse')} →</a>
+          return <a href="/po/parse" className="text-xs text-primary hover:underline font-medium">{t('action_parse', 'Open parse')} →</a>
         if (s === 'FAILED')
-          return <button className="text-xs text-red-500 hover:underline">{t('action_retry')}</button>
+          return <button className="text-xs text-red-500 hover:underline">{t('action_retry', 'Retry')}</button>
         if (s === 'PARSING')
-          return <span className="text-xs text-blue-500 animate-pulse">🔵 {t('action_analyzing')}</span>
+          return <span className="text-xs text-blue-500 animate-pulse">🔵 {t('action_analyzing', 'Analyzing...')}</span>
         if (s === 'PENDING')
-          return <button className="text-xs text-primary hover:underline">{t('action_start_parse')}</button>
+          return <button className="text-xs text-primary hover:underline">{t('action_start_parse', 'Start parse')}</button>
         return null
       },
-      meta: { label: t('col_action'), align: 'center' },
+      meta: { label: t('col_action', 'Action'), align: 'center' },
     },
   ]
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <h1 className="text-2xl font-bold">{t('title', 'PO Management')}</h1>
         <div className="flex gap-3">
           <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">
-            {t('upload_manual')}
+            {t('upload_manual', 'Manual upload')}
           </button>
           <button className="h-9 px-4 rounded-md border text-sm hover:bg-muted">
-            {t('gmail_sync')} 🔄
+            {t('gmail_sync', 'Sync Gmail')} 🔄
           </button>
         </div>
       </div>
 
       <div className="flex gap-6 text-sm text-muted-foreground">
-        <span>{t('count_pending', { n: MOCK_PO_FILES.filter((f) => f.status === 'PENDING').length })}</span>
-        <span>{t('count_parsing', { n: MOCK_PO_FILES.filter((f) => f.status === 'PARSING').length })}</span>
-        <span>{t('count_completed', { n: MOCK_PO_FILES.filter((f) => ['PARSED', 'CONFIRMED'].includes(f.status)).length })}</span>
-        <span className="text-red-500">{t('count_failed', { n: MOCK_PO_FILES.filter((f) => f.status === 'FAILED').length })}</span>
+        <span>{t('count_pending', 'Pending {n}', { n: MOCK_PO_FILES.filter((f) => f.status === 'PENDING').length })}</span>
+        <span>{t('count_parsing', 'Parsing {n}', { n: MOCK_PO_FILES.filter((f) => f.status === 'PARSING').length })}</span>
+        <span>{t('count_completed', 'Completed {n}', { n: MOCK_PO_FILES.filter((f) => ['PARSED', 'CONFIRMED'].includes(f.status)).length })}</span>
+        <span className="text-red-500">{t('count_failed', 'Failed {n}', { n: MOCK_PO_FILES.filter((f) => f.status === 'FAILED').length })}</span>
       </div>
 
       <ErpDataTable
         data={MOCK_PO_FILES}
         columns={columns}
         getRowId={(f) => f.id}
-        searchPlaceholder={t('filter_sender')}
+        searchPlaceholder={t('filter_sender', 'Sender')}
       />
     </div>
   )

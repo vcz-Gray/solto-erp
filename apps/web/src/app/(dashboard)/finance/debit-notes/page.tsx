@@ -1,6 +1,6 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { formatCurrency } from '@solto/shared'
 
@@ -35,45 +35,45 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 export default function DebitNotesPage() {
-  const t = useTranslations('debit_notes')
+  const t = useT('debit_notes')
 
   const columns: ErpColumnDef<DebitNote>[] = [
     {
       id: 'type',
       accessorKey: 'type',
-      header: t('col_type'),
+      header: t('col_type', 'Type'),
       cell: ({ getValue }) => (
         <span className="px-1.5 py-0.5 rounded bg-muted text-xs">{t(TYPE_KEYS[String(getValue())]!)}</span>
       ),
-      meta: { label: t('col_type') },
+      meta: { label: t('col_type', 'Type') },
     },
-    { id: 'from', accessorKey: 'from', header: t('col_from'), meta: { label: t('col_from') } },
-    { id: 'to', accessorKey: 'to', header: t('col_to'), meta: { label: t('col_to') } },
+    { id: 'from', accessorKey: 'from', header: t('col_from', 'Issuer'), meta: { label: t('col_from', 'Issuer') } },
+    { id: 'to', accessorKey: 'to', header: t('col_to', 'Receiver'), meta: { label: t('col_to', 'Receiver') } },
     {
       id: 'amount',
-      header: t('col_amount'),
+      header: t('col_amount', 'Amount'),
       cell: ({ row }) => (
         <span className="cell-mono">{formatCurrency(row.original.amount, row.original.currency)}</span>
       ),
-      meta: { label: t('col_amount'), align: 'right' },
+      meta: { label: t('col_amount', 'Amount'), align: 'right' },
     },
-    { id: 'period', accessorKey: 'period', header: t('col_period'), meta: { label: t('col_period') } },
+    { id: 'period', accessorKey: 'period', header: t('col_period', 'Period'), meta: { label: t('col_period', 'Period') } },
     {
       id: 'status',
       accessorKey: 'status',
-      header: t('col_status'),
+      header: t('col_status', 'Status'),
       cell: ({ getValue }) => (
         <span className={`badge-status ${STATUS_COLORS[String(getValue())] ?? ''}`}>{String(getValue())}</span>
       ),
-      meta: { label: t('col_status'), align: 'center' },
+      meta: { label: t('col_status', 'Status'), align: 'center' },
     },
   ]
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
-        <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('create')}</button>
+        <h1 className="text-2xl font-bold">{t('title', 'Debit Note (VN → KR internal cost)')}</h1>
+        <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('create', '+ Create Debit Note')}</button>
       </div>
 
       <ErpDataTable

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { MOCK_LABELS, MOCK_ITEM_DETAILS, MOCK_BUSINESS_PARTNERS } from '@/lib/mock-data'
 import { formatDate, formatCurrency } from '@solto/shared'
@@ -9,7 +9,7 @@ import { formatDate, formatCurrency } from '@solto/shared'
 type Label = (typeof MOCK_LABELS)[number]
 
 export default function LabelsPage() {
-  const t = useTranslations('labels')
+  const t = useT('labels')
 
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [formBrand, setFormBrand] = useState('COACH')
@@ -27,7 +27,7 @@ export default function LabelsPage() {
       {
         id: 'brand',
         accessorKey: 'brand',
-        header: t('col_brand'),
+        header: t('col_brand', 'Brand'),
         cell: ({ getValue }) => {
           const b = String(getValue())
           return (
@@ -36,89 +36,89 @@ export default function LabelsPage() {
             </span>
           )
         },
-        meta: { label: t('col_brand') },
+        meta: { label: t('col_brand', 'Brand') },
       },
       {
         id: 'item',
         accessorKey: 'item_name',
-        header: t('col_item'),
+        header: t('col_item', 'Item'),
         cell: ({ row }) => (
           <div>
             <p className="font-medium">{row.original.item_name}</p>
             <p className="text-xs text-muted-foreground font-mono">{row.original.item_id}</p>
           </div>
         ),
-        meta: { label: t('col_item') },
+        meta: { label: t('col_item', 'Item') },
       },
       {
         id: 'color',
         accessorKey: 'color_name',
-        header: t('col_color'),
+        header: t('col_color', 'Color'),
         cell: ({ row }) => (
           <div className="flex items-center gap-1.5">
             <span>{row.original.color_name}</span>
             <span className="text-xs text-muted-foreground font-mono">{row.original.color_code}</span>
           </div>
         ),
-        meta: { label: t('col_color') },
+        meta: { label: t('col_color', 'Color') },
       },
       {
         id: 'season',
         accessorKey: 'season',
-        header: t('col_season'),
+        header: t('col_season', 'Season'),
         cell: ({ getValue }) => <span className="text-xs">{String(getValue())}</span>,
-        meta: { label: t('col_season'), align: 'center' },
+        meta: { label: t('col_season', 'Season'), align: 'center' },
       },
-      { id: 'sp_name', accessorKey: 'sp_name', header: t('col_sp'), meta: { label: t('col_sp') } },
+      { id: 'sp_name', accessorKey: 'sp_name', header: t('col_sp', 'SP'), meta: { label: t('col_sp', 'SP') } },
       {
         id: 'cm_number',
         accessorKey: 'cm_number',
-        header: t('col_cm'),
+        header: t('col_cm', 'CM #'),
         cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue() ?? '-')}</span>,
-        meta: { label: t('col_cm') },
+        meta: { label: t('col_cm', 'CM #') },
       },
       {
         id: 'fob_price',
         accessorKey: 'fob_price',
-        header: t('col_fob'),
+        header: t('col_fob', 'FOB'),
         cell: ({ getValue }) => {
           const v = getValue() as number | null
           return v ? <span className="cell-mono">{formatCurrency(v, 'USD')}</span> : <span className="text-muted-foreground">-</span>
         },
-        meta: { label: t('col_fob'), align: 'right' },
+        meta: { label: t('col_fob', 'FOB'), align: 'right' },
       },
       {
         id: 'created_at',
         accessorKey: 'created_at',
-        header: t('col_created'),
+        header: t('col_created', 'Created'),
         cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
-        meta: { label: t('col_created'), align: 'center' },
+        meta: { label: t('col_created', 'Created'), align: 'center' },
       },
       {
         id: 'created_by',
         accessorKey: 'created_by',
-        header: t('col_creator'),
+        header: t('col_creator', 'Creator'),
         cell: ({ getValue }) => <span className="text-xs">{String(getValue())}</span>,
-        meta: { label: t('col_creator'), align: 'center' },
+        meta: { label: t('col_creator', 'Creator'), align: 'center' },
       },
       {
         id: 'files',
-        header: t('col_files'),
+        header: t('col_files', 'Files'),
         cell: ({ row }) => (
           <div className="flex gap-1 justify-center">
             {row.original.pdf_url && (
               <button className="px-1.5 py-0.5 rounded text-[10px] bg-blue-50 text-blue-600 hover:bg-blue-100">
-                {t('btn_label')}
+                {t('btn_label', 'Label')}
               </button>
             )}
             {row.original.submission_pdf_url && (
               <button className="px-1.5 py-0.5 rounded text-[10px] bg-green-50 text-green-600 hover:bg-green-100">
-                {t('btn_submission')}
+                {t('btn_submission', 'Submission')}
               </button>
             )}
           </div>
         ),
-        meta: { label: t('col_files'), align: 'center' },
+        meta: { label: t('col_files', 'Files'), align: 'center' },
         enableSorting: false,
       },
     ],
@@ -128,7 +128,7 @@ export default function LabelsPage() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <h1 className="text-2xl font-bold">{t('title', 'Labels')}</h1>
         <div className="flex gap-2">
           <button
             onClick={() => setShowCreateForm(!showCreateForm)}
@@ -136,19 +136,19 @@ export default function LabelsPage() {
               showCreateForm ? 'bg-muted border' : 'bg-primary text-primary-foreground'
             }`}
           >
-            {showCreateForm ? t('close_form') : t('create_btn')}
+            {showCreateForm ? t('close_form', 'Close') : t('create_btn', '+ Create label')}
           </button>
-          <button className="erp-btn-secondary">{t('bulk_create')}</button>
-          <button className="erp-btn-secondary">{t('history')}</button>
+          <button className="erp-btn-secondary">{t('bulk_create', 'Bulk create')}</button>
+          <button className="erp-btn-secondary">{t('history', 'History')}</button>
         </div>
       </div>
 
       {showCreateForm && (
         <div className="rounded-xl border bg-muted/10 p-6 space-y-4">
-          <h3 className="text-sm font-semibold">{t('create_title')}</h3>
+          <h3 className="text-sm font-semibold">{t('create_title', 'Create label')}</h3>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             <div>
-              <label className="text-xs text-muted-foreground block mb-1">{t('field_brand')}</label>
+              <label className="text-xs text-muted-foreground block mb-1">{t('field_brand', 'Brand')}</label>
               <select value={formBrand} onChange={(e) => { setFormBrand(e.target.value); setFormItemId(''); setFormColorCode('') }} className="h-8 w-full rounded border bg-background px-2 text-sm">
                 <option value="COACH">Coach</option>
                 <option value="MK">MK</option>
@@ -156,25 +156,25 @@ export default function LabelsPage() {
               </select>
             </div>
             <div>
-              <label className="text-xs text-muted-foreground block mb-1">{t('field_item')}</label>
+              <label className="text-xs text-muted-foreground block mb-1">{t('field_item', 'Item')}</label>
               <select value={formItemId} onChange={(e) => { setFormItemId(e.target.value); setFormColorCode('') }} className="h-8 w-full rounded border bg-background px-2 text-sm">
-                <option value="">{t('select')}</option>
+                <option value="">{t('select', 'Select...')}</option>
                 {MOCK_ITEM_DETAILS.map((item) => (
                   <option key={item.item_id} value={item.item_id}>{item.common_name}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="text-xs text-muted-foreground block mb-1">{t('field_color')}</label>
+              <label className="text-xs text-muted-foreground block mb-1">{t('field_color', 'Color')}</label>
               <select value={formColorCode} onChange={(e) => setFormColorCode(e.target.value)} className="h-8 w-full rounded border bg-background px-2 text-sm" disabled={!formItemId}>
-                <option value="">{t('select')}</option>
+                <option value="">{t('select', 'Select...')}</option>
                 {availableColors.map((c) => (
                   <option key={c.color_code} value={c.color_code}>{c.color_name} ({c.color_code})</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="text-xs text-muted-foreground block mb-1">{t('field_season')}</label>
+              <label className="text-xs text-muted-foreground block mb-1">{t('field_season', 'Season')}</label>
               <select value={formSeason} onChange={(e) => setFormSeason(e.target.value)} className="h-8 w-full rounded border bg-background px-2 text-sm">
                 <option value="FA FY27">FA FY27</option>
                 <option value="SP FY27">SP FY27</option>
@@ -183,9 +183,9 @@ export default function LabelsPage() {
               </select>
             </div>
             <div>
-              <label className="text-xs text-muted-foreground block mb-1">{t('field_sp')}</label>
+              <label className="text-xs text-muted-foreground block mb-1">{t('field_sp', 'Partner (SP)')}</label>
               <select value={formSp} onChange={(e) => setFormSp(e.target.value)} className="h-8 w-full rounded border bg-background px-2 text-sm">
-                <option value="">{t('select')}</option>
+                <option value="">{t('select', 'Select...')}</option>
                 {customerSPs.map((sp) => (
                   <option key={sp.bp_id} value={sp.bp_id}>{sp.kr_display_name}</option>
                 ))}
@@ -194,10 +194,10 @@ export default function LabelsPage() {
           </div>
 
           <div className="flex gap-2">
-            <button className="h-8 px-4 rounded border text-xs hover:bg-muted">{t('preview_btn')}</button>
-            <button className="h-8 px-4 rounded bg-primary text-primary-foreground text-xs">{t('generate_pdf')}</button>
+            <button className="h-8 px-4 rounded border text-xs hover:bg-muted">{t('preview_btn', 'Preview')}</button>
+            <button className="h-8 px-4 rounded bg-primary text-primary-foreground text-xs">{t('generate_pdf', 'Generate PDF')}</button>
             {formBrand === 'COACH' && (
-              <button className="h-8 px-4 rounded bg-blue-600 text-white text-xs">{t('label_submission_set')}</button>
+              <button className="h-8 px-4 rounded bg-blue-600 text-white text-xs">{t('label_submission_set', 'Label + Submission set')}</button>
             )}
           </div>
         </div>
@@ -207,8 +207,8 @@ export default function LabelsPage() {
         data={MOCK_LABELS}
         columns={columns}
         getRowId={(l) => String(l.id)}
-        searchPlaceholder={t('search_placeholder')}
-        footerExtra={<p className="text-xs text-muted-foreground">{t('footer_note')}</p>}
+        searchPlaceholder={t('search_placeholder', 'Search item/color/SP/CM#...')}
+        footerExtra={<p className="text-xs text-muted-foreground">{t('footer_note', '※ Auto-generate labels: Weekly row context menu > \'Generate label\' (D09 §3.8) or directly on this page')}</p>}
       />
     </div>
   )

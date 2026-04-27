@@ -1,14 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { LoaderCircle, Check } from 'lucide-react'
 import { changePassword } from '@/actions/profile'
 
 export function ChangePasswordForm() {
-  const tAuth = useTranslations('auth')
-  const tProfile = useTranslations('profile')
-  const tCommon = useTranslations('common')
+  const tAuth = useT('auth')
+  const tProfile = useT('profile')
+  const tCommon = useT('common')
 
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -21,11 +21,11 @@ export function ChangePasswordForm() {
     e.preventDefault()
     setError(null)
     if (next !== confirm) {
-      setError(tAuth('password_mismatch'))
+      setError(tAuth('password_mismatch', 'Passwords do not match'))
       return
     }
     if (next.length < 8) {
-      setError(tAuth('password_min_8'))
+      setError(tAuth('password_min_8', 'Password must be at least 8 characters'))
       return
     }
     setBusy(true)
@@ -45,7 +45,7 @@ export function ChangePasswordForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-5 max-w-md">
       <div className="space-y-1.5">
-        <label className="text-sm font-medium">{tAuth('current_password')}</label>
+        <label className="text-sm font-medium">{tAuth('current_password', 'Current Password')}</label>
         <input
           type="password"
           value={current}
@@ -56,7 +56,7 @@ export function ChangePasswordForm() {
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-sm font-medium">{tAuth('new_password')}</label>
+        <label className="text-sm font-medium">{tAuth('new_password', 'New Password')}</label>
         <input
           type="password"
           value={next}
@@ -68,7 +68,7 @@ export function ChangePasswordForm() {
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-sm font-medium">{tAuth('password_confirm')}</label>
+        <label className="text-sm font-medium">{tAuth('password_confirm', 'Confirm Password')}</label>
         <input
           type="password"
           value={confirm}
@@ -86,12 +86,12 @@ export function ChangePasswordForm() {
           disabled={busy}
           className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
-          {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : tCommon('save')}
+          {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : tCommon('save', 'Save')}
         </button>
         {saved && (
           <span className="inline-flex items-center gap-1 text-sm text-green-600">
             <Check className="h-4 w-4" />
-            {tProfile('save_success')}
+            {tProfile('save_success', 'Profile updated')}
           </span>
         )}
       </div>

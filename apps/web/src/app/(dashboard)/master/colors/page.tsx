@@ -1,6 +1,6 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { MOCK_ITEM_DETAILS } from '@/lib/mock-data'
 
@@ -31,7 +31,7 @@ const ALL_COLORS: ColorRow[] = MOCK_ITEM_DETAILS.flatMap((item, i) =>
 )
 
 export default function MasterColorsPage() {
-  const t = useTranslations('master_colors')
+  const t = useT('master_colors')
 
   const validityKey = (s: string | null | undefined) =>
     s === 'CONFIRMED' ? 'valid_confirmed' :
@@ -52,16 +52,16 @@ export default function MasterColorsPage() {
     {
       id: 'color_name',
       accessorKey: 'color_name',
-      header: t('col_name'),
+      header: t('col_name', 'Color name'),
       cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
-      meta: { label: t('col_name') },
+      meta: { label: t('col_name', 'Color name') },
     },
     {
       id: 'color_code',
       accessorKey: 'color_code',
-      header: t('col_code'),
+      header: t('col_code', 'Code'),
       cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue())}</span>,
-      meta: { label: t('col_code') },
+      meta: { label: t('col_code', 'Code') },
     },
     {
       id: 'item_name',
@@ -114,24 +114,24 @@ export default function MasterColorsPage() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <h1 className="text-2xl font-bold">{t('title', 'Color Master')}</h1>
         <div className="flex gap-2">
-          <button className="erp-btn-primary">{t('new_color')}</button>
-          <button className="erp-btn-secondary">{t('export_excel')}</button>
+          <button className="erp-btn-primary">{t('new_color', '+ Add color')}</button>
+          <button className="erp-btn-secondary">{t('export_excel', 'Export Excel')}</button>
         </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
         <div className="card-elevated p-4">
-          <p className="text-sm text-muted-foreground">{t('kpi_total_variants')}</p>
+          <p className="text-sm text-muted-foreground">{t('kpi_total_variants', 'Total color variants')}</p>
           <p className="text-2xl font-bold">{ALL_COLORS.length}</p>
         </div>
         <div className="card-elevated p-4">
-          <p className="text-sm text-muted-foreground">{t('kpi_unique')}</p>
+          <p className="text-sm text-muted-foreground">{t('kpi_unique', 'Unique color names')}</p>
           <p className="text-2xl font-bold">{new Set(ALL_COLORS.map((c) => c.color_name)).size}</p>
         </div>
         <div className="card-elevated p-4">
-          <p className="text-sm text-muted-foreground">{t('kpi_items')}</p>
+          <p className="text-sm text-muted-foreground">{t('kpi_items', 'Linked items')}</p>
           <p className="text-2xl font-bold">{new Set(ALL_COLORS.map((c) => c.item_id)).size}</p>
         </div>
       </div>
@@ -140,7 +140,7 @@ export default function MasterColorsPage() {
         data={ALL_COLORS}
         columns={columns}
         getRowId={(c) => c.id}
-        searchPlaceholder={t('search_placeholder')}
+        searchPlaceholder={t('search_placeholder', 'Search by name/code/item...')}
       />
     </div>
   )

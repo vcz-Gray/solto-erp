@@ -1,14 +1,14 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { MOCK_ORG } from '@/lib/mock-data'
 
 export default function OrgChartPage() {
-  const t = useTranslations('org_chart')
+  const t = useT('org_chart')
 
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
+      <h1 className="text-2xl font-bold">{t('title', 'Org Chart')}</h1>
 
       <div className="space-y-8">
         {MOCK_ORG.departments.map((dept) => (
@@ -42,7 +42,7 @@ export default function OrgChartPage() {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-sm text-muted-foreground">{t('no_members')}</p>
+                    <p className="text-sm text-muted-foreground">{t('no_members', 'No members yet')}</p>
                   )}
                 </div>
               ))}

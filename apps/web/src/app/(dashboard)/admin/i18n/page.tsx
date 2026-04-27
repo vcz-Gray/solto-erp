@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createServerSupabaseClient } from '@solto/supabase/server'
 import { createServiceRoleClient } from '@solto/supabase/admin'
-import { getTranslations } from 'next-intl/server'
+import { getT } from '@/i18n/use-t';
 import { I18nAdminClient } from './i18n-admin-client'
 
 export default async function I18nAdminPage() {
@@ -30,7 +30,7 @@ export default async function I18nAdminPage() {
 
   const namespaces = Array.from(new Set((nsRows ?? []).map((r) => r.namespace))).sort()
 
-  const t = await getTranslations('i18n_admin')
+  const t = await getT('i18n_admin')
 
   return (
     <div className="p-6 space-y-6">
@@ -38,20 +38,20 @@ export default async function I18nAdminPage() {
         initialTerms={terms ?? []}
         namespaces={namespaces}
         labels={{
-          title: t('title'),
-          searchPlaceholder: t('search_placeholder'),
-          allNamespaces: t('all_namespaces'),
-          addKey: t('add_key'),
-          resetCache: t('reset_cache'),
-          saveChanges: t('save_changes'),
-          deleteKey: t('delete_key'),
-          confirmDelete: t('confirm_delete'),
-          coverage: t('coverage'),
-          missing: t('missing'),
-          newKeyTitle: t('new_key_title'),
-          termKey: t('term_key'),
-          namespace: t('namespace'),
-          description: t('description'),
+          title: t('title', 'Language Management'),
+          searchPlaceholder: t('search_placeholder', 'Search by key or value'),
+          allNamespaces: t('all_namespaces', 'All namespaces'),
+          addKey: t('add_key', 'Add key'),
+          resetCache: t('reset_cache', 'Reset cache'),
+          saveChanges: t('save_changes', 'Save changes'),
+          deleteKey: t('delete_key', 'Delete'),
+          confirmDelete: t('confirm_delete', 'Delete this key?'),
+          coverage: t('coverage', 'Coverage'),
+          missing: t('missing', 'missing'),
+          newKeyTitle: t('new_key_title', 'Add new translation key'),
+          termKey: t('term_key', 'Key'),
+          namespace: t('namespace', 'Namespace'),
+          description: t('description', 'Description'),
         }}
       />
     </div>

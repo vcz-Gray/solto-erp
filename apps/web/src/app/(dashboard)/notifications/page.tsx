@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { MOCK_NOTIFICATIONS } from '@/lib/mock-data'
 import { formatRelativeTime } from '@solto/shared'
 
 export default function NotificationsPage() {
-  const t = useTranslations('notifications_page')
+  const t = useT('notifications_page')
 
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
   const filtered = filter === 'unread'
@@ -18,19 +18,19 @@ export default function NotificationsPage() {
   return (
     <div className="p-6 space-y-6 max-w-3xl">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <h1 className="text-2xl font-bold">{t('title', 'Notification Center')}</h1>
         <div className="flex gap-1">
           <button
             onClick={() => setFilter('all')}
             className={`px-3 py-1.5 text-sm rounded ${filter === 'all' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}
           >
-            {t('filter_all')}
+            {t('filter_all', 'All')}
           </button>
           <button
             onClick={() => setFilter('unread')}
             className={`px-3 py-1.5 text-sm rounded ${filter === 'unread' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}
           >
-            {t('filter_unread', { n: unreadCount })}
+            {t('filter_unread', 'Unread ({n})', { n: unreadCount })}
           </button>
         </div>
       </div>

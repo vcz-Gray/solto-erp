@@ -11,7 +11,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { ChevronRight, Home } from 'lucide-react'
 
 // 경로 → 번역 키 (네임스페이스.키 형식)
@@ -74,8 +74,8 @@ interface BreadcrumbProps {
 
 export function Breadcrumb({ items: manualItems }: BreadcrumbProps) {
   const pathname = usePathname()
-  // 루트 네임스페이스 — t('weekly.title') 같이 호출
-  const t = useTranslations()
+  // 루트 네임스페이스 — t('weekly.title', 'Integrated Weekly') 같이 호출
+  const t = useT()
 
   const labelFor = (path: string): string | null => {
     const key = ROUTE_KEYS[path]
@@ -124,7 +124,7 @@ export function Breadcrumb({ items: manualItems }: BreadcrumbProps) {
 function buildBreadcrumb(
   pathname: string,
   labelFor: (path: string) => string | null,
-  t: ReturnType<typeof useTranslations>,
+  t: ReturnType<typeof useT>,
 ): BreadcrumbItem[] {
   const items: BreadcrumbItem[] = []
 
@@ -153,7 +153,7 @@ function buildBreadcrumb(
     const parentLabel = labelFor(basePath) ?? ''
     let detail = parentLabel
     try {
-      const suffix = t('breadcrumb.detail_suffix')
+      const suffix = t('breadcrumb.detail_suffix', 'Detail')
       if (suffix && suffix !== 'breadcrumb.detail_suffix') {
         detail = `${parentLabel} ${suffix}`.trim()
       }

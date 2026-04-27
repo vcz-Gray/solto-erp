@@ -1,6 +1,6 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef, type ContextMenuEntry } from '@solto/ui'
 import { formatCurrency, formatDate } from '@solto/shared'
 import { Download, Send } from 'lucide-react'
@@ -31,89 +31,89 @@ const TYPE_COLORS: Record<string, string> = { K: 'badge-blue', V: 'badge-green',
 const STATUS_COLORS: Record<string, string> = { DRAFT: 'badge-gray', ISSUED: 'badge-blue', SENT: 'badge-yellow', PAID: 'badge-green', OVERDUE: 'badge-red' }
 
 export default function InvoicePage() {
-  const t = useTranslations('invoice')
+  const t = useT('invoice')
 
   const columns: ErpColumnDef<Invoice>[] = [
     {
       id: 'number',
       accessorKey: 'number',
-      header: t('col_inv'),
+      header: t('col_inv', 'INV #'),
       cell: ({ getValue }) => <span className="font-mono text-xs font-medium">{String(getValue())}</span>,
-      meta: { label: t('col_inv') },
+      meta: { label: t('col_inv', 'INV #') },
     },
     {
       id: 'type',
       accessorKey: 'type',
-      header: t('col_type'),
+      header: t('col_type', 'Type'),
       cell: ({ getValue }) => (
         <span className={`badge-status ${TYPE_COLORS[String(getValue())] ?? ''}`}>{String(getValue())}</span>
       ),
-      meta: { label: t('col_type'), align: 'center' },
+      meta: { label: t('col_type', 'Type'), align: 'center' },
     },
     {
       id: 'sp',
       accessorKey: 'sp',
-      header: t('col_partner'),
+      header: t('col_partner', 'Partner'),
       cell: ({ getValue }) => <span className="font-medium">{String(getValue())}</span>,
-      meta: { label: t('col_partner') },
+      meta: { label: t('col_partner', 'Partner') },
     },
     {
       id: 'entity',
       accessorKey: 'entity',
-      header: t('col_entity'),
+      header: t('col_entity', 'Issuing entity'),
       cell: ({ getValue }) => <span className="text-xs text-muted-foreground">{String(getValue())}</span>,
-      meta: { label: t('col_entity') },
+      meta: { label: t('col_entity', 'Issuing entity') },
     },
     {
       id: 'date',
       accessorKey: 'date',
-      header: t('col_date'),
+      header: t('col_date', 'Issued'),
       cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
-      meta: { label: t('col_date') },
+      meta: { label: t('col_date', 'Issued') },
     },
     {
       id: 'amount',
-      header: t('col_amount'),
+      header: t('col_amount', 'Amount'),
       cell: ({ row }) => (
         <span className="cell-mono">{formatCurrency(row.original.amount, row.original.currency)}</span>
       ),
-      meta: { label: t('col_amount'), align: 'right' },
+      meta: { label: t('col_amount', 'Amount'), align: 'right' },
     },
     {
       id: 'due_date',
       accessorKey: 'due_date',
-      header: t('col_due'),
+      header: t('col_due', 'Due'),
       cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
-      meta: { label: t('col_due') },
+      meta: { label: t('col_due', 'Due') },
     },
     {
       id: 'status',
       accessorKey: 'status',
-      header: t('col_status'),
+      header: t('col_status', 'Status'),
       cell: ({ getValue }) => (
         <span className={`badge-status ${STATUS_COLORS[String(getValue())] ?? ''}`}>{String(getValue())}</span>
       ),
-      meta: { label: t('col_status'), align: 'center' },
+      meta: { label: t('col_status', 'Status'), align: 'center' },
     },
   ]
 
   const contextMenu: ContextMenuEntry<Invoice>[] = [
-    { label: t('action_pdf'), icon: Download, onClick: () => {} },
-    { label: t('action_send'), icon: Send, onClick: () => {}, enabled: (rows) => rows.every((r) => r.status === 'ISSUED') },
+    { label: t('action_pdf', 'PDF'), icon: Download, onClick: () => {} },
+    { label: t('action_send', 'Send'), icon: Send, onClick: () => {}, enabled: (rows) => rows.every((r) => r.status === 'ISSUED') },
   ]
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
-        <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('create')}</button>
+        <h1 className="text-2xl font-bold">{t('title', 'Invoices')}</h1>
+        <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">{t('create', '+ Create invoice')}</button>
       </div>
 
       <div className="grid gap-4 md:grid-cols-4">
         {(['K', 'V', 'G', 'ZERO'] as const).map((type) => (
           <div key={type} className="card-elevated p-4">
             <p className="text-sm text-muted-foreground">
-              {t(TYPE_KEYS[type]!)} {t('code_suffix', { type: type === 'ZERO' ? '0' : type })}
+              {t(TYPE_KEYS[type]!)} {t('code_suffix', '({type} code)', { type: type === 'ZERO' ? '0' : type })}
             </p>
             <p className="text-2xl font-bold">{MOCK_INVOICES.filter((i) => i.type === type).length}</p>
           </div>

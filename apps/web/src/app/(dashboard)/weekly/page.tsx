@@ -11,7 +11,7 @@
  */
 
 import { useState, useMemo } from 'react'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import {
   ErpDataTable,
   type ErpColumnDef,
@@ -66,7 +66,7 @@ function getCurrency(o: MockSalesOrder): string {
 }
 
 export default function WeeklyPage() {
-  const t = useTranslations('weekly')
+  const t = useT('weekly')
 
   const [viewTab, setViewTab] = useState<string>('all')
   const [historyOrder, setHistoryOrder] = useState<MockSalesOrder | null>(null)
@@ -119,42 +119,42 @@ export default function WeeklyPage() {
       {
         id: 'status',
         accessorKey: 'status',
-        header: t('col_status'),
+        header: t('col_status', 'Status'),
         cell: ({ row }) => (
           <span title={STATUS_KEYS[row.original.status] ? t(STATUS_KEYS[row.original.status]!) : row.original.status}>
             {STATUS_ICONS[row.original.status] ?? '⚪'}
           </span>
         ),
-        meta: { label: t('col_status'), sticky: 'left', width: '50px', align: 'center' },
+        meta: { label: t('col_status', 'Status'), sticky: 'left', width: '50px', align: 'center' },
       },
       {
         id: 'brand',
         accessorKey: 'brand',
-        header: t('col_brand'),
+        header: t('col_brand', 'Brand'),
         cell: ({ row }) => (
           <span className={`badge-status font-medium ${BRAND_COLORS[row.original.brand] ?? 'bg-gray-100'}`}>
             {row.original.brand}
           </span>
         ),
-        meta: { label: t('col_brand'), sticky: 'left', width: '80px' },
+        meta: { label: t('col_brand', 'Brand'), sticky: 'left', width: '80px' },
       },
       {
         id: 'sp_name',
         accessorKey: 'sp_name',
-        header: t('col_sp'),
+        header: t('col_sp', 'SP'),
         cell: ({ row }) => <span className="font-medium">{row.original.sp_name}</span>,
-        meta: { label: t('col_sp'), sticky: 'left', width: '140px' },
+        meta: { label: t('col_sp', 'SP'), sticky: 'left', width: '140px' },
       },
       {
         id: 'item_name',
         accessorKey: 'item_name',
-        header: t('col_item'),
-        meta: { label: t('col_item'), sticky: 'left', width: '180px' },
+        header: t('col_item', 'Item'),
+        meta: { label: t('col_item', 'Item'), sticky: 'left', width: '180px' },
       },
       {
         id: 'color',
         accessorKey: 'color',
-        header: t('col_color'),
+        header: t('col_color', 'Color'),
         cell: ({ row }) => {
           const o = row.original
           return (
@@ -163,10 +163,10 @@ export default function WeeklyPage() {
               {o.color_validity && (
                 <span
                   title={
-                    o.color_validity === 'CONFIRMED' ? t('color_valid_confirmed') :
-                    o.color_validity === 'EXPIRING' ? t('color_valid_expiring') :
-                    o.color_validity === 'EXPIRED' ? t('color_valid_expired') :
-                    t('color_valid_unconfirmed')
+                    o.color_validity === 'CONFIRMED' ? t('color_valid_confirmed', 'Valid') :
+                    o.color_validity === 'EXPIRING' ? t('color_valid_expiring', 'Expiring') :
+                    o.color_validity === 'EXPIRED' ? t('color_valid_expired', 'Expired') :
+                    t('color_valid_unconfirmed', 'Unconfirmed')
                   }
                 >
                   {o.color_validity === 'CONFIRMED' ? '🟢' :
@@ -177,12 +177,12 @@ export default function WeeklyPage() {
             </span>
           )
         },
-        meta: { label: t('col_color'), sticky: 'left', width: '120px' },
+        meta: { label: t('col_color', 'Color'), sticky: 'left', width: '120px' },
       },
       {
         id: 'po_number',
         accessorKey: 'po_number',
-        header: t('col_po'),
+        header: t('col_po', 'PO #'),
         cell: ({ row }) => (
           <span className="font-mono text-xs">
             {row.original.po_number.length > 20
@@ -190,30 +190,30 @@ export default function WeeklyPage() {
               : row.original.po_number}
           </span>
         ),
-        meta: { label: t('col_po') },
+        meta: { label: t('col_po', 'PO #') },
       },
       {
         id: 'division',
         accessorKey: 'division',
-        header: t('col_division'),
+        header: t('col_division', 'Division'),
         cell: ({ row }) =>
           row.original.division ? (
             <span className="text-xs">{row.original.division}</span>
           ) : (
             <span className="text-muted-foreground text-xs">-</span>
           ),
-        meta: { label: t('col_division'), width: '80px' },
+        meta: { label: t('col_division', 'Division'), width: '80px' },
       },
       {
         id: 'order_qty_m',
         accessorKey: 'order_qty_m',
-        header: t('col_qty_m'),
+        header: t('col_qty_m', 'Qty (m)'),
         cell: ({ getValue }) => <span className="font-mono">{formatNumber(Number(getValue()))}</span>,
-        meta: { label: t('col_qty_m'), align: 'right' },
+        meta: { label: t('col_qty_m', 'Qty (m)'), align: 'right' },
       },
       {
         id: 'shipped_open',
-        header: t('col_shipped_open'),
+        header: t('col_shipped_open', 'Shipped/Open'),
         cell: ({ row }) => {
           const o = row.original
           return (
@@ -228,12 +228,12 @@ export default function WeeklyPage() {
             </span>
           )
         },
-        meta: { label: t('col_shipped_open'), align: 'right' },
+        meta: { label: t('col_shipped_open', 'Shipped/Open'), align: 'right' },
       },
       {
         id: 'selling_price',
         accessorKey: 'selling_price',
-        header: t('col_selling'),
+        header: t('col_selling', 'Selling'),
         cell: ({ row }) => (
           <span className="inline-flex items-center gap-1 font-mono text-xs">
             {formatCurrency(row.original.selling_price, getCurrency(row.original))}
@@ -250,116 +250,116 @@ export default function WeeklyPage() {
             )}
           </span>
         ),
-        meta: { label: t('col_selling'), align: 'right' },
+        meta: { label: t('col_selling', 'Selling'), align: 'right' },
       },
       {
         id: 'buying_price',
         accessorKey: 'buying_price',
-        header: t('col_buying'),
+        header: t('col_buying', 'Buying'),
         cell: ({ row }) => (
           <span className="font-mono">
             {formatCurrency(row.original.buying_price, getCurrency(row.original))}
           </span>
         ),
-        meta: { label: t('col_buying'), align: 'right' },
+        meta: { label: t('col_buying', 'Buying'), align: 'right' },
       },
       {
         id: 'confirmed_xmill',
         accessorKey: 'confirmed_xmill',
-        header: t('col_factory_due'),
+        header: t('col_factory_due', 'Factory due'),
         cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
-        meta: { label: t('col_factory_due'), editable: true, editType: 'date' },
+        meta: { label: t('col_factory_due', 'Factory due'), editable: true, editType: 'date' },
       },
       {
         id: 'sp_request_date',
         accessorKey: 'sp_request_date',
-        header: t('col_sp_due'),
+        header: t('col_sp_due', 'SP due'),
         cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
-        meta: { label: t('col_sp_due'), editable: true, editType: 'date' },
+        meta: { label: t('col_sp_due', 'SP due'), editable: true, editType: 'date' },
       },
       {
         id: 'factory_name',
         accessorKey: 'factory_name',
-        header: t('col_factory'),
+        header: t('col_factory', 'Factory'),
         cell: ({ row }) =>
           row.original.factory_name ? (
             <span>{row.original.factory_name}</span>
           ) : (
-            <span className="text-red-500 text-xs font-medium">{t('unassigned_label')}</span>
+            <span className="text-red-500 text-xs font-medium">{t('unassigned_label', 'Unassigned')}</span>
           ),
-        meta: { label: t('col_factory') },
+        meta: { label: t('col_factory', 'Factory') },
       },
       {
         id: 'ship_to_destination',
         accessorKey: 'ship_to_destination',
-        header: t('col_destination'),
+        header: t('col_destination', 'Destination'),
         cell: ({ getValue }) => <span className="text-xs">{String(getValue())}</span>,
-        meta: { label: t('col_destination') },
+        meta: { label: t('col_destination', 'Destination') },
       },
       {
         id: 'ship_mode',
         accessorKey: 'ship_mode',
-        header: t('col_ship_mode'),
+        header: t('col_ship_mode', 'Mode'),
         cell: ({ getValue }) => <span className="text-xs">{String(getValue())}</span>,
-        meta: { label: t('col_ship_mode'), width: '70px' },
+        meta: { label: t('col_ship_mode', 'Mode'), width: '70px' },
       },
       {
         id: 'pi_issued',
         accessorKey: 'pi_issued',
-        header: t('col_pi'),
+        header: t('col_pi', 'PI'),
         cell: ({ getValue }) =>
           getValue() ? <span>✅</span> : <span className="text-muted-foreground">-</span>,
-        meta: { label: t('col_pi'), width: '50px', align: 'center' },
+        meta: { label: t('col_pi', 'PI'), width: '50px', align: 'center' },
       },
       // 숨김 (기본)
       {
         id: 'invoice_number',
         accessorKey: 'invoice_number',
-        header: t('col_inv'),
+        header: t('col_inv', 'INV #'),
         cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue() ?? '-')}</span>,
-        meta: { label: t('col_inv') },
+        meta: { label: t('col_inv', 'INV #') },
       },
       {
         id: 'stpo_number',
         accessorKey: 'stpo_number',
-        header: t('col_stpo'),
+        header: t('col_stpo', 'STPO'),
         cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue() ?? '-')}</span>,
-        meta: { label: t('col_stpo') },
+        meta: { label: t('col_stpo', 'STPO') },
       },
       {
         id: 'ml_flag',
         accessorKey: 'ml_flag',
-        header: t('col_ml'),
+        header: t('col_ml', 'ML'),
         cell: ({ getValue }) =>
           getValue() ? <span className="text-blue-600">✅</span> : <span className="text-muted-foreground">-</span>,
-        meta: { label: t('col_ml'), width: '50px', align: 'center' },
+        meta: { label: t('col_ml', 'ML'), width: '50px', align: 'center' },
       },
       {
         id: 'bs_reflected',
         accessorKey: 'bs_reflected',
-        header: t('col_bs'),
+        header: t('col_bs', 'B&S'),
         cell: ({ getValue }) =>
           getValue() ? <span>✅</span> : <span className="text-muted-foreground">-</span>,
-        meta: { label: t('col_bs'), width: '50px', align: 'center' },
+        meta: { label: t('col_bs', 'B&S'), width: '50px', align: 'center' },
       },
       {
         id: 'season',
         accessorKey: 'season',
-        header: t('col_season'),
+        header: t('col_season', 'Season'),
         cell: ({ getValue }) => <span className="text-xs">{String(getValue() ?? '-')}</span>,
-        meta: { label: t('col_season') },
+        meta: { label: t('col_season', 'Season') },
       },
       {
         id: 'order_type',
         accessorKey: 'order_type',
-        header: t('col_order_type'),
+        header: t('col_order_type', 'Order type'),
         cell: ({ getValue }) => <span className="text-xs">{String(getValue())}</span>,
-        meta: { label: t('col_order_type') },
+        meta: { label: t('col_order_type', 'Order type') },
       },
       {
         id: 'physical_test',
         accessorKey: 'physical_test',
-        header: t('col_physical_test'),
+        header: t('col_physical_test', 'Physical'),
         cell: ({ getValue }) => {
           const v = getValue() as string | null
           if (!v) return <span className="text-muted-foreground text-xs">-</span>
@@ -373,12 +373,12 @@ export default function WeeklyPage() {
             </span>
           )
         },
-        meta: { label: t('col_physical_test'), align: 'center' },
+        meta: { label: t('col_physical_test', 'Physical'), align: 'center' },
       },
       {
         id: 'chemical_test',
         accessorKey: 'chemical_test',
-        header: t('col_chemical_test'),
+        header: t('col_chemical_test', 'Chemical'),
         cell: ({ getValue }) => {
           const v = getValue() as string | null
           if (!v) return <span className="text-muted-foreground text-xs">-</span>
@@ -392,7 +392,7 @@ export default function WeeklyPage() {
             </span>
           )
         },
-        meta: { label: t('col_chemical_test'), align: 'center' },
+        meta: { label: t('col_chemical_test', 'Chemical'), align: 'center' },
       },
     ],
     [t],
@@ -417,15 +417,15 @@ export default function WeeklyPage() {
 
   // ── 우클릭 컨텍스트 메뉴 ──
   const contextMenu: ContextMenuEntry<MockSalesOrder>[] = [
-    { label: t('view_detail'), icon: FileText, onClick: () => {} },
-    { label: t('edit_inline'), icon: Edit, onClick: () => {} },
+    { label: t('view_detail', 'View detail'), icon: FileText, onClick: () => {} },
+    { label: t('edit_inline', 'Edit'), icon: Edit, onClick: () => {} },
     { divider: true },
-    { label: t('create_pi'), icon: Receipt, shortcut: '⌘P', onClick: () => {} },
-    { label: t('create_stpo'), icon: Factory, shortcut: '⌘S', onClick: () => {} },
-    { label: t('register_shipment'), icon: Ship, shortcut: '⌘H', onClick: () => {} },
+    { label: t('create_pi', 'Create PI'), icon: Receipt, shortcut: '⌘P', onClick: () => {} },
+    { label: t('create_stpo', 'Create STPO'), icon: Factory, shortcut: '⌘S', onClick: () => {} },
+    { label: t('register_shipment', 'Register shipment'), icon: Ship, shortcut: '⌘H', onClick: () => {} },
     { divider: true },
     {
-      label: t('view_history'),
+      label: t('view_history', 'Change history'),
       icon: History,
       onClick: (rows) => {
         const o = rows[0]
@@ -465,21 +465,21 @@ export default function WeeklyPage() {
         }, 300)
       },
     },
-    { label: t('view_same_sp'), icon: Search, onClick: () => {} },
-    { label: t('export_excel'), icon: Download, onClick: () => {} },
+    { label: t('view_same_sp', 'View all from same SP'), icon: Search, onClick: () => {} },
+    { label: t('export_excel', 'Export Excel'), icon: Download, onClick: () => {} },
   ]
 
   // ── 벌크 액션 ──
   const bulkActions: BulkAction<MockSalesOrder>[] = [
-    { label: t('create_pi'), icon: Receipt, onClick: () => {} },
-    { label: t('create_stpo'), icon: Factory, onClick: () => {} },
-    { label: t('send_allocation'), icon: Ship, onClick: () => {} },
+    { label: t('create_pi', 'Create PI'), icon: Receipt, onClick: () => {} },
+    { label: t('create_stpo', 'Create STPO'), icon: Factory, onClick: () => {} },
+    { label: t('send_allocation', 'Allocation email'), icon: Ship, onClick: () => {} },
   ]
 
   return (
     <div className="flex flex-col h-full p-6 gap-3">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <h1 className="text-2xl font-bold">{t('title', 'Integrated Weekly')}</h1>
       </div>
 
       {/* 뷰 탭 */}
@@ -520,7 +520,7 @@ export default function WeeklyPage() {
           // TODO: DB 연결 시 updateOrder 액션 호출
           console.log('Weekly cell edit (mock):', { order_id: (row as MockSalesOrder).order_id, columnKey, newValue })
         }}
-        searchPlaceholder={t('search_placeholder')}
+        searchPlaceholder={t('search_placeholder', 'Search PO/item/SP...')}
         headerActions={
           <>
             <select
@@ -528,7 +528,7 @@ export default function WeeklyPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="erp-select"
             >
-              <option value="all">{t('filter_status')}</option>
+              <option value="all">{t('filter_status', 'Status')}</option>
               {Object.keys(STATUS_KEYS).map((s) => (
                 <option key={s} value={s}>{t(STATUS_KEYS[s]!)}</option>
               ))}
@@ -539,7 +539,7 @@ export default function WeeklyPage() {
               className="erp-select"
             >
               {seasons.map((s) => (
-                <option key={s} value={s}>{s === 'all' ? t('filter_season') : s}</option>
+                <option key={s} value={s}>{s === 'all' ? t('filter_season', 'Season') : s}</option>
               ))}
             </select>
             <select
@@ -548,7 +548,7 @@ export default function WeeklyPage() {
               className="erp-select"
             >
               {factories.map((f) => (
-                <option key={f} value={f}>{f === 'all' ? t('filter_factory') : f}</option>
+                <option key={f} value={f}>{f === 'all' ? t('filter_factory', 'Factory') : f}</option>
               ))}
             </select>
             <select
@@ -563,27 +563,27 @@ export default function WeeklyPage() {
           </>
         }
         labels={{
-          search: t('search_placeholder'),
-          columns: t('columns_btn'),
-          selected: (n) => t('summary_selected', { n }),
-          rowCount: (n) => t('summary_results', { n }),
-          empty: t('no_results'),
+          search: t('search_placeholder', 'Search PO/item/SP...'),
+          columns: t('columns_btn', 'Columns'),
+          selected: (n) => t('summary_selected', '{n} selected', { n }),
+          rowCount: (n) => t('summary_results', '{n} results', { n }),
+          empty: t('no_results', 'No orders match the filter.'),
         }}
         footerExtra={
           <div className="flex items-center gap-4 text-xs flex-wrap rounded-lg border bg-card p-2 px-3">
             <span>
-              {t('summary_qty')}: <strong>{formatNumber(aggregates.totalQty)}m</strong>
+              {t('summary_qty', 'Qty')}: <strong>{formatNumber(aggregates.totalQty)}m</strong>
             </span>
             <span>
-              {t('summary_revenue')}:{' '}
+              {t('summary_revenue', 'Revenue')}:{' '}
               <strong>{formatCurrency(aggregates.totalSelling, 'USD')}</strong>
             </span>
             <span>
-              {t('summary_buying')}:{' '}
+              {t('summary_buying', 'Buying')}:{' '}
               <strong>{formatCurrency(aggregates.totalBuying, 'USD')}</strong>
             </span>
             <span>
-              {t('summary_margin')}:{' '}
+              {t('summary_margin', 'Margin')}:{' '}
               <strong className={marginPct > 0 ? 'text-green-600' : 'text-red-600'}>
                 {marginPct.toFixed(1)}%
               </strong>
@@ -598,7 +598,7 @@ export default function WeeklyPage() {
         title={historyOrder?.po_number ?? ''}
         subtitle={historyOrder ? `${historyOrder.sp_name} · ${historyOrder.item_name}` : undefined}
         events={historyEvents}
-        emptyMessage={t('no_results')}
+        emptyMessage={t('no_results', 'No orders match the filter.')}
       />
     </div>
   )

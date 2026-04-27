@@ -74,12 +74,6 @@ async function loadFromDb(locale: Locale): Promise<FlatMessages> {
   return flat
 }
 
-async function loadFromJson(locale: Locale): Promise<NestedMessages> {
-  // 폴백: 빌드 타임에 번들된 JSON
-  const json = (await import(`../messages/${locale}.json`)).default
-  return json as NestedMessages
-}
-
 export async function getMessages(locale: Locale): Promise<NestedMessages> {
   const cached = cache.get(locale)
   const fresh =
@@ -87,6 +81,13 @@ export async function getMessages(locale: Locale): Promise<NestedMessages> {
     cached.version === currentVersion &&
     Date.now() - cached.loadedAt < CACHE_TTL_MS
   if (cached && fresh) return cached.messages
+
+  // locale === 'en'은 DB hit 불필요 — useT/getT가 코드 내 영어 fallback을 그대로 사용
+  if (locale === 'en') {
+    const empty: NestedMessages = {}
+    cache.set(locale, { version: currentVersion, loadedAt: Date.now(), messages: empty })
+    return empty
+  }
 
   try {
     const flat = await loadFromDb(locale)
@@ -98,7 +99,8 @@ export async function getMessages(locale: Locale): Promise<NestedMessages> {
     })
     return nested
   } catch (err) {
-    console.warn(`[i18n] DB load failed for ${locale}, using JSON fallback:`, err)
-    return await loadFromJson(locale)
+    // DB 장애 시 빈 객체 — useT가 영어 fallback을 사용
+    console.warn(`[i18n] DB load failed for ${locale}, using inline English fallbacks:`, err)
+    return {}
   }
 }

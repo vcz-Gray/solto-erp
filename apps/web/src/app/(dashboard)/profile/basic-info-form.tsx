@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useT } from '@/i18n/use-t';
 import type { Database } from '@solto/supabase/types'
 import { LoaderCircle, Check } from 'lucide-react'
 import { updateProfile } from '@/actions/profile'
@@ -11,8 +11,8 @@ type Profile = Database['public']['Tables']['user_profiles']['Row']
 const TIMEZONES = ['Asia/Seoul', 'Asia/Ho_Chi_Minh', 'Asia/Shanghai', 'UTC']
 
 export function BasicInfoForm({ profile }: { profile: Profile }) {
-  const t = useTranslations('profile')
-  const tCommon = useTranslations('common')
+  const t = useT('profile')
+  const tCommon = useT('common')
 
   const [displayName, setDisplayName] = useState(profile.display_name ?? '')
   const [phone, setPhone] = useState(profile.phone ?? '')
@@ -44,7 +44,7 @@ export function BasicInfoForm({ profile }: { profile: Profile }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Field label={t('email')} hint={t('email_immutable')}>
+        <Field label={t('email', 'Email')} hint={t('email_immutable', 'Email cannot be changed')}>
           <input
             type="email"
             value={profile.email}
@@ -53,7 +53,7 @@ export function BasicInfoForm({ profile }: { profile: Profile }) {
           />
         </Field>
 
-        <Field label={t('name')}>
+        <Field label={t('name', 'Name')}>
           <input
             type="text"
             value={displayName}
@@ -63,7 +63,7 @@ export function BasicInfoForm({ profile }: { profile: Profile }) {
           />
         </Field>
 
-        <Field label={t('phone')}>
+        <Field label={t('phone', 'Phone')}>
           <input
             type="tel"
             value={phone}
@@ -73,7 +73,7 @@ export function BasicInfoForm({ profile }: { profile: Profile }) {
           />
         </Field>
 
-        <Field label={t('job_title')}>
+        <Field label={t('job_title', 'Job Title')}>
           <input
             type="text"
             value={jobTitle}
@@ -82,7 +82,7 @@ export function BasicInfoForm({ profile }: { profile: Profile }) {
           />
         </Field>
 
-        <Field label={t('role')}>
+        <Field label={t('role', 'Role')}>
           <input
             type="text"
             value={profile.role ?? ''}
@@ -91,7 +91,7 @@ export function BasicInfoForm({ profile }: { profile: Profile }) {
           />
         </Field>
 
-        <Field label={t('timezone')}>
+        <Field label={t('timezone', 'Timezone')}>
           <select
             value={timezone}
             onChange={(e) => setTimezone(e.target.value)}
@@ -110,7 +110,7 @@ export function BasicInfoForm({ profile }: { profile: Profile }) {
         {saved && (
           <span className="inline-flex items-center gap-1 text-sm text-green-600">
             <Check className="h-4 w-4" />
-            {t('save_success')}
+            {t('save_success', 'Profile updated')}
           </span>
         )}
         <button
@@ -118,7 +118,7 @@ export function BasicInfoForm({ profile }: { profile: Profile }) {
           disabled={busy}
           className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
-          {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : tCommon('save')}
+          {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : tCommon('save', 'Save')}
         </button>
       </div>
     </form>
