@@ -333,7 +333,7 @@ export default function MfaSetupPage() {
               )}
             </div>
             <p className="text-sm text-white/80 text-center">
-              {emailSent ? tAuth('mfa_email_sent') : tAuth('mfa_email_sending')}
+              {emailSent ? tAuth('mfa_email_sent_10m') : tAuth('mfa_email_sending')}
             </p>
 
             <form onSubmit={handleVerifyEmail} className="space-y-4">

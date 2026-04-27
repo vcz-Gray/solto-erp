@@ -27,7 +27,7 @@ import { sendMfaOtpEmail } from '@/lib/email'
 const MFA_VERIFIED_COOKIE = 'solto.mfa_verified'
 const ISSUER = 'Solto ERP'
 
-const EMAIL_OTP_TTL_MS = 5 * 60 * 1000
+const EMAIL_OTP_TTL_MS = 10 * 60 * 1000  // 10분
 const EMAIL_OTP_MAX_ATTEMPTS = 5
 
 export type MfaMethod = 'TOTP' | 'EMAIL'

@@ -90,14 +90,23 @@ if (mode === 'overwrite') {
   }
 } else {
   // fill mode: insert new, fill missing translations on existing
-  const { data: existing, error: e1 } = await supabase
-    .from('i18n_terms')
-    .select('term_key, ko, en, vi, zh_cn')
-  if (e1) {
-    console.error('Read existing failed:', e1)
-    process.exit(1)
+  // Supabase 기본 1000행 제한 우회 — 페이지네이션
+  const existing = []
+  const PAGE = 1000
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('i18n_terms')
+      .select('term_key, ko, en, vi, zh_cn')
+      .range(from, from + PAGE - 1)
+    if (error) {
+      console.error('Read existing failed:', error)
+      process.exit(1)
+    }
+    if (!data || data.length === 0) break
+    existing.push(...data)
+    if (data.length < PAGE) break
   }
-  const existingMap = new Map((existing ?? []).map((r) => [r.term_key, r]))
+  const existingMap = new Map(existing.map((r) => [r.term_key, r]))
 
   const inserts = []
   const updates = []
