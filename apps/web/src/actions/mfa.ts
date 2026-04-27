@@ -435,7 +435,12 @@ export async function verifyEmailEnrollment(code: string): Promise<ActionResult<
 // ============================================================
 
 /**
- * Email OTP 로그인 코드 발급 — verify 페이지에서 "코드 받기" 클릭 시
+ * Email OTP 로그인 코드 발급 — Supabase Auth 내장 OTP 사용 (built-in SMTP 활용)
+ *   - signInWithOtp 호출 → Supabase가 6자리 코드를 이메일로 발송
+ *   - shouldCreateUser=false: 신규 가입 차단 (기존 사용자만)
+ *
+ * Supabase 대시보드 > Authentication > Email Templates에서
+ * "Magic Link" 템플릿의 {{ .Token }}을 사용하도록 커스터마이즈 권장.
  */
 export async function requestEmailOtpForLogin(): Promise<ActionResult<null>> {
   const supabase = await createServerSupabaseClient()
@@ -455,10 +460,17 @@ export async function requestEmailOtpForLogin(): Promise<ActionResult<null>> {
     return { success: false, error: { code: 'INVALID_STATE', message: 'Email MFA not enabled' } }
   }
 
-  const result = await issueEmailOtp(user.id, profile.email, 'verify')
-  if (!result.ok) {
-    return { success: false, error: { code: 'INTERNAL_ERROR', message: result.message } }
+  const { error } = await supabase.auth.signInWithOtp({
+    email: profile.email,
+    options: {
+      shouldCreateUser: false,
+    },
+  })
+
+  if (error) {
+    return { success: false, error: { code: 'INTERNAL_ERROR', message: error.message } }
   }
+
   return { success: true, data: null }
 }
 
@@ -507,9 +519,17 @@ export async function verifyMfa(input: VerifyMfaInput): Promise<ActionResult<nul
     if (!profile.mfa_email_enabled) {
       return { success: false, error: { code: 'INVALID_STATE', message: 'Email MFA not enabled' } }
     }
-    const consume = await consumeEmailOtp(user.id, trimmed, 'verify')
-    if (!consume.ok) {
-      return { success: false, error: { code: consume.code, message: consume.message } }
+    if (!user.email) {
+      return { success: false, error: { code: 'INVALID_STATE', message: 'No email' } }
+    }
+    // Supabase Auth 내장 OTP 검증 — verifyOtp는 새 세션을 발행하지만 user.id는 동일
+    const { error } = await supabase.auth.verifyOtp({
+      email: user.email,
+      token: trimmed,
+      type: 'email',
+    })
+    if (error) {
+      return { success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid code' } }
     }
     await setVerifiedCookie()
     await logAuditEvent(user.id, 'MFA_VERIFIED', { method: 'email' })
