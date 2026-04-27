@@ -1590,6 +1590,42 @@ export type Database = {
           },
         ]
       }
+      mfa_email_codes: {
+        Row: {
+          attempts: number | null
+          code_hash: string
+          created_at: string | null
+          expires_at: string
+          id: string
+          ip_address: string | null
+          purpose: string
+          used: boolean | null
+          user_id: string
+        }
+        Insert: {
+          attempts?: number | null
+          code_hash: string
+          created_at?: string | null
+          expires_at: string
+          id?: string
+          ip_address?: string | null
+          purpose?: string
+          used?: boolean | null
+          user_id: string
+        }
+        Update: {
+          attempts?: number | null
+          code_hash?: string
+          created_at?: string | null
+          expires_at?: string
+          id?: string
+          ip_address?: string | null
+          purpose?: string
+          used?: boolean | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       ml_inventory: {
         Row: {
           color_id: string
@@ -3287,10 +3323,12 @@ export type Database = {
           locale: string | null
           location: string | null
           mfa_backup_codes: string[] | null
+          mfa_email_enabled: boolean | null
           mfa_enabled: boolean | null
           mfa_enrolled_at: string | null
           mfa_required: boolean | null
           mfa_secret: string | null
+          mfa_totp_enabled: boolean | null
           notification_settings: Json | null
           phone: string | null
           rejection_reason: string | null
@@ -3319,10 +3357,12 @@ export type Database = {
           locale?: string | null
           location?: string | null
           mfa_backup_codes?: string[] | null
+          mfa_email_enabled?: boolean | null
           mfa_enabled?: boolean | null
           mfa_enrolled_at?: string | null
           mfa_required?: boolean | null
           mfa_secret?: string | null
+          mfa_totp_enabled?: boolean | null
           notification_settings?: Json | null
           phone?: string | null
           rejection_reason?: string | null
@@ -3351,10 +3391,12 @@ export type Database = {
           locale?: string | null
           location?: string | null
           mfa_backup_codes?: string[] | null
+          mfa_email_enabled?: boolean | null
           mfa_enabled?: boolean | null
           mfa_enrolled_at?: string | null
           mfa_required?: boolean | null
           mfa_secret?: string | null
+          mfa_totp_enabled?: boolean | null
           notification_settings?: Json | null
           phone?: string | null
           rejection_reason?: string | null
@@ -3426,6 +3468,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cleanup_expired_mfa_codes: { Args: never; Returns: undefined }
       generate_invoice_number: { Args: { inv_type: string }; Returns: string }
       generate_stpo_number: { Args: never; Returns: string }
     }

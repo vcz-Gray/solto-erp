@@ -250,16 +250,26 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
                     {fmtDate(u.last_login_at)}
                   </Td>
                   <Td align="center">
-                    <div className="inline-flex items-center gap-1">
-                      {u.mfa_enabled ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      {u.mfa_totp_enabled || u.mfa_email_enabled ? (
                         <ShieldCheck className="h-4 w-4 text-green-600" />
                       ) : (
                         <ShieldOff className="h-4 w-4 text-muted-foreground" />
                       )}
+                      <div className="flex gap-0.5">
+                        {u.mfa_totp_enabled && (
+                          <span className="px-1 py-0.5 rounded bg-blue-50 text-blue-700 text-[9px] font-medium" title="TOTP">
+                            T
+                          </span>
+                        )}
+                        {u.mfa_email_enabled && (
+                          <span className="px-1 py-0.5 rounded bg-purple-50 text-purple-700 text-[9px] font-medium" title="Email">
+                            E
+                          </span>
+                        )}
+                      </div>
                       {u.mfa_required && (
-                        <span className="text-[10px] font-medium text-yellow-600">
-                          required
-                        </span>
+                        <span className="text-[10px] font-medium text-yellow-600">required</span>
                       )}
                     </div>
                   </Td>
@@ -276,7 +286,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
                           <ShieldCheck className="h-3.5 w-3.5" />
                         )}
                       </button>
-                      {u.mfa_enabled && (
+                      {(u.mfa_totp_enabled || u.mfa_email_enabled) && (
                         <button
                           onClick={() => handleResetMfa(u)}
                           title={t('reset_mfa')}

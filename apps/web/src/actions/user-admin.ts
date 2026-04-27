@@ -257,6 +257,8 @@ export async function resetUserMfa(userId: string): Promise<ActionResult<null>> 
     .from('user_profiles')
     .update({
       mfa_enabled: false,
+      mfa_totp_enabled: false,
+      mfa_email_enabled: false,
       mfa_secret: null,
       mfa_enrolled_at: null,
       mfa_backup_codes: null,

@@ -96,11 +96,11 @@ export async function middleware(req: NextRequest) {
   // 4. 활성 상태 확인
   type ProfileRow = Pick<
     Database['public']['Tables']['user_profiles']['Row'],
-    'is_active' | 'role' | 'locale' | 'timezone' | 'mfa_enabled' | 'mfa_required'
+    'is_active' | 'role' | 'locale' | 'timezone' | 'mfa_totp_enabled' | 'mfa_email_enabled' | 'mfa_required'
   >
   const { data: profile } = await supabase
     .from('user_profiles')
-    .select('is_active, role, locale, timezone, mfa_enabled, mfa_required')
+    .select('is_active, role, locale, timezone, mfa_totp_enabled, mfa_email_enabled, mfa_required')
     .eq('id', user.id)
     .single<ProfileRow>()
 
@@ -108,24 +108,19 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL('/pending', req.url))
   }
 
-  // 5. MFA 강제 정책 — 등록 안 된 사용자는 /mfa/setup 강제, 미검증은 /mfa/verify
+  // 5. MFA 강제 정책
+  const mfaEnrolled = Boolean(profile.mfa_totp_enabled || profile.mfa_email_enabled)
   const isMfaPath = MFA_PATHS.some((p) => pathname.startsWith(p))
   if (!isMfaPath) {
-    if (profile.mfa_enabled) {
-      // 세션 단위 검증 플래그 — 쿠키 기반(서버에서 setLocale 등으로 설정 가능하나
-      // 여기서는 단순화: 로그인 직후에는 client에서 /mfa/verify 로 라우팅, 해당 페이지에서
-      // verifyMfaCode() 호출. 이후 세션 동안 재검증은 생략(Supabase 세션 종료 시 재시작).
+    if (mfaEnrolled) {
       const mfaVerified = req.cookies.get('solto.mfa_verified')?.value === '1'
       if (!mfaVerified) {
         const url = new URL('/mfa/verify', req.url)
         url.searchParams.set('redirect', pathname)
         return NextResponse.redirect(url)
       }
-    } else {
-      // 정책 강제 검사 (개인 mfa_required는 즉시 적용; 시스템 정책은 로그인 단계에서 처리)
-      if (profile.mfa_required) {
-        return NextResponse.redirect(new URL('/mfa/setup', req.url))
-      }
+    } else if (profile.mfa_required) {
+      return NextResponse.redirect(new URL('/mfa/setup', req.url))
     }
   }
 

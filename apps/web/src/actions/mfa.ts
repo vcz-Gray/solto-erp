@@ -1,15 +1,15 @@
 'use server'
 
 /**
- * MFA (TOTP) Server Actions
- * 참조: D09 §22 (MFA), D04 user_profiles.mfa_*, system_settings.mfa.*
+ * MFA Server Actions — TOTP + Email OTP 듀얼 방식
  *
- * 표준: RFC 6238 (TOTP) — otplib (구글 인증기/Authy/1Password 호환)
- * Base32 비밀(otplib 기본) → otpauth://totp/Solto%20ERP:{email}?secret=...&issuer=Solto%20ERP
+ * 사용자는 둘 중 하나 또는 둘 다 등록 가능. 로그인 시 원하는 방식 선택.
  *
- * 백업 코드: 10개, 8자리 hex, 1회용. 보관은 평문 (분실 대비 사용자 표시).
+ * 표준:
+ *   - TOTP: RFC 6238 (otplib, Google Authenticator 호환)
+ *   - Email OTP: 6자리 코드, SHA-256 해시 저장, 5분 TTL, 5회 시도 후 무효화
  *
- * 정책 우선순위 (로그인 단계에서 결정):
+ * 정책 우선순위:
  *   user_profiles.mfa_required (개인 강제)
  *   ∨ system_settings['mfa.required_for_all'].enabled
  *   ∨ system_settings['mfa.required_for_roles'].roles ∋ user.role
@@ -21,12 +21,21 @@ import type { ActionResult } from '@solto/shared'
 import { generateSecret, generateURI, verifySync } from 'otplib'
 import QRCode from 'qrcode'
 import { headers, cookies } from 'next/headers'
-import { randomBytes } from 'crypto'
+import { randomBytes, createHash } from 'crypto'
+import { sendMfaOtpEmail } from '@/lib/email'
 
 const MFA_VERIFIED_COOKIE = 'solto.mfa_verified'
 const ISSUER = 'Solto ERP'
 
-// Google Authenticator 호환: 30초 step, 6자리, ±1 step 허용 (시계 오차 대응)
+const EMAIL_OTP_TTL_MS = 5 * 60 * 1000
+const EMAIL_OTP_MAX_ATTEMPTS = 5
+
+export type MfaMethod = 'TOTP' | 'EMAIL'
+
+// ============================================================
+// 공통 유틸
+// ============================================================
+
 function checkTotp(token: string, secret: string): boolean {
   return verifySync({
     secret,
@@ -38,20 +47,23 @@ function checkTotp(token: string, secret: string): boolean {
   }).valid
 }
 
-interface EnrollOutput {
-  secret: string
-  otpauthUrl: string
-  qrDataUrl: string
-}
-
-interface VerifyEnrollmentOutput {
-  backupCodes: string[]
-}
-
 function generateBackupCodes(count = 10): string[] {
   return Array.from({ length: count }, () =>
     randomBytes(4).toString('hex').toUpperCase().match(/.{1,4}/g)!.join('-'),
   )
+}
+
+function generateNumericCode(digits = 6): string {
+  // randomInt 균등분포로 6자리
+  let code = ''
+  for (let i = 0; i < digits; i++) {
+    code += Math.floor(Math.random() * 10).toString()
+  }
+  return code
+}
+
+function hashCode(code: string): string {
+  return createHash('sha256').update(code).digest('hex')
 }
 
 async function logAuditEvent(
@@ -71,31 +83,117 @@ async function logAuditEvent(
   })
 }
 
+async function setVerifiedCookie() {
+  const cookieStore = await cookies()
+  cookieStore.set(MFA_VERIFIED_COOKIE, '1', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+  })
+}
+
+async function syncMfaEnabled(userId: string) {
+  // mfa_totp_enabled 또는 mfa_email_enabled 중 하나라도 true면 mfa_enabled=true
+  const admin = createServiceRoleClient()
+  const { data: p } = await admin
+    .from('user_profiles')
+    .select('mfa_totp_enabled, mfa_email_enabled')
+    .eq('id', userId)
+    .single()
+  const enabled = Boolean(p?.mfa_totp_enabled || p?.mfa_email_enabled)
+  await admin.from('user_profiles').update({ mfa_enabled: enabled }).eq('id', userId)
+  return enabled
+}
+
 /**
- * MFA 등록 시작 — 비밀 생성 + QR 코드 반환 (저장은 verifyMfaEnrollment에서)
- * 임시 비밀은 mfa_secret 컬럼에 저장하되 mfa_enabled=false로 두어 미완료 상태 표시.
+ * 사용자 등록 가능한 MFA 방식 — 시스템 정책에 따라 제한
  */
-export async function enrollMfa(): Promise<ActionResult<EnrollOutput>> {
+export async function getAllowedMfaMethods(): Promise<MfaMethod[]> {
+  const admin = createServiceRoleClient()
+  const { data } = await admin
+    .from('system_settings')
+    .select('value')
+    .eq('key', 'mfa.allowed_methods')
+    .maybeSingle()
+  const methods = (data?.value as { methods?: string[] })?.methods ?? ['TOTP', 'EMAIL']
+  return methods.filter((m): m is MfaMethod => m === 'TOTP' || m === 'EMAIL')
+}
+
+/**
+ * 현재 사용자의 등록된 MFA 방식 목록
+ */
+export async function getMyMfaStatus(): Promise<
+  ActionResult<{
+    enrolled: MfaMethod[]
+    backupCodesRemaining: number
+    allowedMethods: MfaMethod[]
+  }>
+> {
+  const supabase = await createServerSupabaseClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) {
+    return { success: false, error: { code: 'UNAUTHENTICATED', message: 'No active session' } }
+  }
+  const admin = createServiceRoleClient()
+  const { data: profile } = await admin
+    .from('user_profiles')
+    .select('mfa_totp_enabled, mfa_email_enabled, mfa_backup_codes')
+    .eq('id', user.id)
+    .single()
+
+  const enrolled: MfaMethod[] = []
+  if (profile?.mfa_totp_enabled) enrolled.push('TOTP')
+  if (profile?.mfa_email_enabled) enrolled.push('EMAIL')
+
+  const allowedMethods = await getAllowedMfaMethods()
+
+  return {
+    success: true,
+    data: {
+      enrolled,
+      backupCodesRemaining: profile?.mfa_backup_codes?.length ?? 0,
+      allowedMethods,
+    },
+  }
+}
+
+// ============================================================
+// TOTP 등록
+// ============================================================
+
+interface TotpEnrollOutput {
+  secret: string
+  otpauthUrl: string
+  qrDataUrl: string
+}
+
+export async function enrollTotp(): Promise<ActionResult<TotpEnrollOutput>> {
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) {
     return { success: false, error: { code: 'UNAUTHENTICATED', message: 'No active session' } }
   }
 
+  const allowed = await getAllowedMfaMethods()
+  if (!allowed.includes('TOTP')) {
+    return { success: false, error: { code: 'FORBIDDEN', message: 'TOTP is disabled by policy' } }
+  }
+
   const admin = createServiceRoleClient()
   const { data: profile } = await admin
     .from('user_profiles')
-    .select('email, mfa_enabled')
+    .select('email, mfa_totp_enabled')
     .eq('id', user.id)
     .single()
 
   if (!profile) {
     return { success: false, error: { code: 'NOT_FOUND', message: 'Profile not found' } }
   }
-  if (profile.mfa_enabled) {
+  if (profile.mfa_totp_enabled) {
     return {
       success: false,
-      error: { code: 'CONFLICT', message: 'MFA is already enabled. Disable first to re-enroll.' },
+      error: { code: 'CONFLICT', message: 'TOTP is already enabled. Disable first to re-enroll.' },
     }
   }
 
@@ -110,7 +208,7 @@ export async function enrollMfa(): Promise<ActionResult<EnrollOutput>> {
 
   const { error: updateError } = await admin
     .from('user_profiles')
-    .update({ mfa_secret: secret, mfa_enabled: false, mfa_enrolled_at: null })
+    .update({ mfa_secret: secret })
     .eq('id', user.id)
 
   if (updateError) {
@@ -120,12 +218,13 @@ export async function enrollMfa(): Promise<ActionResult<EnrollOutput>> {
   return { success: true, data: { secret, otpauthUrl, qrDataUrl } }
 }
 
-/**
- * MFA 등록 마무리 — 첫 인증 코드 검증 + 백업 코드 발급
- */
-export async function verifyMfaEnrollment(
+interface TotpVerifyOutput {
+  backupCodes: string[]
+}
+
+export async function verifyTotpEnrollment(
   code: string,
-): Promise<ActionResult<VerifyEnrollmentOutput>> {
+): Promise<ActionResult<TotpVerifyOutput>> {
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) {
@@ -135,7 +234,7 @@ export async function verifyMfaEnrollment(
   const admin = createServiceRoleClient()
   const { data: profile } = await admin
     .from('user_profiles')
-    .select('mfa_secret, mfa_enabled')
+    .select('mfa_secret, mfa_totp_enabled, mfa_backup_codes')
     .eq('id', user.id)
     .single()
 
@@ -145,8 +244,8 @@ export async function verifyMfaEnrollment(
       error: { code: 'INVALID_STATE', message: 'No enrollment in progress. Start over.' },
     }
   }
-  if (profile.mfa_enabled) {
-    return { success: false, error: { code: 'CONFLICT', message: 'MFA already enabled' } }
+  if (profile.mfa_totp_enabled) {
+    return { success: false, error: { code: 'CONFLICT', message: 'TOTP already enabled' } }
   }
 
   const isValid = checkTotp(code.replace(/\s/g, ''), profile.mfa_secret)
@@ -154,12 +253,15 @@ export async function verifyMfaEnrollment(
     return { success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid code' } }
   }
 
-  const backupCodes = generateBackupCodes(10)
+  // 백업 코드는 한 번만 발급. 이미 있으면(EMAIL 등록 시 발급된 경우) 재사용
+  const backupCodes = profile.mfa_backup_codes && profile.mfa_backup_codes.length > 0
+    ? profile.mfa_backup_codes
+    : generateBackupCodes(10)
 
   const { error: updateError } = await admin
     .from('user_profiles')
     .update({
-      mfa_enabled: true,
+      mfa_totp_enabled: true,
       mfa_enrolled_at: new Date().toISOString(),
       mfa_backup_codes: backupCodes,
     })
@@ -169,24 +271,123 @@ export async function verifyMfaEnrollment(
     return { success: false, error: { code: 'INTERNAL_ERROR', message: updateError.message } }
   }
 
-  const cookieStore = await cookies()
-  cookieStore.set(MFA_VERIFIED_COOKIE, '1', {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-  })
-
-  await logAuditEvent(user.id, 'MFA_ENABLED')
+  await syncMfaEnabled(user.id)
+  await setVerifiedCookie()
+  await logAuditEvent(user.id, 'MFA_TOTP_ENABLED')
 
   return { success: true, data: { backupCodes } }
 }
 
-/**
- * 로그인 단계에서 6자리 또는 백업 코드 검증
- * 사용된 백업 코드는 즉시 제거.
- */
-export async function verifyMfaCode(code: string): Promise<ActionResult<null>> {
+// ============================================================
+// Email OTP 등록 / 검증
+// ============================================================
+
+async function issueEmailOtp(userId: string, email: string, purpose: 'enroll' | 'verify') {
+  const admin = createServiceRoleClient()
+
+  // 활성 코드 무효화
+  await admin
+    .from('mfa_email_codes')
+    .update({ used: true })
+    .eq('user_id', userId)
+    .eq('used', false)
+
+  const code = generateNumericCode(6)
+  const codeHash = hashCode(code)
+  const expiresAt = new Date(Date.now() + EMAIL_OTP_TTL_MS).toISOString()
+  const reqHeaders = await headers()
+
+  const { error } = await admin.from('mfa_email_codes').insert({
+    user_id: userId,
+    code_hash: codeHash,
+    purpose,
+    expires_at: expiresAt,
+    ip_address: reqHeaders.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
+  })
+  if (error) {
+    return { ok: false as const, message: error.message }
+  }
+
+  await sendMfaOtpEmail({
+    to: email,
+    code,
+    purpose,
+    ttlMinutes: Math.round(EMAIL_OTP_TTL_MS / 60_000),
+  })
+
+  return { ok: true as const }
+}
+
+async function consumeEmailOtp(userId: string, code: string, purpose: 'enroll' | 'verify') {
+  const admin = createServiceRoleClient()
+  const trimmed = code.replace(/\s/g, '')
+  const codeHash = hashCode(trimmed)
+
+  const { data: row } = await admin
+    .from('mfa_email_codes')
+    .select('id, code_hash, expires_at, used, attempts')
+    .eq('user_id', userId)
+    .eq('purpose', purpose)
+    .eq('used', false)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (!row) {
+    return { ok: false as const, code: 'NOT_FOUND', message: 'No active code. Request a new one.' }
+  }
+  if (new Date(row.expires_at).getTime() < Date.now()) {
+    await admin.from('mfa_email_codes').update({ used: true }).eq('id', row.id)
+    return { ok: false as const, code: 'EXPIRED', message: 'Code expired. Request a new one.' }
+  }
+  if ((row.attempts ?? 0) >= EMAIL_OTP_MAX_ATTEMPTS) {
+    await admin.from('mfa_email_codes').update({ used: true }).eq('id', row.id)
+    return { ok: false as const, code: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts. Request a new code.' }
+  }
+
+  if (row.code_hash !== codeHash) {
+    await admin
+      .from('mfa_email_codes')
+      .update({ attempts: (row.attempts ?? 0) + 1 })
+      .eq('id', row.id)
+    return { ok: false as const, code: 'INVALID', message: 'Invalid code' }
+  }
+
+  await admin.from('mfa_email_codes').update({ used: true }).eq('id', row.id)
+  return { ok: true as const }
+}
+
+export async function enrollEmail(): Promise<ActionResult<null>> {
+  const supabase = await createServerSupabaseClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user?.email) {
+    return { success: false, error: { code: 'UNAUTHENTICATED', message: 'No active session' } }
+  }
+
+  const allowed = await getAllowedMfaMethods()
+  if (!allowed.includes('EMAIL')) {
+    return { success: false, error: { code: 'FORBIDDEN', message: 'Email OTP is disabled by policy' } }
+  }
+
+  const admin = createServiceRoleClient()
+  const { data: profile } = await admin
+    .from('user_profiles')
+    .select('email, mfa_email_enabled')
+    .eq('id', user.id)
+    .single()
+
+  if (profile?.mfa_email_enabled) {
+    return { success: false, error: { code: 'CONFLICT', message: 'Email OTP already enabled' } }
+  }
+
+  const result = await issueEmailOtp(user.id, profile?.email ?? user.email, 'enroll')
+  if (!result.ok) {
+    return { success: false, error: { code: 'INTERNAL_ERROR', message: result.message } }
+  }
+  return { success: true, data: null }
+}
+
+export async function verifyEmailEnrollment(code: string): Promise<ActionResult<TotpVerifyOutput>> {
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) {
@@ -196,63 +397,153 @@ export async function verifyMfaCode(code: string): Promise<ActionResult<null>> {
   const admin = createServiceRoleClient()
   const { data: profile } = await admin
     .from('user_profiles')
-    .select('mfa_secret, mfa_enabled, mfa_backup_codes')
+    .select('mfa_email_enabled, mfa_backup_codes')
     .eq('id', user.id)
     .single()
 
-  if (!profile?.mfa_enabled || !profile.mfa_secret) {
+  if (profile?.mfa_email_enabled) {
+    return { success: false, error: { code: 'CONFLICT', message: 'Email OTP already enabled' } }
+  }
+
+  const consume = await consumeEmailOtp(user.id, code, 'enroll')
+  if (!consume.ok) {
+    return { success: false, error: { code: consume.code, message: consume.message } }
+  }
+
+  const backupCodes = profile?.mfa_backup_codes && profile.mfa_backup_codes.length > 0
+    ? profile.mfa_backup_codes
+    : generateBackupCodes(10)
+
+  await admin
+    .from('user_profiles')
+    .update({
+      mfa_email_enabled: true,
+      mfa_enrolled_at: new Date().toISOString(),
+      mfa_backup_codes: backupCodes,
+    })
+    .eq('id', user.id)
+
+  await syncMfaEnabled(user.id)
+  await setVerifiedCookie()
+  await logAuditEvent(user.id, 'MFA_EMAIL_ENABLED')
+
+  return { success: true, data: { backupCodes } }
+}
+
+// ============================================================
+// 로그인 단계 검증
+// ============================================================
+
+/**
+ * Email OTP 로그인 코드 발급 — verify 페이지에서 "코드 받기" 클릭 시
+ */
+export async function requestEmailOtpForLogin(): Promise<ActionResult<null>> {
+  const supabase = await createServerSupabaseClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user?.email) {
+    return { success: false, error: { code: 'UNAUTHENTICATED', message: 'No active session' } }
+  }
+
+  const admin = createServiceRoleClient()
+  const { data: profile } = await admin
+    .from('user_profiles')
+    .select('email, mfa_email_enabled')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile?.mfa_email_enabled) {
+    return { success: false, error: { code: 'INVALID_STATE', message: 'Email MFA not enabled' } }
+  }
+
+  const result = await issueEmailOtp(user.id, profile.email, 'verify')
+  if (!result.ok) {
+    return { success: false, error: { code: 'INTERNAL_ERROR', message: result.message } }
+  }
+  return { success: true, data: null }
+}
+
+interface VerifyMfaInput {
+  method: MfaMethod | 'BACKUP'
+  code: string
+}
+
+/**
+ * 통합 검증 — 사용자가 선택한 방식으로 검증
+ * BACKUP은 TOTP가 활성화된 경우에만 허용 (백업 코드는 TOTP의 폴백)
+ */
+export async function verifyMfa(input: VerifyMfaInput): Promise<ActionResult<null>> {
+  const supabase = await createServerSupabaseClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) {
+    return { success: false, error: { code: 'UNAUTHENTICATED', message: 'No active session' } }
+  }
+
+  const admin = createServiceRoleClient()
+  const { data: profile } = await admin
+    .from('user_profiles')
+    .select('mfa_secret, mfa_totp_enabled, mfa_email_enabled, mfa_backup_codes')
+    .eq('id', user.id)
+    .single()
+
+  if (!profile?.mfa_totp_enabled && !profile?.mfa_email_enabled) {
     return { success: false, error: { code: 'INVALID_STATE', message: 'MFA not enabled' } }
   }
 
-  const trimmed = code.replace(/\s/g, '').toUpperCase()
-  const isTotp = checkTotp(trimmed.replace(/-/g, ''), profile.mfa_secret)
+  const trimmed = input.code.replace(/\s/g, '')
 
-  if (isTotp) {
-    const cookieStore = await cookies()
-    cookieStore.set(MFA_VERIFIED_COOKIE, '1', {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: '/',
-      // 세션 쿠키 (브라우저 종료 시 만료) — maxAge 미지정
-    })
+  if (input.method === 'TOTP') {
+    if (!profile.mfa_totp_enabled || !profile.mfa_secret) {
+      return { success: false, error: { code: 'INVALID_STATE', message: 'TOTP not enabled' } }
+    }
+    if (!checkTotp(trimmed, profile.mfa_secret)) {
+      return { success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid code' } }
+    }
+    await setVerifiedCookie()
     await logAuditEvent(user.id, 'MFA_VERIFIED', { method: 'totp' })
     return { success: true, data: null }
   }
 
-  // 백업 코드 매칭
-  const backupCodes = profile.mfa_backup_codes ?? []
-  const matchIdx = backupCodes.findIndex((c) => c === trimmed)
-  if (matchIdx === -1) {
-    return { success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid code' } }
+  if (input.method === 'EMAIL') {
+    if (!profile.mfa_email_enabled) {
+      return { success: false, error: { code: 'INVALID_STATE', message: 'Email MFA not enabled' } }
+    }
+    const consume = await consumeEmailOtp(user.id, trimmed, 'verify')
+    if (!consume.ok) {
+      return { success: false, error: { code: consume.code, message: consume.message } }
+    }
+    await setVerifiedCookie()
+    await logAuditEvent(user.id, 'MFA_VERIFIED', { method: 'email' })
+    return { success: true, data: null }
   }
 
-  const remaining = [...backupCodes.slice(0, matchIdx), ...backupCodes.slice(matchIdx + 1)]
-  await admin
-    .from('user_profiles')
-    .update({ mfa_backup_codes: remaining })
-    .eq('id', user.id)
+  if (input.method === 'BACKUP') {
+    if (!profile.mfa_totp_enabled) {
+      return { success: false, error: { code: 'INVALID_STATE', message: 'Backup codes only valid with TOTP' } }
+    }
+    const upper = trimmed.toUpperCase()
+    const backupCodes = profile.mfa_backup_codes ?? []
+    const idx = backupCodes.findIndex((c) => c === upper)
+    if (idx === -1) {
+      return { success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid backup code' } }
+    }
+    const remaining = [...backupCodes.slice(0, idx), ...backupCodes.slice(idx + 1)]
+    await admin.from('user_profiles').update({ mfa_backup_codes: remaining }).eq('id', user.id)
+    await setVerifiedCookie()
+    await logAuditEvent(user.id, 'MFA_VERIFIED', { method: 'backup', remaining: remaining.length })
+    return { success: true, data: null }
+  }
 
-  const cookieStore = await cookies()
-  cookieStore.set(MFA_VERIFIED_COOKIE, '1', {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-  })
-
-  await logAuditEvent(user.id, 'MFA_VERIFIED', {
-    method: 'backup',
-    remaining: remaining.length,
-  })
-
-  return { success: true, data: null }
+  return { success: false, error: { code: 'VALIDATION_ERROR', message: 'Unknown method' } }
 }
 
-/**
- * MFA 비활성화 — 강제 정책이 켜져 있으면 거부
- */
-export async function disableMfa(currentPassword: string): Promise<ActionResult<null>> {
+// ============================================================
+// 비활성화 / 백업 코드 재생성
+// ============================================================
+
+export async function disableMfaMethod(
+  method: MfaMethod,
+  currentPassword: string,
+): Promise<ActionResult<null>> {
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user?.email) {
@@ -261,7 +552,6 @@ export async function disableMfa(currentPassword: string): Promise<ActionResult<
 
   const admin = createServiceRoleClient()
 
-  // 1. 비밀번호 재확인
   const { error: pwError } = await supabase.auth.signInWithPassword({
     email: user.email,
     password: currentPassword,
@@ -272,55 +562,60 @@ export async function disableMfa(currentPassword: string): Promise<ActionResult<
 
   const { data: profile } = await admin
     .from('user_profiles')
-    .select('role, mfa_required, mfa_enabled')
+    .select('role, mfa_required, mfa_totp_enabled, mfa_email_enabled')
     .eq('id', user.id)
     .single()
 
-  if (!profile?.mfa_enabled) {
-    return { success: false, error: { code: 'INVALID_STATE', message: 'MFA not enabled' } }
+  if (!profile) {
+    return { success: false, error: { code: 'NOT_FOUND', message: 'Profile not found' } }
   }
 
-  // 2. 강제 정책 확인
-  const { data: settings } = await admin
-    .from('system_settings')
-    .select('key, value')
-    .in('key', ['mfa.required_for_all', 'mfa.required_for_roles'])
-
-  const requiredForAll = (settings?.find((s) => s.key === 'mfa.required_for_all')?.value as { enabled?: boolean })?.enabled
-  const requiredRoles = (settings?.find((s) => s.key === 'mfa.required_for_roles')?.value as { roles?: string[] })?.roles ?? []
-  const enforced =
-    profile.mfa_required ||
-    requiredForAll ||
-    requiredRoles.includes(profile.role ?? '')
-
-  if (enforced) {
-    return {
-      success: false,
-      error: { code: 'FORBIDDEN', message: 'MFA is required by policy and cannot be disabled' },
+  // 강제 정책 — 마지막 남은 방식을 비활성화하려는 경우 거부
+  const otherEnabled = method === 'TOTP' ? profile.mfa_email_enabled : profile.mfa_totp_enabled
+  if (!otherEnabled) {
+    const { data: settings } = await admin
+      .from('system_settings')
+      .select('key, value')
+      .in('key', ['mfa.required_for_all', 'mfa.required_for_roles'])
+    const requiredForAll = (settings?.find((s) => s.key === 'mfa.required_for_all')?.value as { enabled?: boolean })?.enabled
+    const requiredRoles = (settings?.find((s) => s.key === 'mfa.required_for_roles')?.value as { roles?: string[] })?.roles ?? []
+    const enforced =
+      profile.mfa_required ||
+      requiredForAll ||
+      requiredRoles.includes(profile.role ?? '')
+    if (enforced) {
+      return {
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'MFA is required by policy. At least one method must remain enabled.' },
+      }
     }
+  }
+
+  const patch: Record<string, unknown> =
+    method === 'TOTP'
+      ? { mfa_totp_enabled: false, mfa_secret: null }
+      : { mfa_email_enabled: false }
+
+  // 둘 다 비활성화되면 백업 코드도 폐기
+  if (!otherEnabled) {
+    patch.mfa_backup_codes = null
+    patch.mfa_enrolled_at = null
   }
 
   const { error } = await admin
     .from('user_profiles')
-    .update({
-      mfa_enabled: false,
-      mfa_secret: null,
-      mfa_enrolled_at: null,
-      mfa_backup_codes: null,
-    })
+    .update(patch)
     .eq('id', user.id)
 
   if (error) {
     return { success: false, error: { code: 'INTERNAL_ERROR', message: error.message } }
   }
 
-  await logAuditEvent(user.id, 'MFA_DISABLED')
+  await syncMfaEnabled(user.id)
+  await logAuditEvent(user.id, method === 'TOTP' ? 'MFA_TOTP_DISABLED' : 'MFA_EMAIL_DISABLED')
   return { success: true, data: null }
 }
 
-/**
- * 백업 코드 재생성 (현재 비밀번호 + TOTP 코드 둘 다 검증)
- */
 export async function regenerateBackupCodes(
   totpCode: string,
 ): Promise<ActionResult<{ backupCodes: string[] }>> {
@@ -333,16 +628,15 @@ export async function regenerateBackupCodes(
   const admin = createServiceRoleClient()
   const { data: profile } = await admin
     .from('user_profiles')
-    .select('mfa_secret, mfa_enabled')
+    .select('mfa_secret, mfa_totp_enabled')
     .eq('id', user.id)
     .single()
 
-  if (!profile?.mfa_enabled || !profile.mfa_secret) {
-    return { success: false, error: { code: 'INVALID_STATE', message: 'MFA not enabled' } }
+  if (!profile?.mfa_totp_enabled || !profile.mfa_secret) {
+    return { success: false, error: { code: 'INVALID_STATE', message: 'TOTP not enabled' } }
   }
 
-  const isValid = checkTotp(totpCode.replace(/\s/g, ''), profile.mfa_secret)
-  if (!isValid) {
+  if (!checkTotp(totpCode.replace(/\s/g, ''), profile.mfa_secret)) {
     return { success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid code' } }
   }
 
