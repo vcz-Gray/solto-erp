@@ -53,7 +53,7 @@ export default function FilmPage() {
       header: t('col_shortage', 'Shortage'),
       cell: ({ row }) => {
         const s = row.original.rmpo - row.original.ordered - row.original.kr_stock - row.original.vn_stock
-        return s > 0 ? <span className="font-mono text-red-600 font-medium">{formatNumber(s)}</span> : <span className="text-muted-foreground">-</span>
+        return s > 0 ? <span className="font-mono text-danger font-medium">{formatNumber(s)}</span> : <span className="text-muted-foreground">-</span>
       },
       meta: { label: t('col_shortage', 'Shortage'), align: 'right' },
     },

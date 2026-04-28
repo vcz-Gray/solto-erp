@@ -107,12 +107,12 @@ export default function LabelsPage() {
         cell: ({ row }) => (
           <div className="flex gap-1 justify-center">
             {row.original.pdf_url && (
-              <button className="px-1.5 py-0.5 rounded text-[10px] bg-blue-50 text-blue-600 hover:bg-blue-100">
+              <button className="px-1.5 py-0.5 rounded text-[10px] bg-blue-50 text-info hover:bg-blue-100">
                 {t('btn_label', 'Label')}
               </button>
             )}
             {row.original.submission_pdf_url && (
-              <button className="px-1.5 py-0.5 rounded text-[10px] bg-green-50 text-green-600 hover:bg-green-100">
+              <button className="px-1.5 py-0.5 rounded text-[10px] bg-green-50 text-success hover:bg-green-100">
                 {t('btn_submission', 'Submission')}
               </button>
             )}

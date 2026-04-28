@@ -104,11 +104,11 @@ export function BasicInfoForm({ profile }: { profile: Profile }) {
         </Field>
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
       <div className="flex items-center justify-end gap-3">
         {saved && (
-          <span className="inline-flex items-center gap-1 text-sm text-green-600">
+          <span className="inline-flex items-center gap-1 text-sm text-success">
             <Check className="h-4 w-4" />
             {t('save_success', 'Profile updated')}
           </span>

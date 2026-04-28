@@ -12,9 +12,9 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 const CONFIDENCE_COLOR = (confidence: number) => {
-  if (confidence >= 0.85) return 'text-green-600'
-  if (confidence >= 0.70) return 'text-yellow-600'
-  return 'text-red-600'
+  if (confidence >= 0.85) return 'text-success'
+  if (confidence >= 0.70) return 'text-warning'
+  return 'text-danger'
 }
 
 export default function NormalizationQueuePage() {
@@ -59,7 +59,7 @@ export default function NormalizationQueuePage() {
           }`}
         >
           <p className="text-sm text-muted-foreground">{t('kpi_pending', 'Unverified')}</p>
-          <p className="text-2xl font-bold text-yellow-600">{pendingCount}</p>
+          <p className="text-2xl font-bold text-warning">{pendingCount}</p>
         </button>
         <button
           onClick={() => setStatusFilter(statusFilter === 'APPROVED' ? 'all' : 'APPROVED')}
@@ -68,7 +68,7 @@ export default function NormalizationQueuePage() {
           }`}
         >
           <p className="text-sm text-muted-foreground">{t('kpi_approved', 'Approved')}</p>
-          <p className="text-2xl font-bold text-green-600">{approvedCount}</p>
+          <p className="text-2xl font-bold text-success">{approvedCount}</p>
         </button>
         <button
           onClick={() => setStatusFilter(statusFilter === 'REJECTED' ? 'all' : 'REJECTED')}
@@ -77,7 +77,7 @@ export default function NormalizationQueuePage() {
           }`}
         >
           <p className="text-sm text-muted-foreground">{t('kpi_rejected', 'Rejected')}</p>
-          <p className="text-2xl font-bold text-red-600">{rejectedCount}</p>
+          <p className="text-2xl font-bold text-danger">{rejectedCount}</p>
         </button>
       </div>
 
@@ -148,7 +148,7 @@ export default function NormalizationQueuePage() {
                         {t('btn_approve', 'Approve (→ Alias)')}
                       </button>
                     )}
-                    <button className="h-8 px-4 rounded bg-red-50 text-red-600 text-xs hover:bg-red-100 border border-red-200">
+                    <button className="h-8 px-4 rounded bg-red-50 text-danger text-xs hover:bg-red-100 border border-red-200">
                       {t('btn_reject', 'Reject')}
                     </button>
                     <button className="h-8 px-4 rounded border text-xs hover:bg-muted">

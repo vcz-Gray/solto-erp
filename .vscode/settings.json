@@ -1,3 +1,9 @@
 {
-    "typescript.autoClosingTags": false
+    "typescript.autoClosingTags": false,
+
+    "//": "Supabase Edge Functions는 Deno 런타임. denoland.vscode-deno 확장이 supabase/functions/만 Deno로 처리.",
+    "deno.enable": false,
+    "deno.enablePaths": ["./supabase/functions"],
+    "deno.lint": true,
+    "deno.config": "./supabase/functions/deno.json"
 }

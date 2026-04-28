@@ -252,13 +252,13 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
                   <Td align="center">
                     <div className="inline-flex items-center gap-1.5">
                       {u.mfa_totp_enabled || u.mfa_email_enabled ? (
-                        <ShieldCheck className="h-4 w-4 text-green-600" />
+                        <ShieldCheck className="h-4 w-4 text-success" />
                       ) : (
                         <ShieldOff className="h-4 w-4 text-muted-foreground" />
                       )}
                       <div className="flex gap-0.5">
                         {u.mfa_totp_enabled && (
-                          <span className="px-1 py-0.5 rounded bg-blue-50 text-blue-700 text-[9px] font-medium" title="TOTP">
+                          <span className="px-1 py-0.5 rounded bg-blue-50 text-info text-[9px] font-medium" title="TOTP">
                             T
                           </span>
                         )}
@@ -269,7 +269,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
                         )}
                       </div>
                       {u.mfa_required && (
-                        <span className="text-[10px] font-medium text-yellow-600">required</span>
+                        <span className="text-[10px] font-medium text-warning">required</span>
                       )}
                     </div>
                   </Td>
@@ -298,7 +298,7 @@ export function UsersAdminClient({ users, departments, systemMfa }: Props) {
                       <button
                         onClick={() => setDeactivateTarget(u)}
                         title={t('deactivate', 'Deactivate')}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-red-50 text-red-600"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-red-50 text-danger"
                       >
                         <UserX className="h-3.5 w-3.5" />
                       </button>
@@ -511,7 +511,7 @@ function ApproveModal({
           </Field>
         </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-danger">{error}</p>}
 
         <div className="flex justify-end gap-2 pt-2">
           <button
@@ -574,7 +574,7 @@ function RejectModal({
           />
         </Field>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-danger">{error}</p>}
 
         <div className="flex justify-end gap-2 pt-2">
           <button
@@ -641,7 +641,7 @@ function DeactivateModal({
           />
         </Field>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-danger">{error}</p>}
 
         <div className="flex justify-end gap-2 pt-2">
           <button
@@ -731,7 +731,7 @@ function SystemMfaPolicyModal({
           </div>
         )}
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-danger">{error}</p>}
 
         <div className="flex justify-end gap-2 pt-2">
           <button

@@ -57,7 +57,7 @@ export default function BackingPage() {
         const v = Number(getValue())
         const isLow = v < LOW_THRESHOLD
         return (
-          <span className={`font-mono ${isLow ? 'text-red-600 font-bold' : ''}`}>
+          <span className={`font-mono ${isLow ? 'text-danger font-bold' : ''}`}>
             {formatNumber(v)} {isLow && '⚠️'}
           </span>
         )
@@ -93,7 +93,7 @@ export default function BackingPage() {
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_low', 'Low-stock warnings')}</p>
-          <p className="text-2xl font-bold text-red-600">{lowStock.length}</p>
+          <p className="text-2xl font-bold text-danger">{lowStock.length}</p>
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_producing', 'In production')}</p>

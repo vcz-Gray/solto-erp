@@ -97,7 +97,7 @@ export default function DashboardPage() {
             <ReceivableBar label={t('receivables_critical', 'Critical (>60d)')} amount={d.receivables.critical} total={d.receivables.total} color="bg-red-500" />
           </div>
           {d.receivables.overdue_count > 0 && (
-            <div className="flex items-center gap-1.5 mt-3 text-sm text-red-600">
+            <div className="flex items-center gap-1.5 mt-3 text-sm text-danger">
               <AlertCircle className="h-3.5 w-3.5" />
               <span>{t('overdue_60d', '{count} overdue beyond 60 days', { count: d.receivables.overdue_count })}</span>
             </div>
@@ -146,7 +146,7 @@ export default function DashboardPage() {
                 <div className="mt-0.5 shrink-0">
                   {n.category === 'receivable_overdue' ? <AlertCircle className="h-4 w-4 text-red-500" /> :
                    n.category === 'pi_overdue' ? <Clock className="h-4 w-4 text-amber-500" /> :
-                   n.category === 'po_parsed' ? <CircleDot className="h-4 w-4 text-blue-500" /> :
+                   n.category === 'po_parsed' ? <CircleDot className="h-4 w-4 text-info" /> :
                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />}
                 </div>
                 <div className="flex-1 min-w-0">
@@ -191,7 +191,7 @@ function KpiCard({ title, value, change, target, trend, accent }: {
       <div className="flex items-center gap-2 mt-1.5">
         {trendIcon}
         {change && (
-          <span className="text-xs font-medium text-emerald-600">{change}</span>
+          <span className="text-xs font-medium text-success">{change}</span>
         )}
         {target && (
           <span className="text-xs text-muted-foreground">{target}</span>

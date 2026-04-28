@@ -78,7 +78,7 @@ export function ChangePasswordForm() {
         />
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
       <div className="flex items-center gap-3">
         <button
@@ -89,7 +89,7 @@ export function ChangePasswordForm() {
           {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : tCommon('save', 'Save')}
         </button>
         {saved && (
-          <span className="inline-flex items-center gap-1 text-sm text-green-600">
+          <span className="inline-flex items-center gap-1 text-sm text-success">
             <Check className="h-4 w-4" />
             {tProfile('save_success', 'Profile updated')}
           </span>

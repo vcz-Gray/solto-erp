@@ -1341,13 +1341,18 @@ export type Database = {
           currency: string
           deleted_at: string | null
           description_of_goods: string | null
+          email_cc: string[] | null
+          email_sent_at: string | null
+          email_to: string[] | null
           entity_id: string
+          gmail_message_id: string | null
           invoice_date: string
           invoice_id: string
           invoice_number: string
           invoice_type: string
           payment_due_date: string | null
           payment_terms: string | null
+          pdf_storage_path: string | null
           remark: string | null
           shipment_id: string | null
           sp_id: string
@@ -1361,13 +1366,18 @@ export type Database = {
           currency?: string
           deleted_at?: string | null
           description_of_goods?: string | null
+          email_cc?: string[] | null
+          email_sent_at?: string | null
+          email_to?: string[] | null
           entity_id: string
+          gmail_message_id?: string | null
           invoice_date: string
           invoice_id: string
           invoice_number: string
           invoice_type: string
           payment_due_date?: string | null
           payment_terms?: string | null
+          pdf_storage_path?: string | null
           remark?: string | null
           shipment_id?: string | null
           sp_id: string
@@ -1381,13 +1391,18 @@ export type Database = {
           currency?: string
           deleted_at?: string | null
           description_of_goods?: string | null
+          email_cc?: string[] | null
+          email_sent_at?: string | null
+          email_to?: string[] | null
           entity_id?: string
+          gmail_message_id?: string | null
           invoice_date?: string
           invoice_id?: string
           invoice_number?: string
           invoice_type?: string
           payment_due_date?: string | null
           payment_terms?: string | null
+          pdf_storage_path?: string | null
           remark?: string | null
           shipment_id?: string | null
           sp_id?: string
@@ -1907,7 +1922,9 @@ export type Database = {
           delta_detail: string | null
           event_id: number
           event_type: string
+          field_changes: Json | null
           from_status: string | null
+          metadata: Json | null
           notes: string | null
           order_id: string
           to_status: string | null
@@ -1918,7 +1935,9 @@ export type Database = {
           delta_detail?: string | null
           event_id?: number
           event_type: string
+          field_changes?: Json | null
           from_status?: string | null
+          metadata?: Json | null
           notes?: string | null
           order_id: string
           to_status?: string | null
@@ -1929,7 +1948,9 @@ export type Database = {
           delta_detail?: string | null
           event_id?: number
           event_type?: string
+          field_changes?: Json | null
           from_status?: string | null
+          metadata?: Json | null
           notes?: string | null
           order_id?: string
           to_status?: string | null
@@ -2110,6 +2131,7 @@ export type Database = {
       po_files: {
         Row: {
           brand: string | null
+          collected_by_user_id: string | null
           confirmed_at: string | null
           confirmed_by: string | null
           created_at: string | null
@@ -2120,10 +2142,14 @@ export type Database = {
           line_count: number | null
           original_filename: string
           parse_confidence: number | null
+          parse_finished_at: string | null
           parse_method: string | null
           parse_result: Json | null
+          parse_started_at: string | null
           po_file_id: string
+          processing_log: Json
           received_at: string | null
+          sender_email: string | null
           source: string
           sp_id: string | null
           status: string | null
@@ -2132,6 +2158,7 @@ export type Database = {
         }
         Insert: {
           brand?: string | null
+          collected_by_user_id?: string | null
           confirmed_at?: string | null
           confirmed_by?: string | null
           created_at?: string | null
@@ -2142,10 +2169,14 @@ export type Database = {
           line_count?: number | null
           original_filename: string
           parse_confidence?: number | null
+          parse_finished_at?: string | null
           parse_method?: string | null
           parse_result?: Json | null
+          parse_started_at?: string | null
           po_file_id?: string
+          processing_log?: Json
           received_at?: string | null
+          sender_email?: string | null
           source?: string
           sp_id?: string | null
           status?: string | null
@@ -2154,6 +2185,7 @@ export type Database = {
         }
         Update: {
           brand?: string | null
+          collected_by_user_id?: string | null
           confirmed_at?: string | null
           confirmed_by?: string | null
           created_at?: string | null
@@ -2164,10 +2196,14 @@ export type Database = {
           line_count?: number | null
           original_filename?: string
           parse_confidence?: number | null
+          parse_finished_at?: string | null
           parse_method?: string | null
           parse_result?: Json | null
+          parse_started_at?: string | null
           po_file_id?: string
+          processing_log?: Json
           received_at?: string | null
+          sender_email?: string | null
           source?: string
           sp_id?: string | null
           status?: string | null
@@ -2248,6 +2284,7 @@ export type Database = {
           pli_id: number
           price: number
           price_list_id: string
+          price_source: string
         }
         Insert: {
           bp_id?: string | null
@@ -2258,6 +2295,7 @@ export type Database = {
           pli_id?: number
           price: number
           price_list_id: string
+          price_source?: string
         }
         Update: {
           bp_id?: string | null
@@ -2268,6 +2306,7 @@ export type Database = {
           pli_id?: number
           price?: number
           price_list_id?: string
+          price_source?: string
         }
         Relationships: [
           {
@@ -3302,6 +3341,63 @@ export type Database = {
           },
         ]
       }
+      user_gmail_credentials: {
+        Row: {
+          access_token_enc: string
+          created_at: string
+          expires_at: string
+          failed_count: number
+          gmail_email: string
+          history_id: string | null
+          is_active: boolean
+          last_error: string | null
+          last_message_id: string | null
+          last_synced_at: string | null
+          refresh_token_enc: string
+          scopes: string[]
+          sync_label: string | null
+          sync_query: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          access_token_enc: string
+          created_at?: string
+          expires_at: string
+          failed_count?: number
+          gmail_email: string
+          history_id?: string | null
+          is_active?: boolean
+          last_error?: string | null
+          last_message_id?: string | null
+          last_synced_at?: string | null
+          refresh_token_enc: string
+          scopes: string[]
+          sync_label?: string | null
+          sync_query?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_token_enc?: string
+          created_at?: string
+          expires_at?: string
+          failed_count?: number
+          gmail_email?: string
+          history_id?: string | null
+          is_active?: boolean
+          last_error?: string | null
+          last_message_id?: string | null
+          last_synced_at?: string | null
+          refresh_token_enc?: string
+          scopes?: string[]
+          sync_label?: string | null
+          sync_query?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_profiles: {
         Row: {
           approval_status: string | null
@@ -3471,9 +3567,69 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      append_po_log: {
+        Args: {
+          p_detail?: Json
+          p_level: string
+          p_message: string
+          p_po_file_id: string
+          p_stage: string
+        }
+        Returns: undefined
+      }
       cleanup_expired_mfa_codes: { Args: never; Returns: undefined }
       generate_invoice_number: { Args: { inv_type: string }; Returns: string }
       generate_stpo_number: { Args: never; Returns: string }
+      get_decrypted_gmail_tokens: {
+        Args: { p_key: string; p_user_id: string }
+        Returns: {
+          access_token: string
+          expires_at: string
+          gmail_email: string
+          refresh_token: string
+        }[]
+      }
+      mark_user_gmail_failed: {
+        Args: { p_error: string; p_user_id: string }
+        Returns: undefined
+      }
+      mark_user_gmail_synced: {
+        Args: {
+          p_history_id?: string
+          p_last_message_id?: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      next_pi_number: {
+        Args: { p_entity_code: string; p_yymm: string }
+        Returns: string
+      }
+      reap_stuck_po_files: {
+        Args: { p_timeout_minutes?: number }
+        Returns: number
+      }
+      save_user_gmail_credentials: {
+        Args: {
+          p_access_token: string
+          p_expires_at: string
+          p_gmail_email: string
+          p_key: string
+          p_refresh_token: string
+          p_scopes: string[]
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      update_user_gmail_access_token: {
+        Args: {
+          p_access_token: string
+          p_expires_at: string
+          p_key: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

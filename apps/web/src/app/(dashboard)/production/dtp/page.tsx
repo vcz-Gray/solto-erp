@@ -50,7 +50,7 @@ export default function DTPPage() {
         const v = Number(getValue())
         const isLow = v < LOW_THRESHOLD
         return (
-          <span className={`font-mono ${isLow ? 'text-red-600 font-bold' : ''}`}>
+          <span className={`font-mono ${isLow ? 'text-danger font-bold' : ''}`}>
             {v.toFixed(2)} {isLow && '⚠️'}
           </span>
         )

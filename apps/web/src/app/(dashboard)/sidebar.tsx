@@ -336,7 +336,7 @@ export function Sidebar({ userRole }: SidebarProps) {
                             return (
                                 <div key={loc.label} className="flex flex-col gap-0.5">
                                     <div className="flex items-center justify-center gap-1 text-[11px]">
-                                        <MapPin className="size-3 text-red-600" />
+                                        <MapPin className="size-3 text-danger" />
                                         <span className="font-medium truncate w-[75px] text-white/80">
                                             {loc.label}
                                         </span>

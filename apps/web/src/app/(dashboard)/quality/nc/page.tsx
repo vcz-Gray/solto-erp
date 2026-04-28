@@ -87,11 +87,11 @@ export default function NCPage() {
       <div className="grid gap-4 md:grid-cols-3">
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_open', 'Open')}</p>
-          <p className="text-2xl font-bold text-red-600">{openCount}</p>
+          <p className="text-2xl font-bold text-danger">{openCount}</p>
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_cps_pending', 'Compensation pending')}</p>
-          <p className="text-2xl font-bold text-yellow-600">{cpsPending}</p>
+          <p className="text-2xl font-bold text-warning">{cpsPending}</p>
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_nc_rate', 'NC rate (this month)')}</p>

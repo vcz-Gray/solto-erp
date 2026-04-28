@@ -30,7 +30,7 @@ const MOCK_TESTS: TestRow[] = [
 function TestCell({ result }: { result: string | null }) {
   if (!result) return <span className="text-muted-foreground text-xs">N/A</span>
   return (
-    <span className={`text-xs font-medium ${result === 'PASS' ? 'text-green-600' : 'text-red-600'}`}>
+    <span className={`text-xs font-medium ${result === 'PASS' ? 'text-success' : 'text-danger'}`}>
       {result === 'PASS' ? '✅' : '❌'}
     </span>
   )
@@ -76,7 +76,7 @@ export default function TestsPage() {
       cell: ({ getValue }) => {
         const v = String(getValue())
         return (
-          <span className={`text-xs font-bold ${v === 'PASS' ? 'text-green-600' : 'text-red-600'}`}>
+          <span className={`text-xs font-bold ${v === 'PASS' ? 'text-success' : 'text-danger'}`}>
             {v === 'PASS' ? '✅ PASS' : '❌ FAIL'}
           </span>
         )

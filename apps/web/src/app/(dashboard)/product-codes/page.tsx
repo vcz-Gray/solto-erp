@@ -98,8 +98,8 @@ export default function NormalizationDictionaryPage() {
           return (
             <span
               className={`badge-status font-mono ${
-                v >= 10 ? 'bg-red-50 text-red-600' :
-                v >= 5 ? 'bg-yellow-50 text-yellow-600' :
+                v >= 10 ? 'bg-red-50 text-danger' :
+                v >= 5 ? 'bg-yellow-50 text-warning' :
                 'bg-gray-50 text-gray-600'
               }`}
             >
@@ -176,7 +176,7 @@ export default function NormalizationDictionaryPage() {
         {categoryFilter !== 'all' && (
           <button
             onClick={() => setCategoryFilter('all')}
-            className="px-3 py-1.5 rounded-full text-xs bg-red-50 text-red-600 hover:bg-red-100"
+            className="px-3 py-1.5 rounded-full text-xs bg-red-50 text-danger hover:bg-red-100"
           >
             {t('filter_clear', 'Clear filter')}
           </button>

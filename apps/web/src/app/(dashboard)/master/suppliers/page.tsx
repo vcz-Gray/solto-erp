@@ -43,7 +43,7 @@ export default function MasterSuppliersPage() {
         cell: ({ getValue }) => {
           const c = String(getValue())
           return (
-            <span className={`badge-status ${c === 'KR' ? 'bg-blue-50 text-blue-700' : c === 'VN' ? 'bg-green-50 text-green-700' : 'badge-gray'}`}>
+            <span className={`badge-status ${c === 'KR' ? 'bg-blue-50 text-info' : c === 'VN' ? 'bg-green-50 text-green-700' : 'badge-gray'}`}>
               {c}
             </span>
           )
@@ -101,11 +101,11 @@ export default function MasterSuppliersPage() {
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_customer', 'Customers (SP)')}</p>
-          <p className="text-2xl font-bold text-blue-600">{MOCK_BUSINESS_PARTNERS.filter((bp) => bp.bp_type === 'CUSTOMER').length}</p>
+          <p className="text-2xl font-bold text-info">{MOCK_BUSINESS_PARTNERS.filter((bp) => bp.bp_type === 'CUSTOMER').length}</p>
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_factory', 'Factories')}</p>
-          <p className="text-2xl font-bold text-orange-600">{MOCK_BUSINESS_PARTNERS.filter((bp) => bp.bp_type === 'FACTORY').length}</p>
+          <p className="text-2xl font-bold text-warning">{MOCK_BUSINESS_PARTNERS.filter((bp) => bp.bp_type === 'FACTORY').length}</p>
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_countries', 'Countries')}</p>
@@ -187,7 +187,7 @@ export default function MasterSuppliersPage() {
                 </div>
                 <div className="rounded bg-muted/30 p-2 text-center">
                   <p className="text-muted-foreground">{t('linked_receivable', 'Receivable')}</p>
-                  <p className="text-lg font-bold text-yellow-600">$12.3K</p>
+                  <p className="text-lg font-bold text-warning">$12.3K</p>
                 </div>
                 <div className="rounded bg-muted/30 p-2 text-center">
                   <p className="text-muted-foreground">{t('linked_nc', 'NC history')}</p>

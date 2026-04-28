@@ -23,7 +23,7 @@ export default async function AdminUsersPage() {
   if (!me?.is_active || me.role !== 'admin') {
     return (
       <div className="p-6">
-        <p className="text-red-600 font-medium">403 Forbidden — Admin role required.</p>
+        <p className="text-danger font-medium">403 Forbidden — Admin role required.</p>
       </div>
     )
   }

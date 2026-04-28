@@ -84,7 +84,7 @@ export default function ReceivablesPage() {
       cell: ({ getValue }) => {
         const n = Number(getValue())
         if (n <= 0) return <span className="text-muted-foreground">-</span>
-        return <span className="text-red-600 font-medium">{t('days_unit', '{n}d', { n })}</span>
+        return <span className="text-danger font-medium">{t('days_unit', '{n}d', { n })}</span>
       },
       meta: { label: t('col_days', 'Days'), align: 'right' },
     },
@@ -101,13 +101,13 @@ export default function ReceivablesPage() {
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_normal', 'Normal')}</p>
-          <p className="text-2xl font-bold text-green-600">
+          <p className="text-2xl font-bold text-success">
             {MOCK_RECEIVABLES.filter((r) => r.status === 'OPEN').length}
           </p>
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_overdue_60', 'Overdue (>60d)')}</p>
-          <p className="text-2xl font-bold text-red-600">{overdue.length}</p>
+          <p className="text-2xl font-bold text-danger">{overdue.length}</p>
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_paid', 'Paid')}</p>

@@ -111,7 +111,7 @@ export default function TrialsPage() {
         const v = getValue() as string | null
         if (!v) return <span className="text-muted-foreground">-</span>
         return (
-          <span className="text-xs text-purple-600 max-w-[200px] truncate block" title={v}>
+          <span className="text-xs text-info max-w-[200px] truncate block" title={v}>
             🤖 {v}
           </span>
         )

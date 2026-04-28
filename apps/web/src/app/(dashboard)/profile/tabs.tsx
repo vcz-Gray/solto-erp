@@ -1,13 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useT } from '@/i18n/use-t';
 import type { Database } from '@solto/supabase/types'
-import { User, Bell, Lock, ShieldCheck } from 'lucide-react'
+import { User, Bell, Lock, ShieldCheck, Mail } from 'lucide-react'
 import { BasicInfoForm } from './basic-info-form'
 import { NotificationsForm } from './notifications-form'
 import { ChangePasswordForm } from './change-password-form'
 import { MfaSection } from './mfa-section'
+import { GmailSection } from './gmail-section'
 
 type Profile = Database['public']['Tables']['user_profiles']['Row']
 
@@ -16,17 +18,25 @@ interface ProfileTabsProps {
   mfaEnforced: boolean
 }
 
-type Tab = 'basic' | 'notifications' | 'password' | 'mfa'
+type Tab = 'basic' | 'notifications' | 'password' | 'mfa' | 'gmail'
 
 export function ProfileTabs({ profile, mfaEnforced }: ProfileTabsProps) {
   const t = useT('profile')
+  const sp = useSearchParams()
   const [tab, setTab] = useState<Tab>('basic')
+
+  // URL ?tab=gmail 또는 ?gmail=connected 시 Gmail 탭으로 이동
+  useEffect(() => {
+    const q = sp.get('tab')
+    if (q === 'gmail' || sp.get('gmail') || sp.get('gmail_error')) setTab('gmail')
+  }, [sp])
 
   const tabs: { key: Tab; label: string; icon: typeof User }[] = [
     { key: 'basic', label: t('basic_info', 'Basic Info'), icon: User },
     { key: 'notifications', label: t('notifications', 'Notifications'), icon: Bell },
     { key: 'password', label: t('change_password', 'Change Password'), icon: Lock },
     { key: 'mfa', label: t('two_factor', 'Two-Factor Authentication'), icon: ShieldCheck },
+    { key: 'gmail', label: t('gmail_tab', 'Gmail'), icon: Mail },
   ]
 
   return (
@@ -57,6 +67,7 @@ export function ProfileTabs({ profile, mfaEnforced }: ProfileTabsProps) {
         {tab === 'notifications' && <NotificationsForm profile={profile} />}
         {tab === 'password' && <ChangePasswordForm />}
         {tab === 'mfa' && <MfaSection profile={profile} mfaEnforced={mfaEnforced} />}
+        {tab === 'gmail' && <GmailSection />}
       </div>
     </div>
   )

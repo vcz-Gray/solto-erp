@@ -4,6 +4,9 @@ export { cn } from './lib/utils';
 // Existing components (preserved)
 export * from './components';
 
+// ERP design system primitives — 모든 화면이 이 컴포넌트로 통일
+export * from './components/erp';
+
 // shadcn/ui core components
 export { Button, buttonVariants, type ButtonProps } from './components/ui/button';
 export { Input, type InputProps } from './components/ui/input';

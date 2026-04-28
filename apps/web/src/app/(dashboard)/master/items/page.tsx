@@ -127,7 +127,7 @@ export default function MasterItemsPage() {
       </div>
 
       {listError && (
-        <div className="card-elevated p-4 border-red-200 bg-red-50 text-red-700 text-sm">
+        <div className="card-elevated p-4 border-red-200 bg-red-50 text-danger text-sm">
           {t('error_load', 'Failed to load: {msg}', { msg: listError })}
           <button onClick={() => fetchList({})} className="ml-2 underline">{t('retry', 'Retry')}</button>
         </div>

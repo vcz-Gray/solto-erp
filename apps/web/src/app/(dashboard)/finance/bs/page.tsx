@@ -111,7 +111,7 @@ export default function BSPage() {
       id: 'margin_pct',
       accessorKey: 'margin_pct',
       header: t('col_margin_pct', 'Margin %'),
-      cell: ({ getValue }) => <span className="font-medium text-green-600">{Number(getValue())}%</span>,
+      cell: ({ getValue }) => <span className="font-medium text-success">{Number(getValue())}%</span>,
       meta: { label: t('col_margin_pct', 'Margin %'), align: 'right' },
     },
     {
@@ -146,7 +146,7 @@ export default function BSPage() {
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_margin_amt', 'Margin')}</p>
-          <p className="text-2xl font-bold text-green-600">
+          <p className="text-2xl font-bold text-success">
             {formatCurrency(totalSelling - totalBuying, 'USD')} ({marginPct.toFixed(1)}%)
           </p>
         </div>

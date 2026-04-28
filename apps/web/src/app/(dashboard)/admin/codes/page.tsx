@@ -98,7 +98,7 @@ export default function CodesPage() {
       </div>
 
       {error && (
-        <div className="card-elevated p-4 border-red-200 bg-red-50 text-red-700 text-sm">
+        <div className="card-elevated p-4 border-red-200 bg-red-50 text-danger text-sm">
           {t('error_load', 'Failed to load: {msg}', { msg: error })}
           <button onClick={() => execute({})} className="ml-2 underline">{t('retry', 'Retry')}</button>
         </div>

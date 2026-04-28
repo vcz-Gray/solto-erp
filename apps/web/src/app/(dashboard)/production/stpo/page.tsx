@@ -64,7 +64,7 @@ export default function STPOPage() {
       header: t('col_ml_used', 'ML used (m)'),
       cell: ({ getValue }) => {
         const v = Number(getValue())
-        return v > 0 ? <span className="text-blue-600 cell-mono">{formatNumber(v)}</span> : <span className="text-muted-foreground">-</span>
+        return v > 0 ? <span className="text-info cell-mono">{formatNumber(v)}</span> : <span className="text-muted-foreground">-</span>
       },
       meta: { label: t('col_ml_used', 'ML used (m)'), align: 'right' },
     },
@@ -125,7 +125,7 @@ export default function STPOPage() {
       {(mlShortageNegotiable.length > 0 || mlShortageNeedsProduction.length > 0) && (
         <div className="card-elevated p-4 border-l-4 border-l-amber-500 bg-amber-50/50">
           <div className="flex items-start gap-3">
-            <div className="text-amber-600 text-lg">⚠️</div>
+            <div className="text-warning text-lg">⚠️</div>
             <div className="flex-1 space-y-2">
               <p className="text-sm font-semibold">{t('ml_alert_title', 'ML stock shortage alerts')}</p>
               {mlShortageNegotiable.length > 0 && (

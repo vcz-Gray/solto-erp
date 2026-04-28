@@ -44,6 +44,20 @@
     --base-font-size: 0.875rem;
     --row-shipped: 142 76% 95%;
     --row-cancelled: 0 0% 95%;
+
+    /* Semantic status colors — 모든 상태/경고/에러 표시는 이 토큰으로 (raw red-600/green-600 금지) */
+    --success: 142 71% 36%;
+    --success-foreground: 144 70% 96%;
+    --success-soft: 142 76% 95%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 48 96% 89%;
+    --warning-soft: 48 100% 96%;
+    --danger: 0 84% 60%;
+    --danger-foreground: 0 86% 97%;
+    --danger-soft: 0 86% 97%;
+    --info: 217 91% 60%;
+    --info-foreground: 213 100% 96%;
+    --info-soft: 213 100% 96%;
   }
 
   .dark {
@@ -78,7 +92,33 @@
 
     --row-shipped: 142 76% 8%;
     --row-cancelled: 0 0% 12%;
+
+    /* Semantic status — dark theme adjustments */
+    --success: 142 71% 45%;
+    --success-soft: 142 30% 12%;
+    --warning: 38 92% 60%;
+    --warning-soft: 38 30% 14%;
+    --danger: 0 84% 65%;
+    --danger-soft: 0 30% 14%;
+    --info: 217 91% 65%;
+    --info-soft: 217 30% 14%;
   }
+}
+
+/* ─── Semantic status utilities — text/bg helpers ─── */
+@layer utilities {
+  .text-success { color: hsl(var(--success)); }
+  .text-warning { color: hsl(var(--warning)); }
+  .text-danger  { color: hsl(var(--danger)); }
+  .text-info    { color: hsl(var(--info)); }
+  .bg-success-soft { background-color: hsl(var(--success-soft)); }
+  .bg-warning-soft { background-color: hsl(var(--warning-soft)); }
+  .bg-danger-soft  { background-color: hsl(var(--danger-soft)); }
+  .bg-info-soft    { background-color: hsl(var(--info-soft)); }
+  .border-success  { border-color: hsl(var(--success) / 0.3); }
+  .border-warning  { border-color: hsl(var(--warning) / 0.3); }
+  .border-danger   { border-color: hsl(var(--danger) / 0.3); }
+  .border-info     { border-color: hsl(var(--info) / 0.3); }
 }
 
 @layer base {
@@ -240,19 +280,27 @@
     background-size: 1.25em 1.25em;
   }
 
+  /* erp-btn-* — 레거시 호환. 신규 코드는 <Button> 컴포넌트 사용 권장. */
   .erp-btn {
-    @apply h-8 px-3.5 rounded-lg text-xs font-medium transition-all duration-150;
-    @apply focus:outline-none focus:ring-2 focus:ring-primary/20;
+    @apply h-8 px-3.5 rounded-lg text-xs font-medium transition-all duration-150 inline-flex items-center justify-center gap-1.5;
+    @apply focus:outline-none focus:ring-2 focus:ring-primary/20 active:scale-[0.98];
+    @apply disabled:pointer-events-none disabled:opacity-50;
   }
 
   .erp-btn-primary {
-    @apply erp-btn bg-primary text-primary-foreground shadow-sm;
-    @apply hover:opacity-90 active:scale-[0.98];
+    @apply erp-btn bg-primary text-primary-foreground shadow-sm hover:opacity-90;
   }
 
   .erp-btn-secondary {
-    @apply erp-btn border bg-card;
-    @apply hover:bg-muted/60 active:bg-muted;
+    @apply erp-btn border bg-card hover:bg-muted/60 active:bg-muted;
+  }
+
+  .erp-btn-ghost {
+    @apply erp-btn hover:bg-muted/60;
+  }
+
+  .erp-btn-danger {
+    @apply erp-btn text-danger border border-danger bg-danger-soft/30 hover:bg-danger-soft;
   }
 }
 

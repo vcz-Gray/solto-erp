@@ -54,7 +54,7 @@ export default function ShipmentPage() {
                     <p className="text-xs text-muted-foreground">{s.qty}m / {s.mode}</p>
                     <p className="text-xs text-muted-foreground">{t('etd', 'ETD')}: {formatDate(s.etd)}</p>
                     {s.cutoff && (
-                      <p className="text-xs text-orange-600 font-medium mt-1">
+                      <p className="text-xs text-warning font-medium mt-1">
                         ⚠️ {t('cutoff', 'CUT OFF')}: {s.cutoff}
                       </p>
                     )}

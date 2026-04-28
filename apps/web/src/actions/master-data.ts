@@ -15,6 +15,7 @@ import { createAction } from '@/lib/action-wrapper'
 import { createServerSupabaseClient } from '@solto/supabase/server'
 import { createServiceRoleClient } from '@solto/supabase/admin'
 import type { Database } from '@solto/supabase'
+import { logAudit } from '@/lib/audit'
 
 // 개발 중: service role 사용 (RLS 우회). 인증 구현 후 createServerSupabaseClient로 전환
 const getSupabase = () => createServiceRoleClient()
@@ -238,24 +239,414 @@ export const getColorVariants = createAction(
 // 가격 (Price Lists)
 // ============================================================
 
-/** 가격 목록 조회 */
+// ============================================================
+// 가격 (price_lists + price_list_items) — D09 §M1.4 + §3435
+// 다차원: item × bp(SP) × destination_country × incoterm × price_source × min_qty
+// 유효기간은 price_lists 헤더(valid_from / valid_to)에서 관리
+// ============================================================
+
+export interface PriceListItemRow {
+  pli_id: number
+  price_list_id: string
+  item_id: string
+  bp_id: string | null
+  destination_country: string | null
+  incoterm: string | null
+  price: number
+  min_qty: number | null
+  price_source: string
+  // join 필드
+  item_name: string | null
+  sp_name: string | null
+  price_list_type: string | null
+  currency: string | null
+  valid_from: string | null
+  valid_to: string | null
+  is_active: boolean
+}
+
+/** 가격 목록 조회 (인덱스 화면) */
 export const getPriceListItems = createAction(
   { requiredRoles: ['admin', 'executive', 'accounting'] },
-  async (input: { item_id?: string; sp_id?: string; status?: string }) => {
+  async (input: {
+    search?: string
+    item_id?: string
+    bp_id?: string
+    price_list_type?: string  // SELLING / BUYING / FACTORY / FOB / CNF_SEA / ...
+    price_source?: string      // NEW / ML / CARRY_OVER / SURCHARGE
+    status?: 'all' | 'active' | 'expired'
+    page?: number
+    pageSize?: number
+  }) => {
     const supabase = getSupabase()
-    let query = supabase
+    const page = input.page ?? 1
+    const pageSize = input.pageSize ?? 100
+    const from = (page - 1) * pageSize
+    const to = from + pageSize - 1
+
+    let q = supabase
       .from('price_list_items')
-      .select('*, price_lists(sp_id, brand), items(common_name)')
-      .order('effective_from', { ascending: false })
+      .select(
+        `
+        pli_id, price_list_id, item_id, bp_id, destination_country, incoterm,
+        price, min_qty, price_source,
+        items:item_id ( common_name ),
+        business_partners:bp_id ( kr_display_name, legal_name ),
+        price_lists!inner (
+          price_list_id, price_list_type, currency, valid_from, valid_to, description
+        )
+      `,
+        { count: 'exact' },
+      )
+      .range(from, to)
 
-    if (input.item_id) query = query.eq('item_id', input.item_id)
-    if (input.status === 'ACTIVE') query = query.gte('effective_to', new Date().toISOString()).or('effective_to.is.null')
-    // TODO: sp_id 필터 — price_lists.sp_id 조인 필터
+    if (input.item_id) q = q.eq('item_id', input.item_id)
+    if (input.bp_id) q = q.eq('bp_id', input.bp_id)
+    if (input.price_source) q = q.eq('price_source', input.price_source)
+    if (input.price_list_type) q = q.eq('price_lists.price_list_type', input.price_list_type)
 
-    const { data, error } = await query
+    const today = new Date().toISOString().slice(0, 10)
+    if (input.status === 'active') {
+      q = q.lte('price_lists.valid_from', today).or(`valid_to.is.null,valid_to.gte.${today}`, { foreignTable: 'price_lists' })
+    } else if (input.status === 'expired') {
+      q = q.lt('price_lists.valid_to', today)
+    }
+
+    const { data, error, count } = await q
+    if (error) throw error
+
+    type Row = NonNullable<typeof data>[number]
+    const today2 = new Date().toISOString().slice(0, 10)
+    const rows: PriceListItemRow[] = (data ?? []).map((r: Row) => {
+      const items = r.items as { common_name?: string } | null
+      const bp = r.business_partners as { kr_display_name?: string; legal_name?: string } | null
+      const pl = r.price_lists as { valid_from?: string; valid_to?: string | null; price_list_type?: string; currency?: string } | null
+      const valid_from = pl?.valid_from ?? null
+      const valid_to = pl?.valid_to ?? null
+      const is_active =
+        (!valid_from || valid_from <= today2) && (!valid_to || valid_to >= today2)
+      return {
+        pli_id: r.pli_id,
+        price_list_id: r.price_list_id,
+        item_id: r.item_id,
+        bp_id: r.bp_id,
+        destination_country: r.destination_country,
+        incoterm: r.incoterm,
+        price: Number(r.price),
+        min_qty: r.min_qty,
+        price_source: r.price_source ?? 'NEW',
+        item_name: items?.common_name ?? null,
+        sp_name: bp?.kr_display_name ?? bp?.legal_name ?? null,
+        price_list_type: pl?.price_list_type ?? null,
+        currency: pl?.currency ?? null,
+        valid_from,
+        valid_to,
+        is_active,
+      }
+    })
+
+    // text search (item_name 또는 sp_name)
+    const filtered = input.search
+      ? rows.filter((r) => {
+          const s = input.search!.toLowerCase()
+          return (
+            r.item_name?.toLowerCase().includes(s) ||
+            r.item_id.toLowerCase().includes(s) ||
+            r.sp_name?.toLowerCase().includes(s) ||
+            r.bp_id?.toLowerCase().includes(s)
+          )
+        })
+      : rows
+
+    return { items: filtered, total: count ?? filtered.length, page, pageSize }
+  },
+)
+
+/** 가격 헤더(price_list) 신규 생성 — 다차원 단가 그룹 */
+export const createPriceList = createAction(
+  { requiredRoles: ['admin', 'accounting'] },
+  async (
+    input: {
+      price_list_id: string
+      price_list_type: string
+      currency: string
+      valid_from: string
+      valid_to?: string | null
+      description?: string
+    },
+    ctx,
+  ) => {
+    const supabase = getSupabase()
+    const { data, error } = await supabase
+      .from('price_lists')
+      .insert({
+        price_list_id: input.price_list_id,
+        price_list_type: input.price_list_type,
+        currency: input.currency,
+        valid_from: input.valid_from,
+        valid_to: input.valid_to ?? null,
+        description: input.description ?? null,
+        created_by: ctx.userId ?? null,
+      })
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  },
+)
+
+/** 가격 라인 추가/수정 (upsert by UNIQUE 키) — audit_log 자동 기록 */
+export const upsertPriceListItem = createAction(
+  { requiredRoles: ['admin', 'accounting'] },
+  async (
+    input: {
+      pli_id?: number
+      price_list_id: string
+      item_id: string
+      bp_id?: string | null
+      destination_country?: string | null
+      incoterm?: string | null
+      price: number
+      min_qty?: number | null
+      price_source: 'NEW' | 'ML' | 'CARRY_OVER' | 'SURCHARGE'
+    },
+    ctx,
+  ) => {
+    const supabase = getSupabase()
+    const payload = {
+      price_list_id: input.price_list_id,
+      item_id: input.item_id,
+      bp_id: input.bp_id ?? null,
+      destination_country: input.destination_country ?? null,
+      incoterm: input.incoterm ?? null,
+      price: input.price,
+      min_qty: input.min_qty ?? null,
+      price_source: input.price_source,
+    }
+    if (input.pli_id != null) {
+      // 변경 전 값 조회 (감사용)
+      const { data: before } = await supabase
+        .from('price_list_items')
+        .select('*')
+        .eq('pli_id', input.pli_id)
+        .single()
+      const { data, error } = await supabase
+        .from('price_list_items')
+        .update(payload)
+        .eq('pli_id', input.pli_id)
+        .select()
+        .single()
+      if (error) throw error
+      await logAudit({
+        table_name: 'price_list_items',
+        record_id: String(input.pli_id),
+        action: 'UPDATE',
+        user_id: ctx.userId ?? null,
+        before: before ?? undefined,
+        after: data ?? undefined,
+      })
+      return data
+    } else {
+      const { data, error } = await supabase
+        .from('price_list_items')
+        .insert(payload)
+        .select()
+        .single()
+      if (error) throw error
+      if (data) {
+        await logAudit({
+          table_name: 'price_list_items',
+          record_id: String(data.pli_id),
+          action: 'INSERT',
+          user_id: ctx.userId ?? null,
+          after: data,
+        })
+      }
+      return data
+    }
+  },
+)
+
+/** 가격 항목 삭제 — audit_log 자동 기록 (운영은 헤더의 valid_to 만료가 권장) */
+export const deletePriceListItem = createAction(
+  { requiredRoles: ['admin'] },
+  async (input: { pli_id: number }, ctx) => {
+    const supabase = getSupabase()
+    const { data: before } = await supabase
+      .from('price_list_items')
+      .select('*')
+      .eq('pli_id', input.pli_id)
+      .single()
+    const { error } = await supabase.from('price_list_items').delete().eq('pli_id', input.pli_id)
+    if (error) throw error
+    if (before) {
+      await logAudit({
+        table_name: 'price_list_items',
+        record_id: String(input.pli_id),
+        action: 'DELETE',
+        user_id: ctx.userId ?? null,
+        before,
+      })
+    }
+    return { ok: true }
+  },
+)
+
+/** price_list 헤더 만료 (valid_to 설정) — 한 번에 그 헤더에 속한 모든 라인 만료 */
+export const expirePriceList = createAction(
+  { requiredRoles: ['admin', 'accounting'] },
+  async (input: { price_list_id: string; expire_on?: string }) => {
+    const supabase = getSupabase()
+    const expireOn = input.expire_on ?? new Date().toISOString().slice(0, 10)
+    const { data, error } = await supabase
+      .from('price_lists')
+      .update({ valid_to: expireOn })
+      .eq('price_list_id', input.price_list_id)
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  },
+)
+
+/**
+ * 활성 단가 자동 조회 — PI / 위클리에서 호출
+ *
+ * 우선순위 (가장 구체적 → 일반):
+ *   1. SURCHARGE (있으면 가산용)
+ *   2. NEW + (item, bp 정확 매치 + qty 충족 + incoterm 매치 + destination 매치)
+ *   3. CARRY_OVER (이월)
+ *   4. NEW + (bp 무관, brand 디폴트 가격)
+ *
+ * 반환: 1개 항목 (없으면 null)
+ */
+export const getActivePrice = createAction(
+  { public: true },  // 내부 헬퍼 — PI 발행/위클리에서 호출
+  async (input: {
+    item_id: string
+    bp_id?: string | null
+    qty_m?: number
+    destination_country?: string | null
+    incoterm?: string | null
+    price_list_type?: string  // 기본: SELLING (PI/위클리), BUYING(매입), FACTORY 등
+  }): Promise<{
+    pli_id: number
+    price: number
+    currency: string
+    price_source: string
+    price_list_id: string
+  } | null> => {
+    const supabase = getSupabase()
+    const today = new Date().toISOString().slice(0, 10)
+    const desiredType = input.price_list_type ?? 'SELLING'
+
+    // 후보 라인 조회
+    let q = supabase
+      .from('price_list_items')
+      .select(
+        `pli_id, price, price_source, price_list_id, bp_id, min_qty, destination_country, incoterm,
+         price_lists!inner ( price_list_type, currency, valid_from, valid_to )`,
+      )
+      .eq('item_id', input.item_id)
+      .eq('price_lists.price_list_type', desiredType)
+      .lte('price_lists.valid_from', today)
+
+    const { data, error } = await q
+    if (error) throw error
+
+    type Cand = NonNullable<typeof data>[number]
+    const today2 = today
+    const valid = (data ?? []).filter((r: Cand) => {
+      const pl = r.price_lists as { valid_to?: string | null; currency?: string }
+      return !pl?.valid_to || pl.valid_to >= today2
+    })
+
+    // 가장 구체적인 매치 점수
+    function score(r: Cand): number {
+      let s = 0
+      if (input.bp_id && r.bp_id === input.bp_id) s += 100
+      else if (!r.bp_id) s += 10  // 디폴트 가격
+      else return -1  // bp 미스매치 (다른 SP 전용가) → 제외
+      if (input.destination_country && r.destination_country === input.destination_country) s += 50
+      else if (!r.destination_country) s += 5
+      else return -1
+      if (input.incoterm && r.incoterm === input.incoterm) s += 25
+      else if (!r.incoterm) s += 2
+      else return -1
+      if (input.qty_m != null && r.min_qty != null) {
+        if (input.qty_m >= r.min_qty) s += r.min_qty
+        else return -1  // 최소수량 미달
+      }
+      // 우선순위: SURCHARGE > NEW > CARRY_OVER > ML
+      const sourcePri: Record<string, number> = { SURCHARGE: 4, NEW: 3, CARRY_OVER: 2, ML: 1 }
+      s += (sourcePri[r.price_source ?? 'NEW'] ?? 0) * 1000
+      return s
+    }
+
+    const ranked = valid
+      .map((r: Cand) => ({ r, s: score(r) }))
+      .filter((x) => x.s >= 0)
+      .sort((a, b) => b.s - a.s)
+
+    if (ranked.length === 0) return null
+    const top = ranked[0]!.r
+    const pl = top.price_lists as { currency?: string }
+    return {
+      pli_id: top.pli_id,
+      price: Number(top.price),
+      currency: pl?.currency ?? 'USD',
+      price_source: top.price_source ?? 'NEW',
+      price_list_id: top.price_list_id,
+    }
+  },
+)
+
+/** 가격 변경 이력 (audit_log 기반) */
+export const getPriceHistory = createAction(
+  { requiredRoles: ['admin', 'executive', 'accounting'] },
+  async (input: { item_id?: string; bp_id?: string; pli_id?: number; limit?: number }) => {
+    const supabase = getSupabase()
+    let q = supabase
+      .from('audit_log')
+      .select('*')
+      .eq('table_name', 'price_list_items')
+      .order('created_at', { ascending: false })
+      .limit(input.limit ?? 100)
+
+    if (input.pli_id != null) q = q.eq('record_id', String(input.pli_id))
+    // item_id / bp_id 필터는 metadata 검색 — JSONB 검사
+    const { data, error } = await q
+    if (error) throw error
+    let rows = data ?? []
+    if (input.item_id || input.bp_id) {
+      rows = rows.filter((r) => {
+        const cf = (r.changed_fields ?? {}) as { before?: Record<string, unknown>; after?: Record<string, unknown> }
+        const after = cf.after ?? {}
+        const before = cf.before ?? {}
+        if (input.item_id && after.item_id !== input.item_id && before.item_id !== input.item_id) return false
+        if (input.bp_id && after.bp_id !== input.bp_id && before.bp_id !== input.bp_id) return false
+        return true
+      })
+    }
+    return rows
+  },
+)
+
+/** SP 옵션 조회 (드롭다운용) — bp_type 필터 */
+export const getSuppliersForSelect = createAction(
+  { public: true },
+  async (input: { bp_type?: string; limit?: number }) => {
+    const supabase = getSupabase()
+    let q = supabase
+      .from('business_partners')
+      .select('bp_id, kr_display_name, legal_name, bp_type, country')
+      .order('kr_display_name')
+      .limit(input.limit ?? 200)
+    if (input.bp_type) q = q.eq('bp_type', input.bp_type)
+    const { data, error } = await q
     if (error) throw error
     return data ?? []
-  }
+  },
 )
 
 // ============================================================

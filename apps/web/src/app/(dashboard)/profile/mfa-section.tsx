@@ -67,7 +67,7 @@ export function MfaSection({ profile, mfaEnforced }: MfaSectionProps) {
       <div className="flex items-start justify-between gap-4">
         <div className="flex gap-3">
           {anyEnabled ? (
-            <ShieldCheck className="h-8 w-8 text-green-600 shrink-0" />
+            <ShieldCheck className="h-8 w-8 text-success shrink-0" />
           ) : (
             <ShieldOff className="h-8 w-8 text-muted-foreground shrink-0" />
           )}
@@ -75,7 +75,7 @@ export function MfaSection({ profile, mfaEnforced }: MfaSectionProps) {
             <p className="text-sm font-medium">{t('two_factor', 'Two-Factor Authentication')}</p>
             <p className="text-xs text-muted-foreground">{t('two_factor_desc', 'Add an extra layer of security to your account')}</p>
             {mfaEnforced && (
-              <p className="text-xs text-yellow-600 font-medium">
+              <p className="text-xs text-warning font-medium">
                 {t('two_factor_required_by_admin', 'Required by admin — at least one method must remain')}
               </p>
             )}
@@ -96,13 +96,13 @@ export function MfaSection({ profile, mfaEnforced }: MfaSectionProps) {
         {/* Email — 디폴트, 비활성화 불가 */}
         <div className="flex items-center justify-between gap-3 rounded-lg border bg-card p-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded bg-green-100 text-green-600">
+            <div className="flex h-8 w-8 items-center justify-center rounded bg-green-100 text-success">
               <Mail className="h-5 w-5" />
             </div>
             <div>
               <p className="text-sm font-medium">
                 {t('mfa_method_email', 'Email code')}
-                <span className="ml-2 text-xs text-green-600">✓</span>
+                <span className="ml-2 text-xs text-success">✓</span>
               </p>
               <p className="text-xs text-muted-foreground">{t('mfa_method_email_desc', '6-digit code sent to your email')}</p>
             </div>
@@ -172,7 +172,7 @@ export function MfaSection({ profile, mfaEnforced }: MfaSectionProps) {
             required
             className="flex h-10 w-full max-w-sm rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex gap-2">
             <button
               type="submit"
@@ -210,7 +210,7 @@ export function MfaSection({ profile, mfaEnforced }: MfaSectionProps) {
             required
             className="flex h-10 w-full max-w-sm rounded-md border bg-background px-3 py-2 text-center text-lg font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-ring"
           />
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex gap-2">
             <button
               type="submit"
@@ -236,8 +236,8 @@ export function MfaSection({ profile, mfaEnforced }: MfaSectionProps) {
 
       {newCodes && (
         <div className="border-t pt-5 space-y-3">
-          <p className="text-sm font-medium text-green-600">✓ {t('regen_success', 'New backup codes generated')}</p>
-          <p className="text-xs text-yellow-600">{t('regen_warning', 'Save these — old codes are no longer valid.')}</p>
+          <p className="text-sm font-medium text-success">✓ {t('regen_success', 'New backup codes generated')}</p>
+          <p className="text-xs text-warning">{t('regen_warning', 'Save these — old codes are no longer valid.')}</p>
           <div className="grid grid-cols-2 gap-2 bg-muted/40 border rounded-lg p-3 font-mono text-xs">
             {newCodes.map((c) => (
               <code key={c}>{c}</code>
@@ -284,13 +284,13 @@ function MethodRow({
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg border bg-card p-3">
       <div className="flex items-center gap-3">
-        <div className={`flex h-8 w-8 items-center justify-center rounded ${enabled ? 'bg-green-100 text-green-600' : 'bg-muted text-muted-foreground'}`}>
+        <div className={`flex h-8 w-8 items-center justify-center rounded ${enabled ? 'bg-green-100 text-success' : 'bg-muted text-muted-foreground'}`}>
           {icon}
         </div>
         <div>
           <p className="text-sm font-medium">
             {label}
-            {enabled && <span className="ml-2 text-xs text-green-600">✓</span>}
+            {enabled && <span className="ml-2 text-xs text-success">✓</span>}
           </p>
           <p className="text-xs text-muted-foreground">{desc}</p>
         </div>
