@@ -184,7 +184,6 @@ const s = StyleSheet.create({
     legalRemark: {
         marginTop: 8,
         fontSize: 7,
-        fontStyle: 'italic',
         color: '#444',
         lineHeight: 1.3,
     },
