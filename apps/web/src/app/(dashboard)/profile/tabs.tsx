@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useT } from '@/i18n/use-t';
 import type { Database } from '@solto/supabase/types'
-import { User, Bell, Lock, ShieldCheck, Mail } from 'lucide-react'
+import { User, Bell, Lock, ShieldCheck, Mail, FileSignature } from 'lucide-react'
 import { BasicInfoForm } from './basic-info-form'
 import { NotificationsForm } from './notifications-form'
 import { ChangePasswordForm } from './change-password-form'
 import { MfaSection } from './mfa-section'
 import { GmailSection } from './gmail-section'
+import { ApprovalsSection } from './approvals-section'
 
 type Profile = Database['public']['Tables']['user_profiles']['Row']
 
@@ -18,7 +19,7 @@ interface ProfileTabsProps {
   mfaEnforced: boolean
 }
 
-type Tab = 'basic' | 'notifications' | 'password' | 'mfa' | 'gmail'
+type Tab = 'basic' | 'notifications' | 'password' | 'mfa' | 'gmail' | 'approvals'
 
 export function ProfileTabs({ profile, mfaEnforced }: ProfileTabsProps) {
   const t = useT('profile')
@@ -37,6 +38,7 @@ export function ProfileTabs({ profile, mfaEnforced }: ProfileTabsProps) {
     { key: 'password', label: t('change_password', 'Change Password'), icon: Lock },
     { key: 'mfa', label: t('two_factor', 'Two-Factor Authentication'), icon: ShieldCheck },
     { key: 'gmail', label: t('gmail_tab', 'Gmail'), icon: Mail },
+    { key: 'approvals', label: t('approvals_tab', '결재'), icon: FileSignature },
   ]
 
   return (
@@ -68,6 +70,7 @@ export function ProfileTabs({ profile, mfaEnforced }: ProfileTabsProps) {
         {tab === 'password' && <ChangePasswordForm />}
         {tab === 'mfa' && <MfaSection profile={profile} mfaEnforced={mfaEnforced} />}
         {tab === 'gmail' && <GmailSection />}
+        {tab === 'approvals' && <ApprovalsSection userId={profile.id} />}
       </div>
     </div>
   )
