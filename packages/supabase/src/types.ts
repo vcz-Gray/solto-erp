@@ -294,6 +294,7 @@ export type Database = {
           tax_id: string | null
           updated_at: string | null
           vn_display_name: string | null
+          default_invoice_label: string | null
         }
         Insert: {
           address?: string | null
@@ -302,6 +303,7 @@ export type Database = {
           bp_type: string
           contact_email?: string | null
           contact_name?: string | null
+          default_invoice_label?: string | null
           contact_phone?: string | null
           country: string
           created_at?: string | null
@@ -348,6 +350,7 @@ export type Database = {
           tax_id?: string | null
           updated_at?: string | null
           vn_display_name?: string | null
+          default_invoice_label?: string | null
         }
         Relationships: [
           {
@@ -1287,6 +1290,12 @@ export type Database = {
           qty_m: number
           total_amount: number
           unit_price: number
+          group_no: number | null
+          group_label: string | null
+          item_description_override: string | null
+          color_pantone: string | null
+          compensation_qty_m: number | null
+          line_no: number | null
         }
         Insert: {
           color_id?: string | null
@@ -1298,6 +1307,12 @@ export type Database = {
           qty_m: number
           total_amount: number
           unit_price: number
+          group_no?: number | null
+          group_label?: string | null
+          item_description_override?: string | null
+          color_pantone?: string | null
+          compensation_qty_m?: number | null
+          line_no?: number | null
         }
         Update: {
           color_id?: string | null
@@ -1309,6 +1324,12 @@ export type Database = {
           qty_m?: number
           total_amount?: number
           unit_price?: number
+          group_no?: number | null
+          group_label?: string | null
+          item_description_override?: string | null
+          color_pantone?: string | null
+          compensation_qty_m?: number | null
+          line_no?: number | null
         }
         Relationships: [
           {
@@ -1359,6 +1380,23 @@ export type Database = {
           status: string | null
           total_amount: number
           updated_at: string | null
+          bill_to_label: string | null
+          account_bp_id: string | null
+          notify_party_text: string | null
+          port_of_loading: string | null
+          final_destination: string | null
+          carrier: string | null
+          sailing_date: string | null
+          lc_no_date: string | null
+          lc_issuing_bank: string | null
+          remarks_text: string | null
+          shipping_marks: Json | null
+          show_compensation_col: boolean | null
+          show_sample_label: boolean | null
+          show_fob_label: boolean | null
+          hs_code: string | null
+          freight_account_no: string | null
+          metadata: Json | null
         }
         Insert: {
           created_at?: string | null
@@ -1384,6 +1422,23 @@ export type Database = {
           status?: string | null
           total_amount: number
           updated_at?: string | null
+          bill_to_label?: string | null
+          account_bp_id?: string | null
+          notify_party_text?: string | null
+          port_of_loading?: string | null
+          final_destination?: string | null
+          carrier?: string | null
+          sailing_date?: string | null
+          lc_no_date?: string | null
+          lc_issuing_bank?: string | null
+          remarks_text?: string | null
+          shipping_marks?: Json | null
+          show_compensation_col?: boolean | null
+          show_sample_label?: boolean | null
+          show_fob_label?: boolean | null
+          hs_code?: string | null
+          freight_account_no?: string | null
+          metadata?: Json | null
         }
         Update: {
           created_at?: string | null
@@ -1409,6 +1464,23 @@ export type Database = {
           status?: string | null
           total_amount?: number
           updated_at?: string | null
+          bill_to_label?: string | null
+          account_bp_id?: string | null
+          notify_party_text?: string | null
+          port_of_loading?: string | null
+          final_destination?: string | null
+          carrier?: string | null
+          sailing_date?: string | null
+          lc_no_date?: string | null
+          lc_issuing_bank?: string | null
+          remarks_text?: string | null
+          shipping_marks?: Json | null
+          show_compensation_col?: boolean | null
+          show_sample_label?: boolean | null
+          show_fob_label?: boolean | null
+          hs_code?: string | null
+          freight_account_no?: string | null
+          metadata?: Json | null
         }
         Relationships: [
           {
@@ -2420,57 +2492,93 @@ export type Database = {
       production_orders: {
         Row: {
           approval_chain: string | null
-          color_id: string
+          color_id: string | null
           created_at: string | null
           deleted_at: string | null
           factory_id: string
           issued_by: string | null
           issued_date: string | null
-          item_id: string
+          item_id: string | null
           order_id: string | null
           po_id: string
           remarks: string | null
           status: string | null
           stock_qty_m: number | null
-          total_qty_m: number
+          total_qty_m: number | null
           updated_at: string | null
           vn_handler: string | null
+          attn_override: string | null
+          season: string | null
+          delivery_to: string | null
+          payment_terms_code: string | null
+          packing_note: string | null
+          color_std_note: string | null
+          non_phthalate: boolean | null
+          pdf_storage_path: string | null
+          email_sent_at: string | null
+          email_to: string[] | null
+          email_cc: string[] | null
+          gmail_message_id: string | null
         }
         Insert: {
           approval_chain?: string | null
-          color_id: string
+          color_id?: string | null
           created_at?: string | null
           deleted_at?: string | null
           factory_id: string
           issued_by?: string | null
           issued_date?: string | null
-          item_id: string
+          item_id?: string | null
           order_id?: string | null
           po_id: string
           remarks?: string | null
           status?: string | null
           stock_qty_m?: number | null
-          total_qty_m: number
+          total_qty_m?: number | null
           updated_at?: string | null
           vn_handler?: string | null
+          attn_override?: string | null
+          season?: string | null
+          delivery_to?: string | null
+          payment_terms_code?: string | null
+          packing_note?: string | null
+          color_std_note?: string | null
+          non_phthalate?: boolean | null
+          pdf_storage_path?: string | null
+          email_sent_at?: string | null
+          email_to?: string[] | null
+          email_cc?: string[] | null
+          gmail_message_id?: string | null
         }
         Update: {
           approval_chain?: string | null
-          color_id?: string
+          color_id?: string | null
           created_at?: string | null
           deleted_at?: string | null
           factory_id?: string
           issued_by?: string | null
           issued_date?: string | null
-          item_id?: string
+          item_id?: string | null
           order_id?: string | null
           po_id?: string
           remarks?: string | null
           status?: string | null
           stock_qty_m?: number | null
-          total_qty_m?: number
+          total_qty_m?: number | null
           updated_at?: string | null
           vn_handler?: string | null
+          attn_override?: string | null
+          season?: string | null
+          delivery_to?: string | null
+          payment_terms_code?: string | null
+          packing_note?: string | null
+          color_std_note?: string | null
+          non_phthalate?: boolean | null
+          pdf_storage_path?: string | null
+          email_sent_at?: string | null
+          email_to?: string[] | null
+          email_cc?: string[] | null
+          gmail_message_id?: string | null
         }
         Relationships: [
           {
@@ -2514,6 +2622,93 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "user_profiles"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_order_lines: {
+        Row: {
+          line_id: number
+          po_id: string
+          group_no: number
+          description_category: string | null
+          item_id: string
+          color_id: string
+          qty_m: number
+          stock_qty_m: number
+          unit_price: number | null
+          unit_price_term_code: string | null
+          currency: string
+          line_amount: number | null
+          line_no: number
+          created_at: string | null
+        }
+        Insert: {
+          line_id?: number
+          po_id: string
+          group_no?: number
+          description_category?: string | null
+          item_id: string
+          color_id: string
+          qty_m: number
+          stock_qty_m?: number
+          unit_price?: number | null
+          unit_price_term_code?: string | null
+          currency?: string
+          line_no?: number
+          created_at?: string | null
+        }
+        Update: {
+          line_id?: number
+          po_id?: string
+          group_no?: number
+          description_category?: string | null
+          item_id?: string
+          color_id?: string
+          qty_m?: number
+          stock_qty_m?: number
+          unit_price?: number | null
+          unit_price_term_code?: string | null
+          currency?: string
+          line_no?: number
+          created_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_order_lines_po_id_fkey"
+            columns: ["po_id"]
+            referencedRelation: "production_orders"
+            referencedColumns: ["po_id"]
+          },
+        ]
+      }
+      production_order_remarks: {
+        Row: {
+          remark_id: number
+          po_id: string
+          seq: number
+          text: string
+          is_warning: boolean | null
+        }
+        Insert: {
+          remark_id?: number
+          po_id: string
+          seq: number
+          text: string
+          is_warning?: boolean | null
+        }
+        Update: {
+          remark_id?: number
+          po_id?: string
+          seq?: number
+          text?: string
+          is_warning?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_order_remarks_po_id_fkey"
+            columns: ["po_id"]
+            referencedRelation: "production_orders"
+            referencedColumns: ["po_id"]
           },
         ]
       }
@@ -3111,6 +3306,14 @@ export type Database = {
           legal_name: string
           routing_rule: string | null
           tax_id: string | null
+          bank_name: string | null
+          bank_branch: string | null
+          bank_address: string | null
+          bank_account_no: string | null
+          swift_code: string | null
+          director_name: string | null
+          director_title: string | null
+          signature_image_path: string | null
         }
         Insert: {
           address?: string | null
@@ -3121,6 +3324,14 @@ export type Database = {
           legal_name: string
           routing_rule?: string | null
           tax_id?: string | null
+          bank_name?: string | null
+          bank_branch?: string | null
+          bank_address?: string | null
+          bank_account_no?: string | null
+          swift_code?: string | null
+          director_name?: string | null
+          director_title?: string | null
+          signature_image_path?: string | null
         }
         Update: {
           address?: string | null
@@ -3131,6 +3342,14 @@ export type Database = {
           legal_name?: string
           routing_rule?: string | null
           tax_id?: string | null
+          bank_name?: string | null
+          bank_branch?: string | null
+          bank_address?: string | null
+          bank_account_no?: string | null
+          swift_code?: string | null
+          director_name?: string | null
+          director_title?: string | null
+          signature_image_path?: string | null
         }
         Relationships: []
       }
@@ -3561,6 +3780,529 @@ export type Database = {
             referencedColumns: ["bp_id"]
           },
         ]
+      }
+      color_standards: {
+        Row: {
+          std_id: number
+          item_id: string
+          color_id: string | null
+          raw_color_name: string | null
+          status: string
+          approval_date: string | null
+          approval_from: string | null
+          carry_over_from_season: string | null
+          trial_no: number | null
+          submit_date: string | null
+          approval_scan_path: string | null
+          approval_swatch_path: string | null
+          mill: string | null
+          factory_dispatched: boolean | null
+          factory_dispatch_date: string | null
+          factory_dispatch_method: string | null
+          variant_type: string | null
+          same_face_as: string | null
+          mk_ny_comment: string | null
+          mk_ny_comment_ko: string | null
+          internal_comment: string | null
+          additional_comments: string | null
+          std_location: string | null
+          extra_cuttings_qty: number | null
+          created_at: string | null
+          updated_at: string | null
+          deleted_at: string | null
+        }
+        Insert: {
+          std_id?: number
+          item_id: string
+          color_id?: string | null
+          raw_color_name?: string | null
+          status: string
+          approval_date?: string | null
+          approval_from?: string | null
+          carry_over_from_season?: string | null
+          trial_no?: number | null
+          submit_date?: string | null
+          approval_scan_path?: string | null
+          approval_swatch_path?: string | null
+          mill?: string | null
+          factory_dispatched?: boolean | null
+          factory_dispatch_date?: string | null
+          factory_dispatch_method?: string | null
+          variant_type?: string | null
+          same_face_as?: string | null
+          mk_ny_comment?: string | null
+          mk_ny_comment_ko?: string | null
+          internal_comment?: string | null
+          additional_comments?: string | null
+          std_location?: string | null
+          extra_cuttings_qty?: number | null
+          created_at?: string | null
+          updated_at?: string | null
+          deleted_at?: string | null
+        }
+        Update: {
+          std_id?: number
+          item_id?: string
+          color_id?: string | null
+          raw_color_name?: string | null
+          status?: string
+          approval_date?: string | null
+          approval_from?: string | null
+          carry_over_from_season?: string | null
+          trial_no?: number | null
+          submit_date?: string | null
+          approval_scan_path?: string | null
+          approval_swatch_path?: string | null
+          mill?: string | null
+          factory_dispatched?: boolean | null
+          factory_dispatch_date?: string | null
+          factory_dispatch_method?: string | null
+          variant_type?: string | null
+          same_face_as?: string | null
+          mk_ny_comment?: string | null
+          mk_ny_comment_ko?: string | null
+          internal_comment?: string | null
+          additional_comments?: string | null
+          std_location?: string | null
+          extra_cuttings_qty?: number | null
+          created_at?: string | null
+          updated_at?: string | null
+          deleted_at?: string | null
+        }
+        Relationships: []
+      }
+      development_charts: {
+        Row: {
+          dev_id: number
+          request_date: string
+          season: string
+          brand: string
+          category: string | null
+          print_orientation: string | null
+          requester: string | null
+          fds_link: string | null
+          is_mkt: boolean | null
+          projection: string | null
+          item_id: string | null
+          item_name_raw: string | null
+          quality: string | null
+          color_name: string | null
+          color_std_pantone: string | null
+          working_factory: string | null
+          status: string
+          latest_trial_no: number | null
+          latest_etd: string | null
+          trial_count: number | null
+          comments: string | null
+          internal_comment: string | null
+          created_at: string | null
+          updated_at: string | null
+          deleted_at: string | null
+        }
+        Insert: {
+          dev_id?: number
+          request_date: string
+          season: string
+          brand?: string
+          category?: string | null
+          print_orientation?: string | null
+          requester?: string | null
+          fds_link?: string | null
+          is_mkt?: boolean | null
+          projection?: string | null
+          item_id?: string | null
+          item_name_raw?: string | null
+          quality?: string | null
+          color_name?: string | null
+          color_std_pantone?: string | null
+          working_factory?: string | null
+          status: string
+          latest_trial_no?: number | null
+          latest_etd?: string | null
+          trial_count?: number | null
+          comments?: string | null
+          internal_comment?: string | null
+          created_at?: string | null
+          updated_at?: string | null
+          deleted_at?: string | null
+        }
+        Update: {
+          dev_id?: number
+          request_date?: string
+          season?: string
+          brand?: string
+          category?: string | null
+          print_orientation?: string | null
+          requester?: string | null
+          fds_link?: string | null
+          is_mkt?: boolean | null
+          projection?: string | null
+          item_id?: string | null
+          item_name_raw?: string | null
+          quality?: string | null
+          color_name?: string | null
+          color_std_pantone?: string | null
+          working_factory?: string | null
+          status?: string
+          latest_trial_no?: number | null
+          latest_etd?: string | null
+          trial_count?: number | null
+          comments?: string | null
+          internal_comment?: string | null
+          created_at?: string | null
+          updated_at?: string | null
+          deleted_at?: string | null
+        }
+        Relationships: []
+      }
+      development_trials: {
+        Row: {
+          trial_id: number
+          dev_id: number
+          trial_no: number
+          submit_date: string | null
+          comment_en: string | null
+          comment_ko: string | null
+          result: string | null
+          rejection_reason: string | null
+          created_at: string | null
+        }
+        Insert: {
+          trial_id?: number
+          dev_id: number
+          trial_no: number
+          submit_date?: string | null
+          comment_en?: string | null
+          comment_ko?: string | null
+          result?: string | null
+          rejection_reason?: string | null
+          created_at?: string | null
+        }
+        Update: {
+          trial_id?: number
+          dev_id?: number
+          trial_no?: number
+          submit_date?: string | null
+          comment_en?: string | null
+          comment_ko?: string | null
+          result?: string | null
+          rejection_reason?: string | null
+          created_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "development_trials_dev_id_fkey"
+            columns: ["dev_id"]
+            referencedRelation: "development_charts"
+            referencedColumns: ["dev_id"]
+          },
+        ]
+      }
+      pdt_following: {
+        Row: {
+          pdt_id: number
+          cmp: string
+          cm_code: string
+          cm_description: string | null
+          color_full: string | null
+          p_code: string | null
+          scale: string | null
+          has_script: boolean | null
+          thickness_mm: number | null
+          pu_color_approved: boolean | null
+          type_of_rp: string | null
+          film_code: string | null
+          backing_type: string | null
+          submission_status: string | null
+          month_plan: string | null
+          created_at: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          pdt_id?: number
+          cmp: string
+          cm_code: string
+          cm_description?: string | null
+          color_full?: string | null
+          p_code?: string | null
+          scale?: string | null
+          has_script?: boolean | null
+          thickness_mm?: number | null
+          pu_color_approved?: boolean | null
+          type_of_rp?: string | null
+          film_code?: string | null
+          backing_type?: string | null
+          submission_status?: string | null
+          month_plan?: string | null
+          created_at?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          pdt_id?: number
+          cmp?: string
+          cm_code?: string
+          cm_description?: string | null
+          color_full?: string | null
+          p_code?: string | null
+          scale?: string | null
+          has_script?: boolean | null
+          thickness_mm?: number | null
+          pu_color_approved?: boolean | null
+          type_of_rp?: string | null
+          film_code?: string | null
+          backing_type?: string | null
+          submission_status?: string | null
+          month_plan?: string | null
+          created_at?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      pdt_status_log: {
+        Row: {
+          log_id: number
+          pdt_id: number
+          log_date: string
+          status: string | null
+          qty_m: number | null
+          comment: string | null
+          created_at: string | null
+        }
+        Insert: {
+          log_id?: number
+          pdt_id: number
+          log_date: string
+          status?: string | null
+          qty_m?: number | null
+          comment?: string | null
+          created_at?: string | null
+        }
+        Update: {
+          log_id?: number
+          pdt_id?: number
+          log_date?: string
+          status?: string | null
+          qty_m?: number | null
+          comment?: string | null
+          created_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pdt_status_log_pdt_id_fkey"
+            columns: ["pdt_id"]
+            referencedRelation: "pdt_following"
+            referencedColumns: ["pdt_id"]
+          },
+        ]
+      }
+      user_signatures: {
+        Row: {
+          signature_id: number
+          user_id: string
+          storage_path: string
+          is_active: boolean
+          created_at: string | null
+        }
+        Insert: {
+          signature_id?: number
+          user_id: string
+          storage_path: string
+          is_active?: boolean
+          created_at?: string | null
+        }
+        Update: {
+          signature_id?: number
+          user_id?: string
+          storage_path?: string
+          is_active?: boolean
+          created_at?: string | null
+        }
+        Relationships: []
+      }
+      approval_lines: {
+        Row: {
+          line_id: number
+          name: string
+          target_type: string | null
+          scope: string
+          owner_id: string | null
+          created_at: string | null
+          deleted_at: string | null
+        }
+        Insert: {
+          line_id?: number
+          name: string
+          target_type?: string | null
+          scope?: string
+          owner_id?: string | null
+          created_at?: string | null
+          deleted_at?: string | null
+        }
+        Update: {
+          line_id?: number
+          name?: string
+          target_type?: string | null
+          scope?: string
+          owner_id?: string | null
+          created_at?: string | null
+          deleted_at?: string | null
+        }
+        Relationships: []
+      }
+      approval_line_steps: {
+        Row: {
+          line_id: number
+          step_no: number
+          step_type: string
+          approver_user_id: string
+        }
+        Insert: {
+          line_id: number
+          step_no: number
+          step_type: string
+          approver_user_id: string
+        }
+        Update: {
+          line_id?: number
+          step_no?: number
+          step_type?: string
+          approver_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "approval_line_steps_line_id_fkey"
+            columns: ["line_id"]
+            referencedRelation: "approval_lines"
+            referencedColumns: ["line_id"]
+          },
+        ]
+      }
+      approval_requests: {
+        Row: {
+          request_id: number
+          target_type: string
+          target_id: string
+          title: string
+          summary: string | null
+          amount: number | null
+          currency: string | null
+          initiator_id: string
+          current_step_no: number
+          status: string
+          metadata: Json | null
+          submitted_at: string | null
+          finalized_at: string | null
+        }
+        Insert: {
+          request_id?: number
+          target_type: string
+          target_id: string
+          title: string
+          summary?: string | null
+          amount?: number | null
+          currency?: string | null
+          initiator_id: string
+          current_step_no?: number
+          status?: string
+          metadata?: Json | null
+          submitted_at?: string | null
+          finalized_at?: string | null
+        }
+        Update: {
+          request_id?: number
+          target_type?: string
+          target_id?: string
+          title?: string
+          summary?: string | null
+          amount?: number | null
+          currency?: string | null
+          initiator_id?: string
+          current_step_no?: number
+          status?: string
+          metadata?: Json | null
+          submitted_at?: string | null
+          finalized_at?: string | null
+        }
+        Relationships: []
+      }
+      approval_steps: {
+        Row: {
+          step_id: number
+          request_id: number
+          step_no: number
+          step_type: string
+          approver_id: string
+          delegated_from: string | null
+          status: string
+          decided_at: string | null
+          signature_path: string | null
+          comment: string | null
+        }
+        Insert: {
+          step_id?: number
+          request_id: number
+          step_no: number
+          step_type: string
+          approver_id: string
+          delegated_from?: string | null
+          status?: string
+          decided_at?: string | null
+          signature_path?: string | null
+          comment?: string | null
+        }
+        Update: {
+          step_id?: number
+          request_id?: number
+          step_no?: number
+          step_type?: string
+          approver_id?: string
+          delegated_from?: string | null
+          status?: string
+          decided_at?: string | null
+          signature_path?: string | null
+          comment?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "approval_steps_request_id_fkey"
+            columns: ["request_id"]
+            referencedRelation: "approval_requests"
+            referencedColumns: ["request_id"]
+          },
+        ]
+      }
+      approval_delegations: {
+        Row: {
+          delegation_id: number
+          delegator_id: string
+          delegate_id: string
+          start_date: string
+          end_date: string
+          reason: string | null
+          is_active: boolean
+          created_at: string | null
+        }
+        Insert: {
+          delegation_id?: number
+          delegator_id: string
+          delegate_id: string
+          start_date: string
+          end_date: string
+          reason?: string | null
+          is_active?: boolean
+          created_at?: string | null
+        }
+        Update: {
+          delegation_id?: number
+          delegator_id?: string
+          delegate_id?: string
+          start_date?: string
+          end_date?: string
+          reason?: string | null
+          is_active?: boolean
+          created_at?: string | null
+        }
+        Relationships: []
       }
     }
     Views: {
