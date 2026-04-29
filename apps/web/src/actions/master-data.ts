@@ -221,7 +221,20 @@ export const createBusinessPartner = createAction(
 
 /** 컬러 목록 조회 (아이템별 필터) */
 export const getColorVariants = createAction(
-  { requiredRoles: ['admin', 'executive', 'development', 'vn_design'] },
+  {
+    requiredRoles: [
+      'admin',
+      'executive',
+      'development',
+      'vn_design',
+      'mk_order',
+      'coach_order',
+      'vn_pdt_mk',
+      'vn_sales',
+      'shipping',
+      'accounting',
+    ],
+  },
   async (input: { item_id?: string; search?: string }) => {
     const supabase = getSupabase()
     let query = supabase.from('color_variants').select('*, items(common_name)').order('color_name_en')

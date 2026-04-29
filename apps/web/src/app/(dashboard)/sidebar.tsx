@@ -28,6 +28,11 @@ import {
     Settings,
     Languages,
     Bot,
+    BookText,
+    ListChecks,
+    GitBranch,
+    Activity,
+    FileSignature,
     ChevronDown,
     PanelLeftClose,
     PanelLeftOpen,
@@ -104,7 +109,7 @@ const MENU_GROUPS: MenuGroup[] = [
         labelKey: 'group_production',
         enLabel: 'Production',
         items: [
-            { labelKey: 'stpo', enLabel: 'Production Orders', href: '/production/stpo', icon: Factory },
+            { labelKey: 'factory_po', enLabel: 'Factory Purchase Orders', href: '/production/stpo', icon: Factory },
             { labelKey: 'ml', enLabel: 'ML Inventory', href: '/inventory/ml', icon: Package },
             { labelKey: 'film', enLabel: 'Transfer Paper', href: '/production/film', icon: Film },
             {
@@ -162,9 +167,37 @@ const MENU_GROUPS: MenuGroup[] = [
         labelKey: 'group_quality',
         enLabel: 'Development',
         items: [
+            {
+                labelKey: 'fds',
+                enLabel: 'FDS Master',
+                href: '/development/fds',
+                icon: BookText,
+                roles: ['admin', 'executive', 'mk_order', 'coach_order', 'development', 'vn_pdt_mk', 'vn_design'],
+            },
+            {
+                labelKey: 'std_list',
+                enLabel: 'STD List',
+                href: '/development/std-list',
+                icon: ListChecks,
+                roles: ['admin', 'executive', 'mk_order', 'development', 'vn_pdt_mk'],
+            },
+            {
+                labelKey: 'dev_chart',
+                enLabel: 'Dev Chart',
+                href: '/development/dev-chart',
+                icon: GitBranch,
+                roles: ['admin', 'executive', 'development', 'mk_order', 'coach_order', 'vn_pdt_mk'],
+            },
             { labelKey: 'trials', enLabel: 'Color Trials', href: '/development/trials', icon: Palette },
             { labelKey: 'tests', enLabel: 'Test Results', href: '/quality/tests', icon: FlaskConical },
             { labelKey: 'nc', enLabel: 'Non-Conformance', href: '/quality/nc', icon: AlertTriangle },
+            {
+                labelKey: 'pdt',
+                enLabel: 'PDT Following',
+                href: '/quality/pdt-following',
+                icon: Activity,
+                roles: ['admin', 'executive', 'vn_pdt_mk', 'vn_pdt_quality', 'vn_design', 'development'],
+            },
             {
                 labelKey: 'labels',
                 enLabel: 'Labels',
@@ -208,7 +241,26 @@ const MENU_GROUPS: MenuGroup[] = [
             },
             { labelKey: 'codes', enLabel: 'Code Master', href: '/admin/codes', icon: Settings, roles: ['admin'] },
             { labelKey: 'users', enLabel: 'User Management', href: '/admin/users', icon: UserCog, roles: ['admin'] },
+            {
+                labelKey: 'approval_lines',
+                enLabel: 'Approval Lines',
+                href: '/admin/approval-lines',
+                icon: FileSignature,
+                roles: ['admin'],
+            },
             { labelKey: 'i18n', enLabel: 'Language Management', href: '/admin/i18n', icon: Languages, roles: ['admin'] },
+        ],
+    },
+    {
+        labelKey: 'group_approvals',
+        enLabel: 'Approvals',
+        items: [
+            {
+                labelKey: 'approvals',
+                enLabel: 'Approvals',
+                href: '/approvals',
+                icon: FileSignature,
+            },
         ],
     },
     {
@@ -228,6 +280,25 @@ export function Sidebar({ userRole }: SidebarProps) {
         ...group,
         items: group.items.filter((item) => !item.roles || item.roles.includes(userRole)),
     })).filter((group) => group.items.length > 0);
+
+    // Pick the menu item whose href/matchPrefix is the longest match for the current path.
+    // Prevents `/shipment/invoice` from also activating `/shipment`.
+    const activeHref = (() => {
+        let best: { href: string; len: number } | null = null;
+        for (const g of filteredGroups) {
+            for (const item of g.items) {
+                const prefix = item.matchPrefix ?? item.href;
+                if (prefix === '/') {
+                    if (pathname === '/' && (best?.len ?? -1) < 1) best = { href: item.href, len: 1 };
+                    continue;
+                }
+                if (pathname === item.href || pathname.startsWith(prefix + '/') || pathname === prefix) {
+                    if (!best || prefix.length > best.len) best = { href: item.href, len: prefix.length };
+                }
+            }
+        }
+        return best?.href ?? null;
+    })();
 
     // 사이드바 축소 상태 (localStorage 영속화)
     const [collapsed, setCollapsed] = useState(false);
@@ -320,7 +391,7 @@ export function Sidebar({ userRole }: SidebarProps) {
                         <SidebarGroup
                             key={group.labelKey}
                             group={group}
-                            pathname={pathname}
+                            activeHref={activeHref}
                             collapsed={collapsed}
                         />
                     ))}
@@ -359,18 +430,15 @@ export function Sidebar({ userRole }: SidebarProps) {
 
 function SidebarGroup({
     group,
-    pathname,
+    activeHref,
     collapsed,
 }: {
     group: MenuGroup & { items: MenuItem[] };
-    pathname: string;
+    activeHref: string | null;
     collapsed: boolean;
 }) {
     const tMenu = useT('menu');
-    const hasActiveChild = group.items.some((item) => {
-        const prefix = item.matchPrefix ?? item.href;
-        return pathname === item.href || (prefix !== '/' && pathname.startsWith(prefix));
-    });
+    const hasActiveChild = group.items.some((item) => item.href === activeHref);
     const [isOpen, setIsOpen] = useState(group.defaultOpen ?? hasActiveChild);
     const groupLabel = tMenu(group.labelKey, group.enLabel);
 
@@ -402,10 +470,7 @@ function SidebarGroup({
             {isOpen && (
                 <div className="mt-0.5 space-y-0.5">
                     {group.items.map((item) => {
-                        const prefix = item.matchPrefix ?? item.href;
-                        const isActive =
-                            pathname === item.href ||
-                            (prefix !== '/' && pathname.startsWith(prefix));
+                        const isActive = item.href === activeHref;
                         const Icon = item.icon;
 
                         const linkContent = (
