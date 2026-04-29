@@ -1,164 +1,313 @@
 'use client'
 
-import { useT } from '@/i18n/use-t';
-import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
+import { useState, useMemo } from 'react'
+import Link from 'next/link'
+import { useQuery } from '@tanstack/react-query'
+import { useT } from '@/i18n/use-t'
+import {
+    PageHeader,
+    KpiCard,
+    ErpDataTable,
+    type ErpColumnDef,
+    Button,
+    EmptyState,
+} from '@solto/ui'
+import { Plus, AlertTriangle } from 'lucide-react'
 import { formatDate, formatNumber } from '@solto/shared'
+import { getProductionOrders } from '@/actions/production'
+import { ML_NEGOTIABLE_THRESHOLD_M } from '@/lib/production-constants'
+import { CreateStpoModal } from './create-stpo-modal'
 
-interface MockStpo {
-  po_id: string
-  factory: string
-  item: string
-  color: string
-  total_qty: number
-  stock_qty: number
-  ml_shortage?: number
-  status: string
-  issued_date: string
+type StpoRow = {
+    po_id: string
+    order_id: string | null
+    factory_id: string
+    item_id: string
+    color_id: string
+    total_qty_m: number
+    stock_qty_m: number | null
+    remarks: string | null
+    approval_chain: string | null
+    status: string
+    issued_date: string | null
+    created_at: string | null
+    items: {
+        item_id: string
+        common_name: string | null
+        thickness_mm: number | null
+    } | null
+    color_variants: {
+        color_id: string
+        color_name_en: string | null
+    } | null
+    business_partners: {
+        bp_id: string
+        kr_display_name: string | null
+        legal_name: string | null
+        country: string | null
+    } | null
 }
-
-const MOCK_STPO: MockStpo[] = [
-  { po_id: 'STPO-26-001', factory: '유성', item: 'MK SIG SM', color: 'BROWN', total_qty: 500, stock_qty: 50, status: 'COMPLETED', issued_date: '2026-02-01' },
-  { po_id: 'STPO-26-002', factory: 'FULIN', item: 'T-83809-92', color: 'SIGCTEXT BROWN', total_qty: 5, stock_qty: 0, status: 'COMPLETED', issued_date: '2026-01-10' },
-  { po_id: 'STPO-26-003', factory: '유성', item: 'MK SIG SM', color: 'BLACK', total_qty: 1000, stock_qty: 0, status: 'IN_PRODUCTION', issued_date: '2026-03-15' },
-  { po_id: 'STPO-26-010', factory: '유성', item: 'MK SIG SM', color: 'BLACK', total_qty: 3000, stock_qty: 200, status: 'ISSUED', issued_date: '2026-04-05' },
-  { po_id: 'STPO-26-015', factory: 'FULIN', item: 'T-83809-92', color: 'NAVY - P18832', total_qty: 100, stock_qty: 92, ml_shortage: 8, status: 'DRAFT', issued_date: '2026-04-20' },
-  { po_id: 'STPO-26-016', factory: 'FULIN', item: 'Nappa PU 0.78mm', color: 'CREAM', total_qty: 500, stock_qty: 420, ml_shortage: 80, status: 'DRAFT', issued_date: '2026-04-21' },
-]
-
-const ML_THRESHOLD_M = 10
 
 const STATUS_COLORS: Record<string, string> = {
-  DRAFT: 'badge-gray',
-  ISSUED: 'badge-blue',
-  IN_PRODUCTION: 'badge-yellow',
-  COMPLETED: 'badge-green',
+    DRAFT: 'badge-gray',
+    ISSUED: 'badge-blue',
+    IN_PRODUCTION: 'badge-yellow',
+    COMPLETED: 'badge-green',
+    CANCELLED: 'badge-red',
 }
 
-export default function STPOPage() {
-  const t = useT('stpo')
+export default function StpoPage() {
+    const t = useT('stpo')
+    const [statusFilter, setStatusFilter] = useState<string>('')
+    const [createOpen, setCreateOpen] = useState(false)
 
-  const mlShortageNegotiable = MOCK_STPO.filter((s) => s.ml_shortage && s.ml_shortage <= ML_THRESHOLD_M)
-  const mlShortageNeedsProduction = MOCK_STPO.filter((s) => s.ml_shortage && s.ml_shortage > ML_THRESHOLD_M)
+    const { data: rows = [], isLoading, refetch } = useQuery({
+        queryKey: ['stpo-list', statusFilter],
+        queryFn: async () => {
+            const r = await getProductionOrders({ status: statusFilter || undefined })
+            if (!r.success) throw new Error(r.error.message)
+            return r.data as unknown as StpoRow[]
+        },
+    })
 
-  const columns: ErpColumnDef<MockStpo>[] = [
-    {
-      id: 'po_id',
-      accessorKey: 'po_id',
-      header: t('col_stpo', 'STPO #'),
-      cell: ({ getValue }) => <span className="font-mono text-xs font-medium">{String(getValue())}</span>,
-      meta: { label: t('col_stpo', 'STPO #') },
-    },
-    { id: 'factory', accessorKey: 'factory', header: t('col_factory', 'Factory'), meta: { label: t('col_factory', 'Factory') } },
-    { id: 'item', accessorKey: 'item', header: t('col_item', 'Item'), meta: { label: t('col_item', 'Item') } },
-    { id: 'color', accessorKey: 'color', header: t('col_color', 'Color'), meta: { label: t('col_color', 'Color') } },
-    {
-      id: 'total_qty',
-      accessorKey: 'total_qty',
-      header: t('col_total_qty', 'Total qty (m)'),
-      cell: ({ getValue }) => <span className="cell-mono">{formatNumber(Number(getValue()))}</span>,
-      meta: { label: t('col_total_qty', 'Total qty (m)'), align: 'right' },
-    },
-    {
-      id: 'stock_qty',
-      accessorKey: 'stock_qty',
-      header: t('col_ml_used', 'ML used (m)'),
-      cell: ({ getValue }) => {
-        const v = Number(getValue())
-        return v > 0 ? <span className="text-info cell-mono">{formatNumber(v)}</span> : <span className="text-muted-foreground">-</span>
-      },
-      meta: { label: t('col_ml_used', 'ML used (m)'), align: 'right' },
-    },
-    {
-      id: 'ml_shortage',
-      accessorKey: 'ml_shortage',
-      header: t('col_ml_shortage', 'ML short'),
-      cell: ({ row }) => {
-        const v = row.original.ml_shortage
-        if (!v) return <span className="text-muted-foreground">-</span>
-        const isNeg = v <= ML_THRESHOLD_M
-        return (
-          <span
-            className={`badge-status ${isNeg ? 'badge-yellow' : 'badge-red'}`}
-            title={isNeg ? t('tooltip_negotiable', 'Negotiable with buyer (≤10m)') : t('tooltip_needs_prod', 'Needs additional production (>10m)')}
-          >
-            {v}m
-          </span>
-        )
-      },
-      meta: { label: t('col_ml_shortage', 'ML short'), align: 'right' },
-    },
-    {
-      id: 'new_prod',
-      header: t('col_new_prod', 'New prod (m)'),
-      cell: ({ row }) => (
-        <span className="cell-mono">{formatNumber(row.original.total_qty - row.original.stock_qty)}</span>
-      ),
-      meta: { label: t('col_new_prod', 'New prod (m)'), align: 'right' },
-    },
-    {
-      id: 'issued_date',
-      accessorKey: 'issued_date',
-      header: t('col_issued', 'Issued'),
-      cell: ({ getValue }) => <span className="text-xs">{formatDate(String(getValue()))}</span>,
-      meta: { label: t('col_issued', 'Issued') },
-    },
-    {
-      id: 'status',
-      accessorKey: 'status',
-      header: t('col_status', 'Status'),
-      cell: ({ getValue }) => (
-        <span className={`badge-status ${STATUS_COLORS[String(getValue())] ?? ''}`}>{String(getValue())}</span>
-      ),
-      meta: { label: t('col_status', 'Status'), align: 'center' },
-    },
-  ]
+    const counts = useMemo(() => {
+        const c = { DRAFT: 0, ISSUED: 0, IN_PRODUCTION: 0, COMPLETED: 0, CANCELLED: 0 }
+        for (const r of rows) {
+            if (r.status in c) c[r.status as keyof typeof c]++
+        }
+        return c
+    }, [rows])
 
-  return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('title', 'STPO Orders')}</h1>
-        <button className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm">
-          {t('new_stpo', '+ New STPO')}
-        </button>
-      </div>
+    const shortageAlerts = useMemo(() => {
+        const negotiable: StpoRow[] = []
+        const needsProduction: StpoRow[] = []
+        for (const r of rows) {
+            if (r.status !== 'DRAFT') continue
+            const stock = Number(r.stock_qty_m ?? 0)
+            const total = Number(r.total_qty_m)
+            const newProd = total - stock
+            if (newProd <= 0) continue
+            if (newProd <= ML_NEGOTIABLE_THRESHOLD_M) negotiable.push(r)
+            else needsProduction.push(r)
+        }
+        return { negotiable, needsProduction }
+    }, [rows])
 
-      {(mlShortageNegotiable.length > 0 || mlShortageNeedsProduction.length > 0) && (
-        <div className="card-elevated p-4 border-l-4 border-l-amber-500 bg-amber-50/50">
-          <div className="flex items-start gap-3">
-            <div className="text-warning text-lg">⚠️</div>
-            <div className="flex-1 space-y-2">
-              <p className="text-sm font-semibold">{t('ml_alert_title', 'ML stock shortage alerts')}</p>
-              {mlShortageNegotiable.length > 0 && (
-                <p className="text-xs text-muted-foreground">
-                  <span className="badge-status badge-yellow mr-2">{t('ml_negotiable_label', 'Negotiate with buyer')}</span>
-                  {t('ml_negotiable_desc', '≤ {threshold}m short: {n} — can ship as-is after buyer agreement', { threshold: ML_THRESHOLD_M, n: mlShortageNegotiable.length })}
-                </p>
-              )}
-              {mlShortageNeedsProduction.length > 0 && (
-                <p className="text-xs text-muted-foreground">
-                  <span className="badge-status badge-red mr-2">{t('ml_needs_prod_label', 'Needs production')}</span>
-                  {t('ml_needs_prod_desc', '> {threshold}m short: {n} — STPO production order required', { threshold: ML_THRESHOLD_M, n: mlShortageNeedsProduction.length })}
-                </p>
-              )}
+    const columns: ErpColumnDef<StpoRow>[] = [
+        {
+            id: 'po_id',
+            accessorKey: 'po_id',
+            header: t('col_po_no', 'PO #'),
+            cell: ({ row }) => (
+                <Link
+                    href={`/production/stpo/${row.original.po_id}`}
+                    className="font-mono text-xs font-medium text-info hover:underline"
+                >
+                    {row.original.po_id}
+                </Link>
+            ),
+            meta: { label: 'STPO' },
+        },
+        {
+            id: 'status',
+            accessorKey: 'status',
+            header: t('col_status', 'Status'),
+            cell: ({ getValue }) => (
+                <span className={`badge-status ${STATUS_COLORS[String(getValue())] ?? 'badge-gray'}`}>
+                    {String(getValue())}
+                </span>
+            ),
+            meta: { label: 'Status', align: 'center' },
+        },
+        {
+            id: 'factory',
+            header: t('col_factory', 'Factory'),
+            cell: ({ row }) => (
+                <span>
+                    {row.original.business_partners?.kr_display_name ??
+                        row.original.business_partners?.legal_name ??
+                        row.original.factory_id}
+                </span>
+            ),
+            meta: { label: 'Factory' },
+        },
+        {
+            id: 'item',
+            header: t('col_item', 'Item'),
+            cell: ({ row }) => (
+                <span className="font-medium">
+                    {row.original.items?.common_name ?? row.original.item_id}
+                </span>
+            ),
+            meta: { label: 'Item' },
+        },
+        {
+            id: 'color',
+            header: t('col_color', 'Color'),
+            cell: ({ row }) => (
+                <span>
+                    {row.original.color_variants?.color_name_en ?? row.original.color_id}
+                </span>
+            ),
+            meta: { label: 'Color' },
+        },
+        {
+            id: 'total_qty',
+            accessorKey: 'total_qty_m',
+            header: t('col_total', 'Total (m)'),
+            cell: ({ getValue }) => (
+                <span className="cell-mono">{formatNumber(Number(getValue()))}</span>
+            ),
+            meta: { label: 'Total', align: 'right' },
+        },
+        {
+            id: 'stock',
+            accessorKey: 'stock_qty_m',
+            header: t('col_stock', 'Stock used'),
+            cell: ({ getValue }) => {
+                const v = Number(getValue() ?? 0)
+                return v > 0 ? (
+                    <span className="cell-mono text-info">{formatNumber(v)}</span>
+                ) : (
+                    <span className="text-muted-foreground">-</span>
+                )
+            },
+            meta: { label: 'Stock used', align: 'right' },
+        },
+        {
+            id: 'new_prod',
+            header: t('col_new', 'New (m)'),
+            cell: ({ row }) => {
+                const newProd =
+                    Number(row.original.total_qty_m) - Number(row.original.stock_qty_m ?? 0)
+                return <span className="cell-mono">{formatNumber(newProd)}</span>
+            },
+            meta: { label: 'New', align: 'right' },
+        },
+        {
+            id: 'issued_date',
+            accessorKey: 'issued_date',
+            header: t('col_issued', 'Issued'),
+            cell: ({ getValue }) => {
+                const v = getValue() as string | null
+                return v ? (
+                    <span className="text-xs font-mono">{formatDate(v)}</span>
+                ) : (
+                    <span className="text-muted-foreground">-</span>
+                )
+            },
+            meta: { label: 'Issued' },
+        },
+    ]
+
+    return (
+        <div className="p-6 space-y-6">
+            <PageHeader
+                title={t('title', '공장 발주서')}
+                subtitle={t(
+                    'subtitle',
+                    'Internal purchase orders sent to factories. Issue from a weekly sales order, deduct stock, and track each lot.',
+                )}
+                actions={
+                    <Button onClick={() => setCreateOpen(true)}>
+                        <Plus /> {t('new', '신규 발주')}
+                    </Button>
+                }
+            />
+
+            <div className="grid grid-cols-5 gap-3">
+                <KpiCard label="DRAFT" value={counts.DRAFT} tone="default" />
+                <KpiCard label="ISSUED" value={counts.ISSUED} tone="info" />
+                <KpiCard label="IN PROD" value={counts.IN_PRODUCTION} tone="warning" />
+                <KpiCard label="COMPLETED" value={counts.COMPLETED} tone="success" />
+                <KpiCard label="CANCELLED" value={counts.CANCELLED} tone="default" />
             </div>
-          </div>
+
+            {(shortageAlerts.negotiable.length > 0 || shortageAlerts.needsProduction.length > 0) && (
+                <div className="card-elevated p-4 border-l-4 border-l-warning bg-warning-soft/50">
+                    <div className="flex items-start gap-3">
+                        <AlertTriangle className="text-warning h-5 w-5 mt-0.5" />
+                        <div className="flex-1 space-y-2">
+                            <p className="text-sm font-semibold">
+                                {t('shortage_title', 'Draft purchase orders short on ML/STOCK')}
+                            </p>
+                            {shortageAlerts.negotiable.length > 0 && (
+                                <p className="text-xs">
+                                    <span className="badge-status badge-yellow mr-2">
+                                        {t('shortage_negotiable', 'Negotiable')}
+                                    </span>
+                                    {t(
+                                        'shortage_negotiable_desc',
+                                        '{n} purchase order(s) short by ≤ {threshold}m — can ship as-is after buyer agreement.',
+                                        {
+                                            n: shortageAlerts.negotiable.length,
+                                            threshold: ML_NEGOTIABLE_THRESHOLD_M,
+                                        },
+                                    )}
+                                </p>
+                            )}
+                            {shortageAlerts.needsProduction.length > 0 && (
+                                <p className="text-xs">
+                                    <span className="badge-status badge-red mr-2">
+                                        {t('shortage_production', 'Needs production')}
+                                    </span>
+                                    {t(
+                                        'shortage_production_desc',
+                                        '{n} purchase order(s) short by > {threshold}m — additional production required.',
+                                        {
+                                            n: shortageAlerts.needsProduction.length,
+                                            threshold: ML_NEGOTIABLE_THRESHOLD_M,
+                                        },
+                                    )}
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            <div className="flex items-center gap-3 text-sm">
+                <label>{t('filter_status', 'Status')}</label>
+                <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="erp-select w-40"
+                >
+                    <option value="">— {t('all', 'all')} —</option>
+                    {['DRAFT', 'ISSUED', 'IN_PRODUCTION', 'COMPLETED', 'CANCELLED'].map((s) => (
+                        <option key={s} value={s}>
+                            {s}
+                        </option>
+                    ))}
+                </select>
+            </div>
+
+            {isLoading ? (
+                <p className="text-sm text-muted-foreground p-6">{t('loading', 'Loading...')}</p>
+            ) : rows.length === 0 ? (
+                <EmptyState
+                    title={t('empty_title', 'No purchase orders')}
+                    description={t(
+                        'empty_desc',
+                        'Issue a purchase order from a weekly sales order and send it to the factory.',
+                    )}
+                />
+            ) : (
+                <ErpDataTable
+                    data={rows}
+                    columns={columns}
+                    getRowId={(r) => r.po_id}
+                />
+            )}
+
+            <CreateStpoModal
+                open={createOpen}
+                onClose={() => setCreateOpen(false)}
+                onCreated={() => {
+                    setCreateOpen(false)
+                    refetch()
+                }}
+            />
         </div>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-4">
-        {['DRAFT', 'ISSUED', 'IN_PRODUCTION', 'COMPLETED'].map((status) => (
-          <div key={status} className="card-elevated p-4">
-            <p className="text-sm text-muted-foreground">{status}</p>
-            <p className="text-2xl font-bold">{MOCK_STPO.filter((s) => s.status === status).length}</p>
-          </div>
-        ))}
-      </div>
-
-      <ErpDataTable
-        data={MOCK_STPO}
-        columns={columns}
-        getRowId={(s) => s.po_id}
-      />
-    </div>
-  )
+    )
 }

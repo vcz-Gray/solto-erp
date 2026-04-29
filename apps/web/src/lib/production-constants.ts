@@ -1,0 +1,1 @@
+export const ML_NEGOTIABLE_THRESHOLD_M = 10
