@@ -1,18 +1,8 @@
 'use server'
 
-/**
- * 개발/품질 Server Actions — D09 Screen 11~14, N2, N4
- * 참조: D04 §6~7 color_trials/test_results/non_conformances/inspections
- */
-
 import { createAction } from '@/lib/action-wrapper'
 import { createServerSupabaseClient } from '@solto/supabase/server'
 
-// ============================================================
-// 컬러 트라이얼 — D09 Screen 11
-// ============================================================
-
-/** 트라이얼 목록 조회 */
 export const getColorTrials = createAction(
   { requiredRoles: ['admin', 'executive', 'mk_order', 'coach_order', 'development', 'vn_pdt_mk', 'vn_dev'] },
   async (input: { brand?: string; status?: string; season?: string }) => {
@@ -32,14 +22,6 @@ export const getColorTrials = createAction(
   }
 )
 
-// TODO: 트라이얼 등록
-// TODO: MK Comment AI 요약 — D06 §3.5, INT-005 MK개발팀 #2
-
-// ============================================================
-// 테스트 결과 — D09 Screen 12
-// ============================================================
-
-/** 테스트 결과 목록 */
 export const getTestResults = createAction(
   { requiredRoles: ['admin', 'development', 'vn_pdt_quality', 'vn_pdt_mk', 'executive'] },
   async (input: { item_id?: string; test_lab?: string }) => {
@@ -58,11 +40,6 @@ export const getTestResults = createAction(
   }
 )
 
-// ============================================================
-// NC 관리 — D09 Screen 13
-// ============================================================
-
-/** NC 목록 */
 export const getNonConformances = createAction(
   { requiredRoles: ['admin', 'development', 'vn_pdt_quality', 'shipping', 'executive'] },
   async (input: { stage?: string; status?: string }) => {
@@ -81,11 +58,6 @@ export const getNonConformances = createAction(
   }
 )
 
-// ============================================================
-// ML (잔여재고) — D09 Screen 14
-// ============================================================
-
-/** ML 재고 목록 */
 export const getMLInventory = createAction(
   { requiredRoles: ['admin', 'mk_order', 'coach_order', 'vn_pdt_mk', 'vn_pdt_quality', 'executive'] },
   async (input: { item_id?: string; has_stock?: boolean }) => {
@@ -104,12 +76,392 @@ export const getMLInventory = createAction(
   }
 )
 
-// TODO: ML 리컬러 상태 업데이트
-// export const updateMLRecolor = createAction(...)
+export const getFdsList = createAction(
+  { requiredRoles: ['admin', 'executive', 'mk_order', 'coach_order', 'development', 'vn_pdt_mk', 'vn_design'] },
+  async (input: { item_id?: string; season?: string }) => {
+    const supabase = await createServerSupabaseClient()
+    let query = supabase
+      .from('fabric_detail_sheets')
+      .select('*, items:item_id(item_id, common_name)')
+      .order('fds_id', { ascending: false })
+    if (input.item_id) query = query.eq('item_id', input.item_id)
+    if (input.season) query = query.eq('valid_from_season', input.season)
+    const { data, error } = await query
+    if (error) throw error
+    return data ?? []
+  }
+)
 
-// ============================================================
-// Backing 재고 — D09 Screen N4
-// ============================================================
+export const getFdsCnfPrices = createAction(
+  { requiredRoles: ['admin', 'executive', 'mk_order', 'coach_order', 'development', 'vn_pdt_mk', 'vn_design'] },
+  async (input: { fds_id: number }) => {
+    const supabase = await createServerSupabaseClient()
+    const { data, error } = await supabase
+      .from('fds_cnf_prices')
+      .select('*')
+      .eq('fds_id', input.fds_id)
+    if (error) throw error
+    return data ?? []
+  }
+)
 
-// TODO: Backing 재고 조회/업데이트
-// export const getBackingInventory = createAction(...)
+export const upsertFds = createAction(
+  { requiredRoles: ['admin', 'development'], auditAction: 'upsert_fds' },
+  async (input: {
+    fds_id?: number
+    item_id: string
+    article_name: string
+    ex_fty_price?: number | null
+    fob_price?: number | null
+    price_validity_months?: number | null
+    valid_from_season?: string | null
+  }, ctx) => {
+    const supabase = await createServerSupabaseClient()
+    const payload = {
+      item_id: input.item_id,
+      article_name: input.article_name,
+      ex_fty_price: input.ex_fty_price ?? null,
+      fob_price: input.fob_price ?? null,
+      price_validity_months: input.price_validity_months ?? 6,
+      valid_from_season: input.valid_from_season ?? null,
+      created_by: ctx.userId === 'anonymous' ? null : ctx.userId,
+    }
+    if (input.fds_id) {
+      const { data, error } = await supabase
+        .from('fabric_detail_sheets')
+        .update(payload)
+        .eq('fds_id', input.fds_id)
+        .select()
+        .single()
+      if (error) throw error
+      return data
+    }
+    const { data, error } = await supabase
+      .from('fabric_detail_sheets')
+      .insert(payload)
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  }
+)
+
+export const getColorStandards = createAction(
+  { requiredRoles: ['admin', 'executive', 'mk_order', 'development', 'vn_pdt_mk'] },
+  async (input: { status?: string; mill?: string; expiring_only?: boolean }) => {
+    const supabase = await createServerSupabaseClient()
+    let query = supabase
+      .from('color_standards')
+      .select('*')
+      .is('deleted_at', null)
+      .order('approval_date', { ascending: false, nullsFirst: false })
+    if (input.status) query = query.eq('status', input.status)
+    if (input.mill) query = query.eq('mill', input.mill)
+    if (input.expiring_only) {
+      const fourYearsAgo = new Date()
+      fourYearsAgo.setFullYear(fourYearsAgo.getFullYear() - 4)
+      query = query.lt('approval_date', fourYearsAgo.toISOString().slice(0, 10))
+    }
+    const { data, error } = await query.limit(500)
+    if (error) throw error
+    return data ?? []
+  }
+)
+
+export const upsertColorStd = createAction(
+  { requiredRoles: ['admin', 'development'], auditAction: 'upsert_color_std' },
+  async (input: {
+    std_id?: number
+    item_id: string
+    color_id?: string | null
+    raw_color_name?: string | null
+    status: string
+    approval_date?: string | null
+    approval_from?: string | null
+    trial_no?: number | null
+    mill?: string | null
+    variant_type?: string | null
+    same_face_as?: string | null
+    mk_ny_comment?: string | null
+    internal_comment?: string | null
+  }) => {
+    const supabase = await createServerSupabaseClient()
+    const payload = {
+      item_id: input.item_id,
+      color_id: input.color_id ?? null,
+      raw_color_name: input.raw_color_name ?? null,
+      status: input.status,
+      approval_date: input.approval_date ?? null,
+      approval_from: input.approval_from ?? null,
+      trial_no: input.trial_no ?? null,
+      mill: input.mill ?? null,
+      variant_type: input.variant_type ?? null,
+      same_face_as: input.same_face_as ?? null,
+      mk_ny_comment: input.mk_ny_comment ?? null,
+      internal_comment: input.internal_comment ?? null,
+      updated_at: new Date().toISOString(),
+    }
+    if (input.std_id) {
+      const { data, error } = await supabase
+        .from('color_standards')
+        .update(payload)
+        .eq('std_id', input.std_id)
+        .select()
+        .single()
+      if (error) throw error
+      return data
+    }
+    const { data, error } = await supabase
+      .from('color_standards')
+      .insert(payload)
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  }
+)
+
+export const markFactoryDispatched = createAction(
+  { requiredRoles: ['admin', 'development'], auditAction: 'std_dispatch' },
+  async (input: { std_id: number; method: string; date: string }) => {
+    const supabase = await createServerSupabaseClient()
+    const { error } = await supabase
+      .from('color_standards')
+      .update({
+        factory_dispatched: true,
+        factory_dispatch_method: input.method,
+        factory_dispatch_date: input.date,
+      })
+      .eq('std_id', input.std_id)
+    if (error) throw error
+    return { ok: true }
+  }
+)
+
+export const getDevCharts = createAction(
+  { requiredRoles: ['admin', 'executive', 'development', 'mk_order', 'coach_order', 'vn_pdt_mk'] },
+  async (input: { season?: string; brand?: string; status?: string }) => {
+    const supabase = await createServerSupabaseClient()
+    let query = supabase
+      .from('development_charts')
+      .select('*')
+      .is('deleted_at', null)
+      .order('request_date', { ascending: false })
+    if (input.season) query = query.eq('season', input.season)
+    if (input.brand) query = query.eq('brand', input.brand)
+    if (input.status) query = query.eq('status', input.status)
+    const { data, error } = await query.limit(500)
+    if (error) throw error
+    return data ?? []
+  }
+)
+
+export const getDevTrials = createAction(
+  { requiredRoles: ['admin', 'executive', 'development', 'mk_order', 'coach_order', 'vn_pdt_mk'] },
+  async (input: { dev_id: number }) => {
+    const supabase = await createServerSupabaseClient()
+    const { data, error } = await supabase
+      .from('development_trials')
+      .select('*')
+      .eq('dev_id', input.dev_id)
+      .order('trial_no', { ascending: true })
+    if (error) throw error
+    return data ?? []
+  }
+)
+
+export const upsertDevChart = createAction(
+  { requiredRoles: ['admin', 'development'], auditAction: 'upsert_dev_chart' },
+  async (input: {
+    dev_id?: number
+    request_date: string
+    season: string
+    brand?: string
+    category?: string | null
+    item_id?: string | null
+    item_name_raw?: string | null
+    quality?: string | null
+    color_name?: string | null
+    color_std_pantone?: string | null
+    working_factory?: string | null
+    requester?: string | null
+    status: string
+    comments?: string | null
+  }) => {
+    const supabase = await createServerSupabaseClient()
+    const payload = {
+      request_date: input.request_date,
+      season: input.season,
+      brand: input.brand ?? 'MK',
+      category: input.category ?? null,
+      item_id: input.item_id ?? null,
+      item_name_raw: input.item_name_raw ?? null,
+      quality: input.quality ?? null,
+      color_name: input.color_name ?? null,
+      color_std_pantone: input.color_std_pantone ?? null,
+      working_factory: input.working_factory ?? null,
+      requester: input.requester ?? null,
+      status: input.status,
+      comments: input.comments ?? null,
+      updated_at: new Date().toISOString(),
+    }
+    if (input.dev_id) {
+      const { data, error } = await supabase
+        .from('development_charts')
+        .update(payload)
+        .eq('dev_id', input.dev_id)
+        .select()
+        .single()
+      if (error) throw error
+      return data
+    }
+    const { data, error } = await supabase
+      .from('development_charts')
+      .insert(payload)
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  }
+)
+
+export const addTrial = createAction(
+  { requiredRoles: ['admin', 'development'], auditAction: 'add_trial' },
+  async (input: {
+    dev_id: number
+    trial_no: number
+    submit_date?: string | null
+    comment_en?: string | null
+    comment_ko?: string | null
+    result?: string | null
+    rejection_reason?: string | null
+  }) => {
+    const supabase = await createServerSupabaseClient()
+    const { data, error } = await supabase
+      .from('development_trials')
+      .insert({
+        dev_id: input.dev_id,
+        trial_no: input.trial_no,
+        submit_date: input.submit_date ?? null,
+        comment_en: input.comment_en ?? null,
+        comment_ko: input.comment_ko ?? null,
+        result: input.result ?? null,
+        rejection_reason: input.rejection_reason ?? null,
+      })
+      .select()
+      .single()
+    if (error) throw error
+
+    // 트라이얼 추가 시 charts 의 trial_count / latest_trial_no 갱신
+    await supabase
+      .from('development_charts')
+      .update({
+        latest_trial_no: input.trial_no,
+        trial_count: input.trial_no,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('dev_id', input.dev_id)
+
+    return data
+  }
+)
+
+export const getPdtList = createAction(
+  { requiredRoles: ['admin', 'executive', 'vn_pdt_mk', 'vn_pdt_quality', 'vn_design', 'development'] },
+  async (input: { pu_approved?: boolean; type_of_rp?: string; month_plan?: string; q?: string }) => {
+    const supabase = await createServerSupabaseClient()
+    let query = supabase.from('pdt_following').select('*').order('updated_at', { ascending: false })
+    if (typeof input.pu_approved === 'boolean') query = query.eq('pu_color_approved', input.pu_approved)
+    if (input.type_of_rp) query = query.eq('type_of_rp', input.type_of_rp)
+    if (input.month_plan) query = query.eq('month_plan', input.month_plan)
+    if (input.q) query = query.or(`cmp.ilike.%${input.q}%,cm_code.ilike.%${input.q}%`)
+    const { data, error } = await query.limit(500)
+    if (error) throw error
+    return data ?? []
+  }
+)
+
+export const upsertPdt = createAction(
+  { requiredRoles: ['admin', 'vn_pdt_mk', 'vn_pdt_quality', 'vn_design'], auditAction: 'upsert_pdt' },
+  async (input: {
+    pdt_id?: number
+    cmp: string
+    cm_code: string
+    cm_description?: string | null
+    color_full?: string | null
+    p_code?: string | null
+    scale?: string | null
+    has_script?: boolean | null
+    thickness_mm?: number | null
+    pu_color_approved?: boolean
+    type_of_rp?: string | null
+    film_code?: string | null
+    backing_type?: string | null
+    submission_status?: string | null
+    month_plan?: string | null
+  }) => {
+    const supabase = await createServerSupabaseClient()
+    const payload = {
+      cmp: input.cmp,
+      cm_code: input.cm_code,
+      cm_description: input.cm_description ?? null,
+      color_full: input.color_full ?? null,
+      p_code: input.p_code ?? null,
+      scale: input.scale ?? null,
+      has_script: input.has_script ?? null,
+      thickness_mm: input.thickness_mm ?? null,
+      pu_color_approved: input.pu_color_approved ?? false,
+      type_of_rp: input.type_of_rp ?? null,
+      film_code: input.film_code ?? null,
+      backing_type: input.backing_type ?? null,
+      submission_status: input.submission_status ?? null,
+      month_plan: input.month_plan ?? null,
+      updated_at: new Date().toISOString(),
+    }
+    const { data, error } = await supabase
+      .from('pdt_following')
+      .upsert(payload, { onConflict: 'cmp' })
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  }
+)
+
+export const appendPdtLog = createAction(
+  { requiredRoles: ['admin', 'vn_pdt_mk', 'vn_pdt_quality', 'vn_design'], auditAction: 'append_pdt_log' },
+  async (input: { pdt_id: number; log_date: string; status?: string | null; qty_m?: number | null; comment?: string | null }) => {
+    const supabase = await createServerSupabaseClient()
+    const { data, error } = await supabase
+      .from('pdt_status_log')
+      .upsert(
+        {
+          pdt_id: input.pdt_id,
+          log_date: input.log_date,
+          status: input.status ?? null,
+          qty_m: input.qty_m ?? null,
+          comment: input.comment ?? null,
+        },
+        { onConflict: 'pdt_id,log_date' }
+      )
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  }
+)
+
+export const getPdtLogs = createAction(
+  { requiredRoles: ['admin', 'executive', 'vn_pdt_mk', 'vn_pdt_quality', 'vn_design', 'development'] },
+  async (input: { pdt_id: number }) => {
+    const supabase = await createServerSupabaseClient()
+    const { data, error } = await supabase
+      .from('pdt_status_log')
+      .select('*')
+      .eq('pdt_id', input.pdt_id)
+      .order('log_date', { ascending: false })
+      .limit(365)
+    if (error) throw error
+    return data ?? []
+  }
+)

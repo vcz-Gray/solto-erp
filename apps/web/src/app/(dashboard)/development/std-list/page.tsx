@@ -1,0 +1,588 @@
+'use client'
+
+import { useState, useMemo } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { useT } from '@/i18n/use-t'
+import {
+    PageHeader,
+    ErpDataTable,
+    type ErpColumnDef,
+    KpiCard,
+    Button,
+    ErpTabs,
+    Modal,
+    EmptyState,
+} from '@solto/ui'
+import { Plus, Send, AlertTriangle } from 'lucide-react'
+import { formatDate } from '@solto/shared'
+import { getColorStandards, upsertColorStd, markFactoryDispatched } from '@/actions/dev-quality'
+
+interface StdRow {
+    std_id: number
+    item_id: string
+    color_id: string | null
+    raw_color_name: string | null
+    status: string
+    approval_date: string | null
+    approval_from: string | null
+    trial_no: number | null
+    mill: string | null
+    factory_dispatched: boolean
+    factory_dispatch_method: string | null
+    factory_dispatch_date: string | null
+    variant_type: string | null
+    same_face_as: string | null
+    mk_ny_comment: string | null
+    internal_comment: string | null
+}
+
+const STATUS_COLORS: Record<string, string> = {
+    PENDING: 'badge-yellow',
+    SUBMITTED: 'badge-blue',
+    APPROVED: 'badge-green',
+    REJECTED: 'badge-red',
+    EXPIRED: 'badge-gray',
+    CARRY_OVER: 'badge-purple',
+}
+
+function isExpiringSoon(approvalDate: string | null): boolean {
+    if (!approvalDate) return false
+    const d = new Date(approvalDate)
+    const fourYears = 4 * 365 * 86400_000
+    const ninetyDays = 90 * 86400_000
+    const now = Date.now()
+    const expiry = d.getTime() + fourYears
+    return expiry - now < ninetyDays
+}
+
+function isExpired(approvalDate: string | null): boolean {
+    if (!approvalDate) return false
+    const d = new Date(approvalDate)
+    const fourYears = 4 * 365 * 86400_000
+    return d.getTime() + fourYears < Date.now()
+}
+
+export default function StdListPage() {
+    const t = useT('std_list')
+    const qc = useQueryClient()
+    const [tab, setTab] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'expiring'>('all')
+    const [editing, setEditing] = useState<StdRow | null>(null)
+    const [editOpen, setEditOpen] = useState(false)
+    const [dispatchTarget, setDispatchTarget] = useState<StdRow | null>(null)
+
+    const statusFilter =
+        tab === 'pending' ? 'PENDING' : tab === 'approved' ? 'APPROVED' : tab === 'rejected' ? 'REJECTED' : undefined
+
+    const { data: rows = [], isLoading } = useQuery({
+        queryKey: ['color-standards', tab],
+        queryFn: async () => {
+            const r = await getColorStandards({
+                status: statusFilter,
+                expiring_only: tab === 'expiring' ? true : undefined,
+            })
+            if (!r.success) throw new Error(r.error.message)
+            return r.data as StdRow[]
+        },
+    })
+
+    const counts = useMemo(() => {
+        return {
+            total: rows.length,
+            approved: rows.filter((r) => r.status === 'APPROVED').length,
+            pending: rows.filter((r) => r.status === 'PENDING' || r.status === 'SUBMITTED').length,
+            expiring: rows.filter((r) => r.status === 'APPROVED' && isExpiringSoon(r.approval_date)).length,
+        }
+    }, [rows])
+
+    const dispatchMutation = useMutation({
+        mutationFn: async (input: { std_id: number; method: string; date: string }) => {
+            const r = await markFactoryDispatched(input)
+            if (!r.success) throw new Error(r.error.message)
+        },
+        onSuccess: () => {
+            toast.success(t('dispatched', 'Marked as dispatched'))
+            setDispatchTarget(null)
+            qc.invalidateQueries({ queryKey: ['color-standards'] })
+        },
+        onError: (e: Error) => toast.error(e.message),
+    })
+
+    const columns: ErpColumnDef<StdRow>[] = [
+        {
+            id: 'std_id',
+            accessorKey: 'std_id',
+            header: 'STD',
+            cell: ({ getValue }) => (
+                <span className="font-mono text-xs">S-{String(getValue()).padStart(4, '0')}</span>
+            ),
+            meta: { label: 'STD' },
+        },
+        {
+            id: 'status',
+            accessorKey: 'status',
+            header: t('col_status', 'Status'),
+            cell: ({ row }) => {
+                const expired = isExpired(row.original.approval_date)
+                const status = expired && row.original.status === 'APPROVED' ? 'EXPIRED' : row.original.status
+                return (
+                    <span className={`badge-status ${STATUS_COLORS[status] ?? 'badge-gray'}`}>
+                        {status}
+                    </span>
+                )
+            },
+            meta: { label: 'Status', align: 'center' },
+        },
+        {
+            id: 'item_id',
+            accessorKey: 'item_id',
+            header: t('col_item', 'Item'),
+            cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue())}</span>,
+            meta: { label: 'Item' },
+        },
+        {
+            id: 'color',
+            header: t('col_color', 'Color'),
+            cell: ({ row }) => (
+                <span>
+                    {row.original.color_id ?? row.original.raw_color_name ?? (
+                        <span className="text-muted-foreground">-</span>
+                    )}
+                </span>
+            ),
+            meta: { label: 'Color' },
+        },
+        {
+            id: 'trial_no',
+            accessorKey: 'trial_no',
+            header: t('col_trial', 'Trial'),
+            cell: ({ getValue }) => {
+                const v = getValue() as number | null
+                return v ? <span className="text-xs">{v}st</span> : <span className="text-muted-foreground">-</span>
+            },
+            meta: { label: 'Trial', align: 'center' },
+        },
+        {
+            id: 'approval_date',
+            accessorKey: 'approval_date',
+            header: t('col_approval', 'Approved'),
+            cell: ({ row }) => {
+                const v = row.original.approval_date
+                if (!v) return <span className="text-muted-foreground">-</span>
+                const expired = isExpired(v)
+                const expiring = !expired && isExpiringSoon(v)
+                return (
+                    <span
+                        className={`text-xs font-mono ${expired ? 'text-danger font-bold' : expiring ? 'text-warning' : ''}`}
+                    >
+                        {formatDate(v)}
+                        {expired && ' 🔴'}
+                        {expiring && ' ⚠️'}
+                    </span>
+                )
+            },
+            meta: { label: 'Approved' },
+        },
+        {
+            id: 'mill',
+            accessorKey: 'mill',
+            header: t('col_mill', 'Mill'),
+            cell: ({ getValue }) => (
+                <span className="text-xs">{(getValue() as string) ?? '-'}</span>
+            ),
+            meta: { label: 'Mill' },
+        },
+        {
+            id: 'variant',
+            accessorKey: 'variant_type',
+            header: t('col_variant', 'Variant'),
+            cell: ({ getValue }) => {
+                const v = getValue() as string | null
+                return v ? (
+                    <span className="badge-status badge-purple text-[10px]">{v}</span>
+                ) : (
+                    <span className="text-muted-foreground">-</span>
+                )
+            },
+            meta: { label: 'Variant', align: 'center' },
+        },
+        {
+            id: 'dispatched',
+            accessorKey: 'factory_dispatched',
+            header: t('col_dispatched', 'Dispatched'),
+            cell: ({ row }) =>
+                row.original.factory_dispatched ? (
+                    <span className="text-success text-xs">
+                        ✅ {row.original.factory_dispatch_method ?? ''}
+                    </span>
+                ) : (
+                    <button
+                        type="button"
+                        onClick={() => setDispatchTarget(row.original)}
+                        className="text-xs text-info hover:underline inline-flex items-center gap-1"
+                    >
+                        <Send className="h-3 w-3" /> {t('mark_send', 'Mark sent')}
+                    </button>
+                ),
+            meta: { label: 'Dispatched', align: 'center' },
+        },
+        {
+            id: 'actions',
+            header: '',
+            cell: ({ row }) => (
+                <button
+                    type="button"
+                    onClick={() => {
+                        setEditing(row.original)
+                        setEditOpen(true)
+                    }}
+                    className="text-xs text-info hover:underline"
+                >
+                    {t('edit', 'Edit')}
+                </button>
+            ),
+            meta: { label: '', align: 'center' },
+        },
+    ]
+
+    return (
+        <div className="p-6 space-y-6">
+            <PageHeader
+                title={t('title', 'MK STD List')}
+                subtitle={t(
+                    'subtitle',
+                    'Color standard registration, approval and factory dispatch. Standards must be renewed every 4 years.',
+                )}
+                actions={
+                    <Button
+                        onClick={() => {
+                            setEditing(null)
+                            setEditOpen(true)
+                        }}
+                    >
+                        <Plus /> {t('new', 'New STD')}
+                    </Button>
+                }
+            />
+
+            <div className="grid grid-cols-4 gap-3">
+                <KpiCard label={t('kpi_total', 'Total')} value={counts.total} />
+                <KpiCard label={t('kpi_approved', 'Approved')} value={counts.approved} tone="success" />
+                <KpiCard label={t('kpi_pending', 'Pending / Submitted')} value={counts.pending} tone="warning" />
+                <KpiCard
+                    label={t('kpi_expiring', 'Expiring soon (D-90)')}
+                    value={counts.expiring}
+                    tone="danger"
+                    hint={
+                        counts.expiring > 0
+                            ? t('expiring_hint', 'Plan resubmission')
+                            : undefined
+                    }
+                />
+            </div>
+
+            <ErpTabs
+                value={tab}
+                onChange={(v) => setTab(v as typeof tab)}
+                items={[
+                    { key: 'all', label: t('tab_all', 'All') },
+                    { key: 'pending', label: t('tab_pending', 'Pending') },
+                    { key: 'approved', label: t('tab_approved', 'Approved') },
+                    { key: 'rejected', label: t('tab_rejected', 'Rejected') },
+                    {
+                        key: 'expiring',
+                        label: (
+                            <span className="inline-flex items-center gap-1 text-warning">
+                                <AlertTriangle className="h-3 w-3" /> {t('tab_expiring', '4yr expiring')}
+                            </span>
+                        ),
+                    },
+                ]}
+            />
+
+            {isLoading ? (
+                <p className="text-sm text-muted-foreground p-6">{t('loading', 'Loading...')}</p>
+            ) : rows.length === 0 ? (
+                <EmptyState
+                    title={t('empty_title', 'No standards in this view')}
+                    description={t(
+                        'empty_desc',
+                        'Color standards drive PI publication — register from approved trials.',
+                    )}
+                />
+            ) : (
+                <ErpDataTable
+                    data={rows}
+                    columns={columns}
+                    getRowId={(r) => String(r.std_id)}
+                />
+            )}
+
+            <StdEditModal
+                open={editOpen}
+                onClose={() => setEditOpen(false)}
+                initial={editing}
+                onSaved={() => {
+                    setEditOpen(false)
+                    qc.invalidateQueries({ queryKey: ['color-standards'] })
+                }}
+            />
+
+            <DispatchModal
+                target={dispatchTarget}
+                onClose={() => setDispatchTarget(null)}
+                onSubmit={(method, date) =>
+                    dispatchTarget &&
+                    dispatchMutation.mutate({ std_id: dispatchTarget.std_id, method, date })
+                }
+                pending={dispatchMutation.isPending}
+            />
+        </div>
+    )
+}
+
+function StdEditModal({
+    open,
+    onClose,
+    initial,
+    onSaved,
+}: {
+    open: boolean
+    onClose: () => void
+    initial: StdRow | null
+    onSaved: () => void
+}) {
+    const t = useT('std_list')
+    const [itemId, setItemId] = useState(initial?.item_id ?? '')
+    const [colorId, setColorId] = useState(initial?.color_id ?? '')
+    const [rawColorName, setRawColorName] = useState(initial?.raw_color_name ?? '')
+    const [status, setStatus] = useState(initial?.status ?? 'PENDING')
+    const [approvalDate, setApprovalDate] = useState(initial?.approval_date ?? '')
+    const [approvalFrom, setApprovalFrom] = useState(initial?.approval_from ?? '')
+    const [trialNo, setTrialNo] = useState<string>(initial?.trial_no?.toString() ?? '')
+    const [mill, setMill] = useState(initial?.mill ?? '')
+    const [variantType, setVariantType] = useState(initial?.variant_type ?? '')
+    const [sameFaceAs, setSameFaceAs] = useState(initial?.same_face_as ?? '')
+    const [comment, setComment] = useState(initial?.mk_ny_comment ?? '')
+
+    const submit = useMutation({
+        mutationFn: async () => {
+            if (!itemId) throw new Error('item required')
+            const r = await upsertColorStd({
+                std_id: initial?.std_id,
+                item_id: itemId,
+                color_id: colorId || null,
+                raw_color_name: rawColorName || null,
+                status,
+                approval_date: approvalDate || null,
+                approval_from: approvalFrom || null,
+                trial_no: trialNo ? Number(trialNo) : null,
+                mill: mill || null,
+                variant_type: variantType || null,
+                same_face_as: sameFaceAs || null,
+                mk_ny_comment: comment || null,
+            })
+            if (!r.success) throw new Error(r.error.message)
+        },
+        onSuccess: () => {
+            toast.success(t('saved', 'STD saved'))
+            onSaved()
+        },
+        onError: (e: Error) => toast.error(e.message),
+    })
+
+    return (
+        <Modal
+            open={open}
+            onClose={onClose}
+            title={initial ? t('edit_title', 'Edit STD') : t('new_title', 'New STD')}
+            size="lg"
+        >
+            <div className="p-6 space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                    <div>
+                        <label className="text-sm">{t('field_item', 'Item ID')} *</label>
+                        <input
+                            value={itemId}
+                            onChange={(e) => setItemId(e.target.value)}
+                            className="erp-select w-full font-mono"
+                            placeholder="MK SIG SM"
+                        />
+                    </div>
+                    <div>
+                        <label className="text-sm">{t('field_color', 'Color ID')}</label>
+                        <input
+                            value={colorId}
+                            onChange={(e) => setColorId(e.target.value)}
+                            className="erp-select w-full font-mono"
+                            placeholder="(or leave blank, use raw)"
+                        />
+                    </div>
+                    <div className="col-span-2">
+                        <label className="text-sm">{t('field_raw_color', 'Raw color name')}</label>
+                        <input
+                            value={rawColorName}
+                            onChange={(e) => setRawColorName(e.target.value)}
+                            className="erp-select w-full"
+                            placeholder="BROWN / NAVY / ..."
+                        />
+                    </div>
+                    <div>
+                        <label className="text-sm">{t('field_status', 'Status')} *</label>
+                        <select
+                            value={status}
+                            onChange={(e) => setStatus(e.target.value)}
+                            className="erp-select w-full"
+                        >
+                            {['PENDING', 'SUBMITTED', 'APPROVED', 'REJECTED', 'EXPIRED', 'CARRY_OVER'].map(
+                                (s) => (
+                                    <option key={s} value={s}>
+                                        {s}
+                                    </option>
+                                ),
+                            )}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="text-sm">{t('field_trial', 'Trial #')}</label>
+                        <input
+                            type="number"
+                            value={trialNo}
+                            onChange={(e) => setTrialNo(e.target.value)}
+                            className="erp-select w-full font-mono"
+                        />
+                    </div>
+                    <div>
+                        <label className="text-sm">{t('field_approval_date', 'Approval date')}</label>
+                        <input
+                            type="date"
+                            value={approvalDate}
+                            onChange={(e) => setApprovalDate(e.target.value)}
+                            className="erp-select w-full"
+                        />
+                    </div>
+                    <div>
+                        <label className="text-sm">{t('field_approval_from', 'Approved by')}</label>
+                        <input
+                            value={approvalFrom}
+                            onChange={(e) => setApprovalFrom(e.target.value)}
+                            className="erp-select w-full"
+                            placeholder="Tiffany / Jay / ..."
+                        />
+                    </div>
+                    <div>
+                        <label className="text-sm">{t('field_mill', 'Mill')}</label>
+                        <input
+                            value={mill}
+                            onChange={(e) => setMill(e.target.value)}
+                            className="erp-select w-full"
+                        />
+                    </div>
+                    <div>
+                        <label className="text-sm">{t('field_variant', 'Variant type')}</label>
+                        <select
+                            value={variantType}
+                            onChange={(e) => setVariantType(e.target.value)}
+                            className="erp-select w-full"
+                        >
+                            <option value="">—</option>
+                            {['OUTLET', 'TROLLY', 'CANVAS_BACKING', 'SOFT_UNLINED', 'ULTRA_THIN'].map(
+                                (v) => (
+                                    <option key={v} value={v}>
+                                        {v}
+                                    </option>
+                                ),
+                            )}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="text-sm">{t('field_same_face', 'Same face as (item)')}</label>
+                        <input
+                            value={sameFaceAs}
+                            onChange={(e) => setSameFaceAs(e.target.value)}
+                            className="erp-select w-full font-mono"
+                            placeholder="MK SIG SM"
+                        />
+                    </div>
+                </div>
+                <div>
+                    <label className="text-sm">{t('field_comment', 'MK NY comment')}</label>
+                    <textarea
+                        value={comment}
+                        onChange={(e) => setComment(e.target.value)}
+                        className="erp-select w-full min-h-[80px]"
+                    />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                    <Button variant="secondary" type="button" onClick={onClose}>
+                        {t('cancel', 'Cancel')}
+                    </Button>
+                    <Button onClick={() => submit.mutate()} disabled={submit.isPending}>
+                        {submit.isPending ? t('saving', 'Saving...') : t('save', 'Save')}
+                    </Button>
+                </div>
+            </div>
+        </Modal>
+    )
+}
+
+function DispatchModal({
+    target,
+    onClose,
+    onSubmit,
+    pending,
+}: {
+    target: StdRow | null
+    onClose: () => void
+    onSubmit: (method: string, date: string) => void
+    pending: boolean
+}) {
+    const t = useT('std_list')
+    const [method, setMethod] = useState('EMS')
+    const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+
+    return (
+        <Modal
+            open={target !== null}
+            onClose={onClose}
+            title={t('dispatch_title', 'Mark as factory dispatched')}
+            size="sm"
+        >
+            <div className="p-6 space-y-4">
+                <p className="text-sm text-muted-foreground">
+                    {t('dispatch_for', 'For STD')} {target ? `S-${String(target.std_id).padStart(4, '0')}` : ''}
+                </p>
+                <div>
+                    <label className="text-sm">{t('field_method', 'Dispatch method')}</label>
+                    <select
+                        value={method}
+                        onChange={(e) => setMethod(e.target.value)}
+                        className="erp-select w-full"
+                    >
+                        <option value="EMS">EMS</option>
+                        <option value="DHL">DHL</option>
+                        <option value="HAND_CARRY">HAND_CARRY</option>
+                        <option value="OTHER">OTHER</option>
+                    </select>
+                </div>
+                <div>
+                    <label className="text-sm">{t('field_dispatch_date', 'Dispatch date')}</label>
+                    <input
+                        type="date"
+                        value={date}
+                        onChange={(e) => setDate(e.target.value)}
+                        className="erp-select w-full"
+                    />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                    <Button variant="secondary" type="button" onClick={onClose}>
+                        {t('cancel', 'Cancel')}
+                    </Button>
+                    <Button onClick={() => onSubmit(method, date)} disabled={pending}>
+                        {pending ? t('saving', 'Saving...') : t('confirm', 'Confirm')}
+                    </Button>
+                </div>
+            </div>
+        </Modal>
+    )
+}
