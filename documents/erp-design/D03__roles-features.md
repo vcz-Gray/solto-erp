@@ -426,3 +426,23 @@ C=Create, R=Read, U=Update, D=Delete(또는 Archive)
 | 화면 시나리오 | S02(오더팀 소요시간/할일), S05(CEO B&S), INT-001(CEO원칙 "돈 남는지만") |
 | 권한 | INT-002(VN 영어 UI), 비즈니스 민감도 (가격=제한, 마진=CEO only) |
 | 알림 | INT-003(PI 3일), INT-005(납기 D-2~3), INT-002(카카오톡), INT-003(미수금) |
+
+---
+
+## 🆕 결재 권한 (D11 반영)
+
+> **상세**: [D11__approval-system.md](D11__approval-system.md) §6
+
+신규 액션:
+- `approvals.submit` — 모든 역할
+- `approvals.decide` — 자기에게 라우팅된 step만
+- `approvals.withdraw` — 자기 기안만
+- `approvals.delegate` — 자기 위임만
+- `approval_lines.manage_personal` — 본인 PERSONAL 라인
+- `approval_lines.manage_global` — admin 전용
+- `user_signatures.manage` — 본인만
+- `org_chart.read` — 모든 역할 (결재자 검색용)
+
+알림 §7 갱신: 결재 도착(인앱+이메일+카카오톡), 결재 승인/반려/완료(인앱), D+1 미처리(인앱+이메일).
+
+UX 정책: **시스템이 자동 적용하는 결재선 없음**. 기안 시 조직도에서 자유 선택, 자주 쓰면 본인 프리셋으로 저장. admin은 GLOBAL 프리셋(참고용)만 등록 가능 — 자동 적용 X.

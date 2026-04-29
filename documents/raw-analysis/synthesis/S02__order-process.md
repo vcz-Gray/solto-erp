@@ -239,3 +239,27 @@ Step 4: 인보이스
 - 결제 조건 일괄 변경
 
 **출처**: INT-010 §1, §2, §6
+
+---
+
+## 🆕 2026-04-28 D04c 반영 — FDS 상류화
+
+> 1차 역검증(IMPL01) 결과: **FDS(Fabric Detail Sheet)는 위클리의 "참조"가 아니라 "상류 마스터"**다. 단가 결정 책임이 운영팀(위클리 직접 입력) → 개발팀(FDS final_cnf)로 이동.
+
+### 수정된 흐름
+```
+[개발팀] FDS 작성 (final_cnf, base_price, surcharge)
+    ↓
+[STD list] color_standards 발송 → 4년 만료 사이클
+    ↓
+[운영팀] 위클리에서 SP/수량/납기만 입력 → 단가는 FDS에서 자동 lookup
+    ↓
+[PI 발행 시] color_standards.status = APPROVED 검증 (PENDING이면 차단)
+    ↓
+[B&S 자동화] sales_orders.bs_processed = true 시 트리거
+```
+
+### `getActivePrice` 우선순위 (개정)
+1. FDS final_cnf (item+color+incoterm 매칭)
+2. price_lists active row (fallback)
+3. 수동 입력 (override 사유 필수)

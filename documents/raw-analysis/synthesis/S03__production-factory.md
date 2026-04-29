@@ -237,3 +237,94 @@ Step 2: SP 수령 후 클레임 (VNP-003, 1,013행)
 **시사점**: STPO 발주 화면에서 ML 부족분을 자동 계산 + **10m 임계값 알림** 표시 필요.
 
 **출처**: INT-010 §5
+
+---
+
+## 🆕 2026-04-29 결재 시스템 통합 (D11)
+
+> **상세**: D11__approval-system.md
+
+STPO 발주서 (MKO-006 §6 "담당→과장→이사→이사")는 단일 `approval_status` 토글이 아니라 풀 결재 워크플로우로 처리. 결재 완료 시 effect_handler가:
+- production_orders.status = ISSUED
+- 공장 이메일 자동 발송 (PDF 첨부)
+- production_lots 자동 분배 (FULIN의 경우 STOCK + 1ST/2ND LOT — VNP-004 패턴)
+
+---
+
+## 🆕 2026-04-29 STPO 발주서 풀 양식 종합 (1차 PDF 정밀 분석 반영)
+
+> **출처**: MKO-006 (STPO-25-440 풀스캔)
+
+### 1. STPO 양식 = "내부 발주서" + "결재 도장 + 법적 효력 문서"
+
+기존 분석은 STPO를 단순 데이터(공장/아이템/수량/단가)로 다뤘으나, 실제 PDF는 **법적 효력을 갖는 양식 문서**:
+- 4단 결재 (담당→과장→이사→이사) 도장 + 발행자 서명 (For and on behalf of SOLTO)
+- 수령자 서명 (CONFIRMED & ACCEPTED BY) — 공장이 받고 서명 후 회신
+- 도입 문구 / 법적 REMARK 고정 텍스트
+
+### 2. 양식 구조 (12개 영역)
+
+```
+①  발행자 헤더 (좌상단)        ②  결재란 4단 (우상단)
+③  제목 PURCHASE ORDER (가운데)
+④  PO NO + DATE
+⑤  TO + ATTN (수신처)
+⑥  도입 문구 ("THIS IS TO CONFIRM...")
+⑦  라인 테이블 (7컬럼 × N그룹 × N컬러)
+⑧  TOTAL QTY & AMOUNT
+⑨  DELIVERY / PACKING / PAYMENT 조건
+⑩  REMARKS 6항 (제품 사양, 6번은 빨강 강조)
+⑪  COLOR STD 블록 (STD 동일 + NON PHTHALATE)
+⑫  법적 REMARK + 좌측 CONFIRMED & ACCEPTED + 우측 발행자 서명
+```
+
+### 3. 라인 구조 (다중 그룹 / 다중 컬러)
+
+```
+DESCRIPTION 그룹 1: PVC LEATHER + MK SIG SEMI LUX SM
+  EMBOSS=TRANS'26, 컬러 11색 × 단가 단일 ($7.25)
+DESCRIPTION 그룹 2: (양식 허용. 이 샘플은 1그룹만)
+```
+
+→ DB 구조: `production_orders` 헤더 + `production_order_lines` (group_no/item/color/qty/price/amount). 기존 단일 item/color 컬럼은 폐기.
+
+### 4. REMARKS 6항 정형화 가능
+
+REMARKS는 자유 텍스트가 아니라 **6항 정형 패턴**:
+1) Cuttable / Full width
+2) Thickness
+3) Emboss
+4) Backing
+5) Martindale Abrasion (또는 다른 시험 등급)
+6) 작업 주의사항 (광택 주의, NON PHTHALATE 등)
+
+→ DB: `production_order_remarks (po_id, seq, text, is_warning)` 테이블 분리. items 마스터에서 자동 채움 가능 (Width/Thickness/Emboss/Backing은 items 컬럼).
+
+### 5. 법적 텍스트는 템플릿 고정
+
+- 도입 문구: "THIS IS TO CONFIRM OUR AGREEMENT ON PROCESSING CHARGE OF THE FOLLOWING GOODS IN ACCORDANCE WITH THE PARTICULARS GIVEN BELOW :"
+- 법적 REMARK: "QUALITY OF THE GOODS MUST BE OF USUAL STANDARD AND SIZE AND SAME AS SAMPLE SUBMITTED OR CONFIRMED. IF NOT, BUYERS HAVE THE OPTION TO CANCEL ABOVE PURCHASING ITEM(S)."
+- COLOR STD 노트: "STD와 동일하게 작업해주세요. NON PHTHALATE 작업 요망"
+
+→ 템플릿으로 고정. 사용자 편집 불가(or admin 전용).
+
+### 6. 결재 + 서명 = D11 결재 시스템 통합
+
+- 결재란 4단 = approval_steps (4 단계, APPROVE 타입)
+- For and on behalf of 서명 = 마지막 결재자 서명 또는 solto_entities.signature_image_path
+- CONFIRMED & ACCEPTED BY = 공장이 받고 서명 (PDF 출력 후 외부 처리)
+
+### 7. ERP 매핑 시사점 (재정리)
+
+| STPO 영역 | DB 위치 |
+|---|---|
+| 결재 4단 + 발행자 서명 | `approval_requests` + `approval_steps` (D11) |
+| PO NO 자동 채번 | `generate_stpo_number()` (이미 있음) |
+| TO / ATTN | `business_partners` + `production_orders.attn` |
+| 도입 문구 | 템플릿 고정 (PDF 렌더 시) |
+| 라인 테이블 | `production_order_lines` (group_no/item_id/color_id/qty/price/amount) |
+| DELIVERY/PACKING/PAYMENT | `production_orders.delivery_to/packing/payment_terms` |
+| REMARKS 6항 | `production_order_remarks` (자동 채움 + 수동 보강) |
+| COLOR STD 노트 | `production_orders.color_std_note` + `non_phthalate` |
+| 법적 REMARK | 템플릿 고정 |
+| CONFIRMED & ACCEPTED | (공장 서명 받기) — 이메일 회신 PDF 첨부로 처리 |

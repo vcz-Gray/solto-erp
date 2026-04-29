@@ -1599,3 +1599,56 @@ mfa_setup_completed_at IS NOT NULL && !mfa_verified cookie → /mfa/verify
 
 업무 약어(`PO`, `SP`, `PI`, `B&S`, `STPO`, `ML`, `NC`, `DTP`, `FDS`, `K/V/G/0` 인보이스 코드, `FULIN`, `MK`, `Coach`, `KS` 등)는 **모든 언어에서 동일하게 영문 유지**. 번역하지 않음 — 글로벌 운영팀(KR/VN/CN) 간 공통 용어로 정착.
 
+
+---
+
+## 10. Supplement v2 (D04c) 통합 (2026-04-28)
+
+본 D04는 1차 docs(MKD-006/008/009, MKO-001/011, COO-001, INT-008, VNP-008) 시사점 일부 누락. 누락분은 **`D04c__supplement-v2.md`**에 별도 명세, 마이그레이션 17(`00017_d04c_supplement.sql`)로 라이브 DB에 적용.
+
+### 신규 테이블 (4건)
+
+| 테이블 | 출처 | 목적 |
+|---|---|---|
+| `color_standards` | MKD-006 (MK STD list 15시트 9000+ rows) | 아이템×컬러 컨펌/리젝 마스터 + 4년 만료 + Skylar 코멘트 + 한국어 자동 요약 |
+| `development_charts` | MKD-008/009 (FA26/SP27 dev chart) | 시즌별 개발 진행 (15컬럼) + 다중 트라이얼 + 시즌 카운터 |
+| `development_trials` | MKD-008 (1ST/2ND/3RD 트라이얼 누적) | dev_id × trial_no × submit_date × comment_en/ko × result |
+| `pdt_following` + `pdt_status_log` | VNP-008 (16,346 컬럼 엑셀) | CMP(CM+P.code) 헤더 + 날짜별 상태 정규화 |
+
+### 기존 테이블 컬럼 보강
+
+- `sales_orders` + `payment_terms`, `bs_processed`, `base_price` (라운드 1·2 위클리 누락)
+- `items` + `variant_type`, `base_item_id` (face/backing 분리)
+- `invoices` + `pi_terms` JSONB (PI 9개 조건)
+- `solto_entities` + `bank_name/branch/address/account_no/swift_code/director_name/director_title/signature_image_path` (PI 은행정보 + 디렉터 서명)
+- `invoice_lines` + `location`, `group_key` (PI PDF Korea/Vietnam → Description → Color 그룹화)
+
+### `getActivePrice` 우선순위 정정
+
+> MKO-011 메타 발견: "위클리 단가(판매가)와 납기는 **개발팀의 FDS** 연동"
+
+기존: `price_list_items` 단독
+수정: **`fabric_detail_sheets` (FDS) → `price_list_items` (fallback) → NULL(수동입력)**
+
+`apps/web/src/actions/master-data.ts::getActivePrice` 함수에 FDS 1차 lookup 추가 필요 (후속 작업).
+
+### 화면 영향 (D09 보강 대상)
+
+| 화면 | 작업 |
+|---|---|
+| `/development/std-list` | 신설 — color_standards 통합 조회 (INT-005 MK개발팀 #4) |
+| `/development/dev-chart` | 신설 — 시즌별 카운터 + 다중 트라이얼 타임라인 |
+| `/quality/pdt-following` | 신설 — VN PDT CMP 추적 |
+| `/weekly` | 보강 — payment_terms / bs_processed / base_price 컬럼 |
+| `/pi/create` & `/pi/[id]` | 보강 — 9개 조건, 라인 그룹화, 은행/Director |
+
+이 화면 보강은 별도 D09 업데이트 라운드에서 처리 (현재 D09c__update-v2 미작성, 후속 진행).
+
+---
+
+## §11 결재 시스템 (D11 신규)
+
+> **상세**: [D11__approval-system.md](D11__approval-system.md)
+> **추가 테이블 6종**: `user_signatures`, `approval_lines`, `approval_line_steps`, `approval_requests`, `approval_steps`, `approval_delegations`
+> **마이그레이션**: 18번 (예정)
+> **설계 의도**: 12개 도메인(STPO/B&S/Invoice/Booking/DebitNote/Sample/ColorSTD/MLRecolor/PriceChange/NCComp/FDSPriceLock/UserReg)에 흩어진 단일 status 컬럼을 횡단 결재 엔진으로 통합. 기존 `approval_status` 컬럼은 호환 유지 + effect_handler가 동기화.

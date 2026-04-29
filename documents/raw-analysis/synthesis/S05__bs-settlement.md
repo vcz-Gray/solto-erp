@@ -180,3 +180,45 @@ Coach 긴급 생산 시 써차지를 지급하여 우선순위 생산을 보장.
 - 마진 계산 시 써차지 공제 여부는 정책에 따라 결정 (TBD)
 
 **출처**: INT-010 §4, §5
+
+---
+
+## 🆕 2026-04-28 D04c 반영 — B&S 자동화 플래그
+
+> SHP-003 8필드 매핑은 D07에 있으나, **트리거 조건**이 명확하지 않았다. `sales_orders.bs_processed BOOLEAN` 플래그로 멱등성 확보(중복 생성 방지).
+
+### 트리거 흐름
+```
+[출고팀] 출하 완료 → 인보이스 발행 → "B&S 생성" 클릭
+    ↓
+sales_orders.bs_processed 체크
+  - false → buying_selling INSERT + bs_processed = true
+  - true  → 차단 ("이미 생성됨")
+    ↓
+[CEO] B&S 결재 (D09 Screen 08)
+    ↓
+승인 시 receivables (물품대) auto-INSERT
+```
+
+### 누락 보완 (D04c)
+- `sales_orders.payment_terms` (FOB/CNF 라인 단위) — bp 기본 + override
+- `sales_orders.base_price` (Coach 5단의 base) — final_cnf 분해 추적
+- `solto_entities.bank_*` + `director_*` — 인보이스/PI 자동 채움 (INT-008)
+- `invoice_lines.location` (Korea/Vietnam) + `group_key` — PI PDF 그룹화
+
+---
+
+## 🆕 2026-04-29 결재 시스템 통합 (D11)
+
+> **상세**: D11__approval-system.md
+
+B&S 결재 (SHP-002 §5 "담당→차장→사장")는 풀 결재 워크플로우로 처리. CEO 결재 완료 시 effect_handler가:
+- buying_selling.approval_status = APPROVED
+- receivables 자동 INSERT (B&S → 물품대 자동화)
+- sales_orders.bs_processed = true (멱등성)
+
+Commercial Invoice 결재 완료 시:
+- invoices.status = ISSUED
+- buying_selling 자동 INSERT (SHP-003 8필드 매핑)
+- sales_orders.actual_ship_date 갱신
+- SP에 Invoice + PL 세트 이메일 발송

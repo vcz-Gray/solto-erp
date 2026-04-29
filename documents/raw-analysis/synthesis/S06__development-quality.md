@@ -208,3 +208,80 @@ MKD-015에서 확인한 FDS 구조:
 | 환경 인증 | VNP-011(TC+Wrong TC#), VNP-014(재활용), PO-015(REACH), VND-008(폐기물) |
 | 샘플 관리 | COD-006(726행), COD-007(이중재고), INT-002(ARCHIVED삭제금지) |
 | 도안 비교 | MKD-017~019 (Phase 4) |
+
+---
+
+## 6. 1차→2차 누락 보강 (2026-04-28 역검증)
+
+> 이전 S06이 1차 docs(MKD-006, MKD-008/009, MKO-011, VNP-008)의 **테이블 시사점**을 일부 누락. 본 섹션이 보강.
+
+### 6.1 STD 시스템 = `color_standards` 테이블 (MKD-006)
+
+**원천**: `MK STD list (메인).xls` 15시트 9000+ rows.
+- Sheet1: 아이템×컬러 STD 현황 + Skylar 코멘트 ("HOLIDAY'17 carry-over → too old please submit")
+- MK SIG STD list (2,693행) + STD (3,318행): 메인 컨펌 컬러 DB
+- comments (1,649행): 트라이얼 결과 누적
+- 발송기록 / 1st Bulk / Quality approval / PRINT / MEN'S / 변형(OUTLET/TROLLY/CANVAS_BACKING/SOFT_UNLINED/ULTRA_THIN)
+
+**필요 ERP 구조**:
+- `color_standards` 테이블 — `item_id × color_id × status (PENDING/SUBMITTED/APPROVED/REJECTED/EXPIRED/CARRY_OVER) × approval_date × approval_from × carry_over_from_season × variant_type × same_face_as`
+- 4년 경과 자동 EXPIRED 알림
+- 한국어 자동 요약(`mk_ny_comment_ko`) — INT-005 MK개발팀 #2 자동화
+
+**PI 발행 PENDING/STD 경고의 진짜 의미**:
+- 단순 status enum이 아니라 **`color_standards`에서 (item_id, color_id, APPROVED, NOT EXPIRED) 검색 → 없거나 too old면 경고**
+
+### 6.2 개발차트 = `development_charts` + `development_trials` (MKD-008/009)
+
+**원천**: `FA'26/SP'27 MK Development Chart.xlsx` 시즌별. 15컬럼:
+DATE / Season / PRINT(90도 회전 표기) / Requester / FDS / MKT / **PROJECTION (C/O 표기)** / ITEM NAME / QUALITY / COLOR NAME / 작업공장 / **COLOR STD (PANTONE)** / **ETD (1ST/2ND/3RD)** / **COMMENTS (다중 트라이얼)** / 내부코멘트
+
+**상태 카운터**: DROP/HOLD, PENDING TRIAL, SENT OUT, APPROVED + DEV totals (OUTLET/MAINLINE/Dev AW/COLOR DEV/DROP/TOTAL)
+
+**다중 트라이얼 흐름**:
+```
+1ST → "too pale, needs improved saturation" → 2ND → "NEW A/W will be passed" → 3RD → "✔ Approved"
+```
+
+**필요 ERP 구조**:
+- `development_charts` 테이블 (시즌×아이템×컬러×상태)
+- `development_trials` 테이블 (dev_id × trial_no × submit_date × comment_en × comment_ko × result)
+- 시즌별 카운터 dashboard (DROP/PENDING/SENT/APPROVED + DEV totals)
+
+### 6.3 위클리 단가의 진짜 출처 = FDS (MKO-011)
+
+`◆MK 오더팀 - 각 파일에 대한 설명◆.xlsx` 메타 발견:
+> 위클리 | 단가(판매가)와 납기는 **개발팀쪽 FDS 연동**
+
+**의미**:
+- `master/prices` (price_list_items) = 운영용 단가 (실제 거래 단가)
+- `fabric_detail_sheets` (FDS) = 개발팀이 등록하는 **마스터 단가 + 18개국 CNF + 스펙**
+- 위클리에서 새 오더 입력 시 **FDS가 1차 lookup** (개발팀이 등록한 단가/납기), price_list_items는 fallback
+- `getActivePrice` 함수의 우선순위: FDS → price_list_items → NULL(수동 입력)
+
+### 6.4 VN PDT Following = `pdt_following` + `pdt_status_log` (VNP-008)
+
+**원천**: `SELENA-COACH & KS PDT FOLLOWING.xlsx` 16,346 컬럼 (엑셀 한계 16,384 근접!)
+
+**구조**:
+- 기본 정보 ~15컬럼: CMP(CM+P.code 복합키), CM, CM DESCRIPTION, COLOR, P.CODE(ECV), SCALE, **SCRIPT(WITH/NO)**, THICKNESS, **PU side color approval**, TYPE OF R/P, FILM CODE, BACKING TYPE, SUBMISSION STATUS, MONTH PLAN
+- 날짜별 상태 16,330+ 컬럼 → **`pdt_status_log` 정규화**
+
+**필요 ERP 구조**:
+- `pdt_following` (헤더, UNIQUE cmp)
+- `pdt_status_log` (pdt_id × log_date × status × qty_m × comment)
+
+---
+
+## 7. 3차 D04로 전달된 보강 항목
+
+위 §6의 모든 시사점은 **`D04c__supplement-v2.md`**(2026-04-28 작성) + **`migration 00017_d04c_supplement.sql`**(라이브 적용 완료)로 반영됨:
+
+| §6 항목 | 신규 테이블 | 기존 컬럼 보강 |
+|---|---|---|
+| 6.1 STD | color_standards | items.variant_type, items.base_item_id |
+| 6.2 개발차트 | development_charts, development_trials | — |
+| 6.3 FDS 우선순위 | — (기존 fabric_detail_sheets) | (앱 레벨 lookup 변경) |
+| 6.4 PDT | pdt_following, pdt_status_log | — |
+| (PI 보강) | — | invoices.pi_terms, solto_entities.bank_*, solto_entities.director_*, invoice_lines.location, invoice_lines.group_key |
+| (위클리 보강) | — | sales_orders.payment_terms, sales_orders.bs_processed, sales_orders.base_price |

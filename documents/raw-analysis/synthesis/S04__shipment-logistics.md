@@ -198,3 +198,99 @@ VNS-017에서 발견한 25개 포워더 + SP별 Cut-off/ETD/T/T:
 - `remaining_qty`: order_qty - shipped_qty_total
 
 **출처**: INT-010 §7
+
+---
+
+## 🆕 2026-04-29 Commercial Invoice 16박스 양식 종합 (K108 + K130 PDF 풀스캔 반영)
+
+> **출처**: MKO-009 (ST-26-K108), SHP-007 (ST-26-K130) 정밀 분석
+
+### 1. 한국 표준 수출 인보이스 = 16박스 그리드
+
+모든 솔토 Commercial Invoice는 **16개 번호 박스 그리드**:
+
+```
+Box 1: Shipper/Exporter         Box 8: No.& date of invoice
+Box 2: Bill to / For account…   Box 9: No. & date of L/C
+Box 3: Notify Party             Box 10: L/C issuing bank
+Box 4: Port of loading          Box 11: Remarks
+Box 5: Final destination
+Box 6: Carrier
+Box 7: Sailing on or about
+Box 12: Marks and numbers       Box 13: Description of goods   Box 14: Qty/Price/Amount
+Box 15: Tel/Fax/Email           Box 16: Signed by
+```
+
+### 2. 양식 변형 (라벨/컬럼/데이터 가변)
+
+| 변형 요소 | 옵션 | 트리거 |
+|---|---|---|
+| Box 2 라벨 | "Bill to" / "For account&Risk messrs" | SP 관행 |
+| Box 9 | L/C 번호 / "T/T" / 비어있음 | 결제 조건 |
+| Box 10 | Bank info / 비어있음 | Box 11 또는 Box 13에 Bank 표시 가능 |
+| Box 11 | 비어있음 / Bank info / DHL ACC | Carrier 항공이면 ACC 필수 |
+| Box 12 | 비어있음 / 5필드 마커 (PO/ITEM/COLOR/QTY/CARTON/ORIGIN) | 3자무역 시 마커 필수 |
+| Box 13 카테고리 | *PVC LEATHER / *FOB KOREA / *SAMPLE / *HS CODE | 인보이스 종류·조건별 |
+| Box 14 컬럼 | 3 (Qty/Price/Amount) / 4 (Compensation 추가) | NC 보상 출고 가능성 |
+
+→ ERP 양식은 **단일 통합 PDF 템플릿** + 박스별 빈/채움 토글로 처리. 템플릿 분기 X.
+
+### 3. Box 13 Description 다중 PO 그룹 패턴
+
+```
+*[카테고리 마커 — *PVC LEATHER / *FOB KOREA 등]
+*[HS CODE — *HS CODE: 5903 10 0000]
+*[종류 마커 — *SAMPLE 등]
+
+[그룹 1: SP의 PO# 라벨]
+  [아이템 메인명 — 변형 표기 가능]
+    [컬러 1 (#Pantone)]
+    [컬러 2 (#Pantone)]
+    ...
+
+[그룹 2]
+  [아이템 메인명 (다른 변형)]
+    [컬러 1]
+    ...
+```
+
+PO# 형식은 SP별 다름:
+- 코치: WSPO203088, WSPO203270 (W로 시작)
+- STELLA: DDSOGD26020090 (DD로 시작)
+- 그 외: 알파벳+숫자 자유 형식
+
+### 4. 회사 표기 불일치 — 양식 정리 필요
+
+- **STPO** (MKO-006): "KAIMA BLDG"
+- **인보이스** K108·K130: "KIMA BLDG"
+
+둘 중 하나는 오타. 실제 빌딩명 확인 후 entity 마스터에서 단일화 필요.
+
+### 5. Box 16 도장 + 서명
+
+모든 인보이스 하단:
+- 도장 이미지: SOLTO INDUSTRIES CO., LTD.
+- 친필 서명 + 직책 (Michael Chang President)
+
+→ ERP: `solto_entities.signature_image_path` (대표 1명 대리 서명) + 결재 시스템 마지막 결재자 서명도 추가 가능.
+
+### 6. PDF 렌더링용 ERP 데이터 매핑
+
+| Box | 데이터 소스 |
+|---|---|
+| 1 | `solto_entities` (KR_LEGAL: 솔토 법인) |
+| 2 (라벨 가변) | `business_partners`(invoices.account_bp_id 우선, 없으면 sp_id) + `invoices.bill_to_label` |
+| 3 | `business_partners`(sp_id) — 또는 "SAME AS ABOVE" |
+| 4 | `shipments.port_of_loading` (KR/VN 자동) |
+| 5 | `shipments.destination` |
+| 6 | `business_partners`(forwarder_id) |
+| 7 | `shipments.etd` |
+| 8 | `invoices.invoice_number, invoice_date` |
+| 9 | `invoices.lc_no_date` (없으면 비움 / "T/T") |
+| 10 | `invoices.lc_issuing_bank` (없으면 entity bank info) |
+| 11 | `invoices.remarks` + (Carrier=DHL 시) DHL ACC |
+| 12 | `shipments.shipping_marks` JSONB (5필드: brand, po, item, qty, carton, origin) |
+| 13 | 카테고리 마커 + HS code + (group_label/item_id/color_id) 그룹별 라인 |
+| 14 | invoice_lines (qty, compensation_qty, unit_price, amount) — `show_compensation_col`로 컬럼 수 |
+| 15 | entity 연락처 |
+| 16 | 결재 마지막 단계 서명 + 도장 이미지 |

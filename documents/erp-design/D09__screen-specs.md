@@ -3808,3 +3808,439 @@ URL 경로 → 번역 키 매핑 (`/weekly` → `weekly.title`, `/po` → `po.ti
 
 D08/D09에 정의된 25개 화면 + 인증 6개 + 관리자 3개 + 프로필 3개 = **약 37개 라우트**의 모든 표시 텍스트(타이틀, 라벨, 컬럼 헤더, 버튼, 빈 상태, 에러 메시지) 번역 키로 변환. 데이터 값(SP명, 아이템명 등)은 변환하지 않음.
 
+
+---
+
+## 🆕 2026-04-28 D04c 반영 — 개발/품질 신규 화면 4종
+
+> **배경**: 1차 raw 역검증(IMPL01-verification.md)에서 발견된 누락분 — STD list 시스템(MKD-006), 개발차트(MKD-008), VN PDT(VNP-008)은 각각 **위클리의 상류**에 위치하지만 D09에 화면이 없었다. 마이그레이션 17(D04c__supplement-v2)로 테이블이 추가되었으므로, 화면 스펙도 동시에 등록.
+
+### Screen 24 (신규): `/development/fds` — FDS 마스터 입력
+**역할**: 개발팀(R03), MK NY(R17 읽기) | **상류 of**: 위클리 단가, PI 발행, STPO
+
+```
+┌── FDS (Fabric Detail Sheet) ────────────────────────────────────┐
+│  [+ 신규]  필터: [브랜드 ▼] [시즌 ▼] [상태 ▼]   [검색...]        │
+│                                                                  │
+│  fds_id │아이템      │컬러   │mill │width │weight│CNF$│STD?│상태│
+│  F-0001 │MK SIG SM   │BROWN  │xx   │54"   │280g  │7.25│✅ │APPR│
+│  F-0002 │MK SAFFIANO │NAVY   │yy   │54"   │320g  │6.10│⚠️ │PEND│
+└──────────────────────────────────────────────────────────────────┘
+[Side panel — FDS 상세 (40+필드)]
+  Fabric specs: backing/face_construction/coating/yarn_count
+  Color: lab_dip_id, mill_lot, base_price (Coach 5단)
+  Pricing: factory_price + base_price + tooling + surcharge → final_cnf
+  STD link: color_standards.std_id (있으면 ✅, 없으면 ⚠️)
+  파일: 도안 PDF, 스왓치 이미지
+[액션] 저장 / STD 발송 트리거 / 단가 잠금
+```
+
+**API**: `getFdsList`, `upsertFds`, `linkFdsToColorStd`, `lockFdsPrice`
+**테이블**: `fabric_detail_sheets`(D04 §6.4), `fds_cnf_prices`, `color_standards`
+**연동**: `getActivePrice()` 1순위 → FDS final_cnf, 2순위 → master/prices
+
+### Screen 25 (신규): `/development/std-list` — 컬러 STD 통합 뷰
+**역할**: 개발팀(R03), MK 오더팀(R01 읽기) | **출처**: MKD-006 (15시트 9000+ rows)
+
+```
+┌── MK STD List ──────────────────────────────────────────────────┐
+│  탭: [전체] [PENDING] [APPROVED] [REJECTED] [⚠️ 4년 만료 임박]   │
+│  필터: [시즌 ▼] [Mill ▼] [Variant ▼]                            │
+│                                                                  │
+│  std_id│아이템      │컬러   │trial│승인일   │만료    │공장발송│  │
+│  S-001 │MK SIG SM   │BROWN  │ 2nd │2024-03  │2028-03 │✅ EMS │  │
+│  S-002 │MK SIG MD   │BLACK  │ 1st │2021-11🔴│2025-11 │✅ DHL │  │
+│  S-003 │CANVAS BACK │RED    │ 3rd │2025-08  │2029-08 │❌     │  │
+└──────────────────────────────────────────────────────────────────┘
+인라인 편집: 공장발송 체크 → factory_dispatch_method/date 입력
+4년 만료 알림: approval_date < now() - interval '4 years' 인 행 빨강
+Variant 그룹: same_face_as 필드로 base ↔ variant 1:N 표시
+```
+
+**API**: `getColorStandards(filters)`, `upsertColorStd`, `markFactoryDispatched`, `getExpiringStdsCount`
+**테이블**: `color_standards`(D04c)
+**알림**: 만료 임박(D-90) 시 `notifications` insert (개발팀 + 해당 SP 담당)
+
+### Screen 26 (신규): `/development/dev-chart` — 시즌별 개발차트
+**역할**: 개발팀(R03) | **출처**: MKD-008/009 (15컬럼 + 다중 trial)
+
+```
+┌── 개발차트 — FA26 ──────────────────────────────────────────────┐
+│  [+ 신규]  [시즌 ▼ FA26] [브랜드 ▼ MK] [상태 ▼]                  │
+│                                                                  │
+│  dev_id│요청일   │아이템      │컬러   │공장 │트라이얼│상태       │
+│  D-001 │02-15    │MK SIG SM   │BROWN  │xx   │ 2nd   │PENDING    │
+│  D-002 │02-20    │MK SAFFIANO │NAVY   │yy   │ 1st   │SENT_OUT   │
+└──────────────────────────────────────────────────────────────────┘
+[Side panel — Dev 상세]
+  Header: requester / FDS link / projection / quality
+  Trials timeline (development_trials):
+    1ST [2026-02-25] APPROVED   coach: "Color slightly off, redo"
+                                코멘트(KO): "컬러 약간 어긋남, 재작업"  ← AI 자동 번역
+    2ND [2026-03-10] PENDING    coach: (대기 중)
+  [+ 새 트라이얼 등록]  [→ STD 등록]
+```
+
+**API**: `getDevCharts(season, brand)`, `upsertDevChart`, `addTrial`, `translateCommentKo`, `promoteToColorStd`
+**테이블**: `development_charts`, `development_trials`(D04c)
+**AI**: trial.comment_en 등록 시 OpenRouter 호출 → comment_ko 자동 채움(INT-005 #6)
+
+### Screen 27 (신규): `/quality/pdt-following` — VN PDT 추적
+**역할**: VN PDT팀(R09~11), VN Design(R13) | **출처**: VNP-008 (16,346 컬럼 엑셀 한계)
+
+```
+┌── PDT Following ────────────────────────────────────────────────┐
+│  필터: [PU 승인 ▼] [Type RP ▼] [월 plan ▼]    [검색 CMP/CM코드] │
+│                                                                  │
+│  CMP        │CM코드│설명         │P코드│두께 │PU승인│TypeRP│월   │
+│  CM01-P05   │CM01  │BLACK GLOSSY │P05  │0.85 │ ✅  │PU3  │04월 │
+│  CM02-P11   │CM02  │NAVY MATTE   │P11  │0.80 │ ⚠️  │PU2  │05월 │
+└──────────────────────────────────────────────────────────────────┘
+[Side panel] PDT 상세 + 날짜별 상태 로그(pdt_status_log) 차트
+  - 16,330+ 날짜 컬럼이었던 엑셀 → 정규화된 row-per-date 로그
+  - 대량 import: CSV 업로드 → 자동 unpivot
+```
+
+**API**: `getPdtList`, `upsertPdt`, `appendPdtLog`, `importPdtCsv`
+**테이블**: `pdt_following`, `pdt_status_log`(D04c)
+**중요**: 이 화면이 **시급**한 이유는 VN 측 엑셀이 16,346 컬럼 한계에 도달했기 때문(VNP-008).
+
+
+---
+
+## 🆕 2026-04-29 결재 시스템 (D11 반영)
+
+> **상세**: [D11__approval-system.md](D11__approval-system.md) §5
+
+### Screen 28 (신규): `/approvals` — 결재 진입점
+
+탭 4종: 내 결재 대기 / 내 합의 대기 / 내가 올린 / 완료. 각 행 클릭 → 슬라이드 패널에 인라인 결재 카드.
+
+### 각 문서 상세 보강 (Screen 05/07/08 + 신규 도메인)
+
+**STPO 상세 / Invoice 상세 / B&S 상세 / Booking 상세 등에 인라인 결재 카드 추가**:
+
+```
+┌── 결재 진행 ───────────────────────────────────────┐
+│ 단계 N / 총 M                                       │
+│ ① 담당  ✅ 시각 [서명]                              │
+│ ② 과장  ⏳ 결재 대기                                │
+│ ③ 이사  ⚪ 미진행                                   │
+│ [본인 차례] ✅ 결재 / ❌ 반려 / ✏️ 코멘트           │
+└─────────────────────────────────────────────────────┘
+```
+
+기존 단일 status 토글 (DRAFT → ISSUED) 액션은 **결재 시스템 effect_handler가 자동 호출** — 사용자는 결재만 하면 됨. STPO 결재 완료 → ISSUED + 공장 이메일, Invoice 결재 완료 → ISSUED + SP 이메일 + B&S INSERT 등.
+
+### Screen 23 (`/profile`) 보강
+
+- 서명 이미지 업로드/교체 (활성 1장)
+- 위임 설정 (출장/휴가 시 대결자 + 기간)
+- **내 결재선 프리셋 관리** — 자주 쓰는 결재선을 저장/편집/삭제. 기안 모달에서 1클릭 적용.
+
+### 기안 모달 (각 문서 상세)
+
+"결재 요청" 클릭 시 모달:
+1. 프리셋 드롭다운 (내 프리셋 / 회사 GLOBAL 프리셋 / 빈 상태로 시작)
+2. 단계 리스트 — [+ 단계 추가] → 조직도 검색 모달에서 사람 선택
+3. 단계별 타입 (APPROVE / CONSULT / REFERENCE) 지정 + 순서 드래그
+4. (선택) "내 프리셋으로 저장" — 라인 이름 입력
+5. [결재 요청] 클릭 → submitApproval(steps[])
+
+**자동 적용 결재선 없음**. 사용자는 매번 자유 선택 또는 프리셋 1클릭.
+
+### Screen 29 (신규): `/admin/approval-lines` — 결재선 템플릿 CRUD
+
+target_type 별 결재선 템플릿 등록. step_no / step_type (APPROVE/CONSULT/REFERENCE) / 역할 또는 사람 지정. is_default 한 개만 (target_type별).
+
+### IMPL02 갭 보완
+
+기존 Screen 05 §5.3, Screen 07 §7.3, Screen 08 §8.5에서 명시했던 "결재 워크플로우 포함" 표현이 단일 status 토글로 구현돼 있었음 — D11로 일괄 대체. 후속 작업 (Phase D-4) 에서 PDF 결재란 자동 합성으로 발주서/인보이스/PL 등에 결재 도장 시각화.
+
+---
+
+## 🆕 2026-04-29 Screen 05 / Screen 07 풀 재설계 (PDF 풀스캔 반영)
+
+> **출처**: D04d__stpo-invoice-rework.md, S03/S04 갱신, IMPL02 갭
+> **이전 안 폐기**: 단순 1:1 매핑 폼 → 양식 그대로 재현하는 다중 그룹 + 라인 입력으로 전환
+
+---
+
+### Screen 05 (재설계): `/production/stpo` + `/production/stpo/[po_id]`
+
+#### 5.A 목록 화면
+
+기존 그대로 유지 (KPI + 칸반/테이블 + 필터). 결재 통합으로 `Issue` 버튼 사라짐.
+
+#### 5.B 생성 모달 (재설계)
+
+```
+┌── 신규 STPO 발주서 생성 ──────────────────────────────────────────────────────┐
+│                                                                                │
+│  ◆ 헤더                                                                        │
+│  ┌──────────────┬──────────────┬───────────────┬───────────────────────────┐ │
+│  │ 공장 *        │ 시즌(EMBOSS)  │ 발행일        │ ATTN (자동, override 가능)  │ │
+│  │ [유성 ▼]     │ [TRANS'26]   │ [2026-04-29] │ ⓘ factory.contact에서 자동: │ │
+│  │              │              │              │   "조학동 전무님, 조덕호 팀장님"│ │
+│  │              │              │              │ [덮어쓰기 입력 _________]   │ │
+│  └──────────────┴──────────────┴───────────────┴───────────────────────────┘ │
+│                                                                                │
+│  ◆ 운송 / 결제 조건                                                            │
+│  ┌────────────────┬─────────────────┬──────────────────────────────────────┐ │
+│  │ DELIVERY *      │ 결제 조건 (코드)  │ 패킹 (예외만)                          │ │
+│  │ [TO BUSAN]     │ [TT_60 ▼]       │ ⓘ 표준 STANDARD EXPORT PACKING       │ │
+│  │                │ (code_master)   │ (예외만 입력 ___________)              │ │
+│  └────────────────┴─────────────────┴──────────────────────────────────────┘ │
+│                                                                                │
+│  ◆ 라인 (다중 그룹 + 다중 컬러)                                                 │
+│  ┌────────────────────────────────────────────────────────────────────────┐  │
+│  │ 그룹 1                                            [그룹 추가] [그룹 삭제] │  │
+│  │ 카테고리: [PVC LEATHER ▼]                                                │  │
+│  │ 아이템:   [🔍 MK SIG SEMI LUX SM (MK-SIG-SM-12)] (검색 버튼 → 모달)      │  │
+│  │ 단가:     [$7.25] INCOTERM [FOB ▼ code_master] 통화 [USD ▼]              │  │
+│  │ ┌──────────────────────┬──────────┬──────────┬──────────┬─────┐         │  │
+│  │ │ 컬러                  │ 수량 (m) │ Stock(ML)│ 신규 (m) │ 금액 │         │  │
+│  │ ├──────────────────────┼──────────┼──────────┼──────────┼─────┤         │  │
+│  │ │ [🔍 BROWN]           │  22,308  │     50   │  22,258  │$161K│ [✕]    │  │
+│  │ │ [🔍 BLACK]           │   1,083  │      0   │   1,083  │ $7K │ [✕]    │  │
+│  │ │ [🔍 VANILLA]         │  17,434  │      0   │  17,434  │$126K│ [✕]    │  │
+│  │ │ [+ 컬러 추가]                                                          │  │
+│  │ └──────────────────────┴──────────┴──────────┴──────────┴─────┘         │  │
+│  └────────────────────────────────────────────────────────────────────────┘  │
+│  [+ 그룹 추가]                                                                │
+│                                                                                │
+│  ◆ REMARKS (자동 채움 + 보강)                                                  │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │ 1) Cuttable / Full width : 139.5cm / 142cm        ← items 마스터 자동  │   │
+│  │ 2) Thickness : 1.20mm                              ← items 자동       │   │
+│  │ 3) Emboss : MK Pebble Emboss                       ← items 자동       │   │
+│  │ 4) Backing : Nonwoven (100% Polyester)             ← items 자동       │   │
+│  │ 5) Martindale Abrasion : Grade 4 after 25,000 cycles. ← 수동/마스터    │   │
+│  │ 6) [광택 주의                                              ] 🔴 강조  │   │
+│  │ [+ 항목 추가]                                                          │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                                │
+│  ◆ COLOR STD                                                                  │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │ ☑ STD 동일 작업 / [STD와 동일하게 작업해주세요]                         │   │
+│  │ ☑ NON PHTHALATE 작업 요망                                             │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                                │
+│  ◆ 합계 미리보기                                                               │
+│  TOTAL QTY : 44,323m       TOTAL AMOUNT : US$321,341.75                       │
+│                                                                                │
+│  ⓘ 결재선은 저장 후 상세 페이지에서 지정합니다.                                │
+│                                                                                │
+│  [취소]                                                  [임시저장] [생성]    │
+└────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**아이템 검색 모달** (🔍 클릭 시):
+```
+┌── 아이템 검색 ────────────────────────────────────────┐
+│ 검색: [_____________]  [브랜드 ▼ MK] [Material ▼ PVC]│
+│ ─────────────────────────────────────────────────── │
+│ MK-SIG-SM   MK SIG SEMI LUX SM  PVC 1.20mm  Active  │
+│ MK-SAFF-08  MK SOLTO SAFFIANO 0.8mm  PU 0.80  Active │
+│ T-83809-92  COACH SIGCTEXT 0.95mm  PVC 0.95  Active │
+└──────────────────────────────────────────────────────┘
+```
+
+**컬러 검색 모달**: 위 아이템 선택 후 해당 아이템의 컬러만 → 비슷한 패턴.
+
+#### 5.C 상세 페이지 (재설계)
+
+```
+┌── STPO-25-440 [ISSUED] ──────────────────────────────────────────────┐
+│  공장: 유성    시즌: TRANS'26    발행일: 2025-12-01                    │
+│  ATTN: 조학동 전무님, 조덕호 팀장님                                     │
+└─────────────────────────────────────────────────────────────────────────┘
+
+[결재 카드 — D11 ApprovalCard 인라인]
+┌─ 결재 진행 [APPROVED] ─────────────────────────────────────────────┐
+│ ① Stanley (담당)   ✅ 12-01 14:23  [서명 이미지]                   │
+│ ② 김과장          ✅ 12-01 15:01  [서명 이미지]                   │
+│ ③ 박이사          ✅ 12-01 16:30  [서명 이미지]                   │
+│ ④ 이이사          ✅ 12-01 17:00  [서명 이미지]                   │
+└────────────────────────────────────────────────────────────────────┘
+
+KPI: 총 수량 44,323m | 총 금액 $321K | 그룹 1개 | 라인 11개
+
+[탭: 라인 / 사양 / Lots / PDF 미리보기 / 이메일 발송]
+
+━━━━━━━━━━━━━━━━ 라인 탭 ━━━━━━━━━━━━━━━━
+그룹 1: PVC LEATHER · MK SIG SEMI LUX SM · TRANS'26 · $7.25 FOB
+┌────────────────────┬─────────┬────────┬────────┬─────────┐
+│ 컬러                 │ 수량    │ Stock   │ 신규    │ 금액    │
+├────────────────────┼─────────┼────────┼────────┼─────────┤
+│ BALLET             │   119m  │     0  │   119  │ $862.75 │
+│ BLACK              │ 1,083m  │     0  │ 1,083  │$7,851.75│
+│ ... (11개 컬러)                                            │
+└────────────────────┴─────────┴────────┴────────┴─────────┘
+
+━━━━━━━━━━━━━━━━ 사양 탭 ━━━━━━━━━━━━━━━━
+DELIVERY: TO BUSAN
+PACKING: STANDARD EXPORT PACKING
+PAYMENT: T/T
+
+REMARKS:
+  1) Cuttable / Full width : 139.5cm / 142cm
+  2) Thickness : 1.20mm
+  3) Emboss : MK Pebble Emboss
+  4) Backing : Nonwoven (100% Polyester)
+  5) Martindale Abrasion : Grade 4 after 25,000 cycles.
+  6) 광택 주의 🔴
+
+COLOR STD: STD와 동일하게 작업해주세요. NON PHTHALATE 작업 요망
+
+━━━━━━━━━━━━━━━━ Lots 탭 ━━━━━━━━━━━━━━━━
+(VNP-004 STOCK + 1ST/2ND LOT 분배 — 기존 production_lots 그대로)
+
+━━━━━━━━━━━━━━━━ PDF 미리보기 탭 ━━━━━━━━━━━━━━━━
+[실제 STPO 발주서 양식 미리보기 — 결재 도장 합성된 상태]
+[다운로드 PDF] [출력]
+
+━━━━━━━━━━━━━━━━ 이메일 발송 탭 ━━━━━━━━━━━━━━━━
+수신: [factory@yusung.example]  (factory.contact_email 자동)
+참조: [stanley@solto.biz]
+제목: [STPO-25-440 발주서 송부 - MK SIG SEMI LUX SM]
+본문: [...]
+첨부: STPO-25-440.pdf (자동)
+[발송] (결재 완료 시에만 활성)
+```
+
+#### 5.D API (재설계)
+
+```
+POST /api/stpo
+  Request: {
+    factory_id, attn, season, delivery_to, packing, payment_terms,
+    color_std_note, non_phthalate,
+    groups: [{
+      description_category,
+      item_id,
+      unit_price, unit_price_term, currency,
+      lines: [{ color_id, qty_m, stock_qty_m }]
+    }],
+    remarks: [{ seq, text, is_warning }]
+  }
+  Response: { po_id, total_qty, total_amount }
+
+POST /api/stpo/{po_id}/render-pdf      (PDF 생성 + Storage 업로드)
+GET  /api/stpo/{po_id}/pdf-url          (signed URL)
+POST /api/stpo/{po_id}/send-email       (결재 완료 후만)
+```
+
+---
+
+### Screen 07 (재설계): `/shipment/invoice/[invoice_id]`
+
+#### 7.A 상세 페이지 (16박스 양식 그대로)
+
+```
+┌── ST-26-K108 [ISSUED] ──────────────────────────────────────────────┐
+│  K (KR Export) · STELLA INTERNATIONAL · 2026-02-20                   │
+└─────────────────────────────────────────────────────────────────────┘
+
+[결재 카드 — D11]
+
+[탭: 16박스 양식 / 라인 / Shipment 연결 / PDF 미리보기 / 이메일]
+
+━━━━━━━━━━━━━━━━ 16박스 양식 탭 ━━━━━━━━━━━━━━━━
+실제 양식 그대로 그리드:
+
+┌─ Box 1 Shipper ──────────────┬─ Box 8 No.& date ──────────┐
+│ SOLTO INDUSTRIES CO., LTD.   │ ST-26-K108  2026-02-20     │
+│ 4/5 Floor, KIMA BLDG, ...    │                            │
+│                              │ Box 9 L/C No.& date         │
+│                              │ [편집: T/T 또는 비움]       │
+├──────────────────────────────┼────────────────────────────┤
+│ Box 2 [라벨 ▼]               │ Box 10 L/C issuing bank    │
+│  [○ For account&Risk messrs]  │ [편집: Bank info textarea] │
+│  [● Bill to             ]    │                            │
+│                              │                            │
+│ [SP 검색: STELLA ▼]          │                            │
+│ THE WELL LEATHERWARE...      │                            │
+├──────────────────────────────┼────────────────────────────┤
+│ Box 3 Notify Party           │ Box 11 Remarks             │
+│ [○ SAME AS ABOVE]            │ [편집 textarea]            │
+│ [● 별도 입력]                │ DHL ACC: [입력]            │
+│ [편집 textarea]              │                            │
+├──────────────────────────────┴────────────────────────────┤
+│ Box 4 Port of loading: SEOUL/KOREA                         │
+│ Box 5 Final destination: HK                                │
+│ Box 6 Carrier: NSE                                         │
+│ Box 7 Sailing on or about: 2026-02-20                     │
+└────────────────────────────────────────────────────────────┘
+
+Box 12 Marks and numbers (5필드, 3자무역시):
+  ☐ 마커 표시
+  Brand: [GOLDEN STAR]    PO: [입력]    Item: [입력]
+  Qty: [입력]    Carton No: [입력]    Origin: [MADE IN KOREA]
+
+Box 13 Description options:
+  ☐ *PVC LEATHER  ☐ *FOB KOREA  ☐ *SAMPLE
+  HS CODE: [5903 10 0000]
+
+━━━━━━━━━━━━━━━━ 라인 탭 ━━━━━━━━━━━━━━━━
+☑ Compensation 컬럼 표시 (4-col 모드)
+
+그룹 1: WSPO203088 · MK SIG SEMI LUX SM
+┌─────────────────────────┬──────┬────────┬───────┬───────┐
+│ 컬러 (Pantone)            │ Qty  │ Comp   │ Unit  │ Amount│
+├─────────────────────────┼──────┼────────┼───────┼───────┤
+│ BRIGHT CORNFLOWER (#14-4122)│ 5.0│        │ $8.55 │$42.75 │
+│ PRUSSIAN BLUE (#19-3928)  │ 5.0│        │ $8.55 │$42.75 │
+│ ...                                                       │
+└─────────────────────────┴──────┴────────┴───────┴───────┘
+
+그룹 2: WSPO203270 · 1.6mm DBLSD MK SIG MD / NAPPA PU BACKING
+(1라인)
+
+[+ 그룹 추가]
+
+━━━━━━━━━━━━━━━━ PDF 미리보기 탭 ━━━━━━━━━━━━━━━━
+[16박스 양식 그대로 PDF 미리보기 — 결재/도장 합성]
+[다운로드 PDF] [출력]
+```
+
+#### 7.B API (재설계)
+
+```
+POST /api/invoice
+  Request: { shipment_id?, manual: false } 또는 manual={...}
+  + 기존 generateInvoiceFromShipment 보강:
+    - bill_to_label (기본 'For account&Risk messrs', SP 마스터에 따라 default)
+    - shipping_marks JSONB
+    - show_compensation_col / show_sample_label / show_fob_label
+    - hs_code (items에서 자동)
+    - groups 자동: invoice_lines.group_label = SP의 PO# 자동 매핑
+
+POST /api/invoice/{id}/render-pdf
+GET  /api/invoice/{id}/pdf-url
+POST /api/invoice/{id}/send-email
+```
+
+---
+
+### IMPL02 갭 매핑 (이번 재설계로 해소되는 항목)
+
+| IMPL02 항목 | 해소 |
+|---|:---:|
+| STPO 헤더 SOLTO → 공장 (TO/ATTN) | ✅ attn 컬럼 |
+| 라인 컬럼 단가/금액 미표시 | ✅ unit_price + line_amount |
+| DELIVERY/PACKING/PAYMENT | ✅ 컬럼 3개 |
+| REMARKS 6항 + 광택 주의 | ✅ remarks 테이블 + is_warning |
+| STD/NON PHTHALATE | ✅ color_std_note + non_phthalate |
+| 다중 그룹/다중 컬러 | ✅ lines.group_no |
+| Coach 5단 가격 분해 | ⚠ 부분 (lines.unit_price만, base/tooling/surcharge 분해는 별도) |
+| 인보이스 Account ≠ Consignee | ✅ account_bp_id |
+| Box 12 마커 (3자무역) | ✅ shipping_marks |
+| 분할 출고 표시 | ⚠ 별도 작업 (sales_orders.actual_ship_date 다중) |
+| B&S 자동 INSERT 트리거 | ⚠ effect_handler 보강 필요 |
+| HSCODE 검증 | ✅ hs_code 컬럼 (검증은 별도) |
+| Authorized Signature | ✅ 결재 시스템 + entity 서명 |
+| PDF 출력 (5종) | ⚠ 별도 작업 (Phase D-4) |
+| 이메일 발송 | ⚠ 별도 작업 (Phase D-4) |
+
+⚠ 항목은 IMPL03 후속 페이즈에서.
