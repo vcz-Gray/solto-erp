@@ -313,3 +313,144 @@
 - `MKO__pi.md` (MKO-005): PI 파일 — PI 자동생성 원천
 - `SHP__bs-format.md`: B&S 파일 — col25(바잉엔셀링) 연계
 - `MKO__projection.md` (MKO-007): Projection — 위클리 수주 비교
+
+---
+
+## 🆕 2026-04-29 PDF 풀스캔 (MK 위클리 시각적 구조 정밀 분석)
+
+### 분석 배경
+xlsx Python 분석은 **6가지 행 색상 + 셀별 강조**의 의미를 손실. PDF로 시각 확인.
+
+### 1) ★ 행 색상 코딩 — 6가지 의미 (Coach 4종보다 더 세분화)
+
+| 색상 | 의미 | ERP 처리 |
+|------|------|---------|
+| 🟡 노랑 (대다수) | **활성 진행 중** — 주력 표시 | `is_active = true` |
+| 🟢 연녹색 | **개발 단계** 또는 신규 추가 행 | `status = 'DEVELOPMENT'` |
+| 🟠 오렌지 | **DLUXE CAMBODIA 그룹** 행 (특정 SP 강조) | SP별 컬러 자동 매핑 |
+| 🟢 진녹색 | 다른 SP 그룹 (CASHCRE / FUKINGGI 등) | SP별 컬러 자동 매핑 |
+| ⬜ 흰색 | 완료/마감/미사용 | `is_active = false` |
+| 🔘 회색 | 보류/취소 | `status = 'HOLD/CANCELLED'` |
+
+→ 한국 위클리는 **SP별로 행 배경색**을 자동 매핑하는 관행 — 특정 SP 그룹 시각적 식별.
+→ ERP: SP 마스터에 `display_color` 컬럼 추가 → 위클리 행 자동 색칠.
+
+### 2) ★ 셀별 강조 (xlsx에서 손실됨)
+
+| 셀 | 강조 | 의미 |
+|-----|------|------|
+| Q'ty 셀 (일부) | 🟪 분홍/진홍 글자 | **수량 변경 알림** (이전 값 대비 증감) |
+| Actual ship 날짜 셀 | 🟪 빨강 글자 | **납기 지연** (공장 납기 < 실제 출고일) |
+| 공장 납기 셀 | 🟧 주황 배경 | 납기 임박 (D-3 이내) |
+| SUPPLIER ACTUAL ETD 셀 | 🟪 빨강/회색 다중 | 변경 이력 표시 |
+| (pink) 컬럼 (col 15) | 🌸 연분홍 헤더 | **사용자 정의 컬럼** (현장 메모용) |
+| Comments 컬럼 | 🟧 주황 글자 | 중요 메모 ("10/29: 납기 조정" 등) |
+
+### 3) ★ 신규 발견 — `(pink)` 빈 컬럼 = 사용자 메모 영역
+
+PDF에서 헤더 행에 분홍 배경 + 빈 컬럼이 **2개** 발견됨:
+```
+SUPPLIER ACTUAL ETD │ (pink) │ 미 등록일 │ MATERIAL PAYMENT TERMS
+                    └────────┘  ↑          ↑
+                    사용자       사용자       정식 컬럼
+                    임시 메모    임시 메모
+```
+
+기존 분석에는 누락됨. 이 컬럼들은:
+- 컬럼 헤더 없음 (분홍 배경만)
+- 사용자가 임의로 메모 추가하는 영역
+- ERP: `custom_notes` JSONB 컬럼 또는 자유 메모 필드
+
+### 4) ★ T26 W 헤더 32컬럼 풀 정밀 (PDF 확인)
+
+```
+TYPE | FACTORY NAME | PO# | MK ARTICLE NAME | MATERIAL COLOR | Q'ty | Actual ship | Open Q'ty | UNIT | OF Mois 
+| PO 등록일 | 출하일 | 공장 납기 | SUPPLIER ACTUAL ETD | (pink) | 미 등록일 | MATERIAL PAYMENT TERMS 
+| (Selling) Unit Price | (Selling) Total Amount | (Buying) Unit Price | (Buying) Total Amount 
+| SHIP TO DESTINATION | SHIP TO METHOD | COMMENTS | DIVISION | STD | 미 인증 발송 여부 | DEVELOPMENT STATUS 
+| PHYSICAL TEST RESULT | PHYSICAL TEST COMPLETED DATE | CHEMICAL TEST SAMPLE SUBMIT DATE 
+| CHEMICAL TEST RESULT | CHEMICAL TEST COMPLETED DATE
+```
+
+기존 분석과 비교한 **신규 발견 컬럼**:
+- col 9: **OF Mois** — 프랑스어 "Of Month" 또는 발주월 코드 (기존 분석 누락)
+- col 10: PO 등록일 (기존 "PO ISSUED DATE"와 동일)
+- col 14: **(pink)** — 비표시 사용자 메모 1
+- col 15: **미 등록일** — MK 미등록 여부/일자 (한국어, 기존 누락)
+- col 25: **STD** — STD 승인 여부 (기존 col 26 DEVELOPMENT STATUS와 분리)
+- col 26: **미 인증 발송 여부** — MK 인증 미수령 발송 여부 (한국어, 기존 누락)
+
+### 5) ★ STD / 미 인증 발송 여부 컬럼
+
+신규 발견 — 매우 중요:
+- **STD** 컬럼: 해당 컬러의 STD 승인 상태 (✓ / 공란 / "Pending")
+  - MKD-006(MK STD list)와 자동 연결 — STD list에서 status=APPROVED인지 자동 체크
+- **미 인증 발송 여부** 컬럼: STD 미승인 상태에서 발송했는지 여부
+  - 위험 발송 추적 — CEO 보고용 KPI
+  - ERP: `sales_orders.shipped_without_std` BOOL
+
+### 6) ★ "OF Mois" — 신규 컬럼 (프랑스어/약어)
+
+PDF 헤더에 "OF Mois" 표시. 추정:
+- "Of Month" = 발주월 (예: "OCT" / "NOV" / "DEC")
+- 또는 "Order Form Mois" = 월간 오더 폼
+
+확인 필요. ERP: `order_month` VARCHAR(10) 또는 자동 계산 필드.
+
+### 7) ★ "미 등록일" 컬럼 (한국어)
+
+PDF에서 명시적으로 발견. 의미:
+- "미(MK) 등록일" = MK 시스템에 등록된 날짜
+- vs "PO 등록일" = SP가 PO 발행한 날짜
+- 두 날짜의 갭 = MK 시스템 등록 지연 일수
+
+ERP: `mk_registered_at` DATE.
+
+### 8) 신규 발견 디테일
+
+| # | 항목 | 기존 분석 | PDF 재분석 |
+|---|------|---------|-----------|
+| 1 | 행 색상 6종 | 미언급 | Yellow/연녹/오렌지/진녹/흰/회 (SP별 자동 매핑) |
+| 2 | 셀별 강조 (분홍/빨강 글자) | 미언급 | 수량 변경/지연 자동 표시 |
+| 3 | (pink) 빈 컬럼 2개 | 미언급 | 사용자 임시 메모 영역 |
+| 4 | OF Mois 컬럼 | 미언급 | 발주월 코드 |
+| 5 | 미 등록일 컬럼 | 미언급 | MK 시스템 등록일 (한국어) |
+| 6 | STD 컬럼 | 미언급 | MKD-006과 자동 연동 |
+| 7 | 미 인증 발송 여부 | 미언급 | 위험 발송 추적 KPI |
+| 8 | DEVELOPMENT STATUS = 별도 컬럼 | 일부 | STD 컬럼과 분리됨 |
+
+### 9) ERP 설계 보완
+
+```sql
+ALTER TABLE sales_orders
+  ADD COLUMN of_mois              VARCHAR(10),    -- "OCT" / "NOV"
+  ADD COLUMN mk_registered_at     DATE,            -- 미 등록일
+  ADD COLUMN std_status           VARCHAR(20),     -- APPROVED/PENDING/MISSING
+  ADD COLUMN shipped_without_std  BOOLEAN DEFAULT FALSE,  -- 미 인증 발송
+  ADD COLUMN row_color_override   VARCHAR(10),     -- 사용자 정의 색상 (SP 기본 위에)
+  ADD COLUMN custom_notes         JSONB;            -- (pink) 컬럼들 사용자 메모
+
+-- SP 마스터에 시각적 컬러
+ALTER TABLE business_partners
+  ADD COLUMN display_color VARCHAR(10);            -- YELLOW/GREEN/ORANGE 등
+```
+
+### 10) 화면 구현 시사점 (D09 Screen 03 핵심 화면 보완)
+
+- **SP별 행 색상 자동 매핑**: 위클리 표시 시 BP의 display_color로 자동 색칠
+- **수량 변경 분홍 글자**: 직전 값과 비교, 변경 시 분홍 처리
+- **납기 지연 빨강**: actual_etd > factory_deadline 시 빨강 글자
+- **(pink) 사용자 메모 컬럼 2개**: 위클리에 자유 메모 컬럼 2개 노출
+- **STD 자동 체크**: 컬러 입력 시 MKD-006 STD list 조회 → APPROVED 표시
+- **"미 인증 발송" 경고**: STD 미승인인데 출하 진행 시 경고 모달
+- **OF Mois 자동 계산**: PO 등록일 → 월 자동 추출
+- **"미 등록일" 입력 UI**: PO 등록일 별도로 MK 등록일 추적
+
+### 11) 작업 우선순위
+
+D09 Screen 03 (통합 위클리)는 이미 38필드로 통합 설계됐으나:
+- 기존 38필드에 위 6개 신규 컬럼 추가 필요 (OF Mois / 미 등록일 / STD / 미 인증 / pink ×2)
+- 행 색상 자동 매핑 = SP 마스터 + 위클리 렌더링 함께 작업
+- F-3 단계에서 D08 §2.2 통합 매핑표 보완
+- F-4 단계에서 현재 구현된 weekly 화면 점검 (이 컬럼들 누락 여부)
+

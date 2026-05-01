@@ -196,3 +196,157 @@ SP 참고사항: JS CORPORATION = "납기에 문제 있다고 컴플레인 들�
 - `COO__sp-distribution.md` (COO-002): 업체별 파일
 - `INT__ax-survey.md`: T-코드, P-코드, Coach/MK 차이점 확인
 - `MKO__purchase-order.md` (MKO-006): STPO 번호 체계 확인
+
+---
+
+## 🆕 2026-04-29 PDF 풀스캔 (Coach Weekly SAMPLE 시트 정밀 분석)
+
+### 분석 배경
+xlsx Python 분석은 색상 코딩(Yellow/White/Pink/Gray)과 텍스트 강조(Red bold) 손실.
+PDF 변환 후 첫 3페이지만 정밀 재확인 (전체 1,499행 중 약 200행).
+
+### 1) ★ 행 색상 코딩 — 4가지 의미
+
+| 색상 | 의미 | 빈도 | ERP 처리 |
+|------|------|------|---------|
+| 🟡 노랑 (대다수) | **활성 진행 중인 오더** — 주력 표시 | ~70% | `is_active = true` (기본) |
+| ⬜ 흰색 | 완료/마감된 오더 또는 다른 상태 | ~25% | status별 분기 |
+| 🔘 회색 | **NO BULK** — 벌크 미발생/취소 | 소수 | `bulk_status = 'NO_BULK'` |
+| 🟢 그라디언트 (PO# 셀만) | "PN-...(AD-COH-..." 같은 **AD-COH 코드** | 산발 | `coa_code` 별도 컬럼 |
+
+### 2) ★ 텍스트 색상 — 빨강 강조 패턴
+
+| 위치 | 빨강 의미 |
+|------|---------|
+| **PO number 셀** | "PN-20240122-3157(AD-COH-850)" 같은 **AD-COH 변경 PO** — 추가/수정된 PO |
+| **confirmed x-mill 셀** | 확정 출고일 — 단순 강조 (모든 행) |
+| **Factory Price (US$)** | 특이값 ($16.00, $13.30, $14.80, $17.70 등 평균보다 비싸거나 변경된 단가) |
+| **Base Price (US$)** | Factory Price와 함께 강조 — 대조 가능 |
+
+→ ERP: 단가 변경/이상치 감지 시 자동 빨강 표시 (anomaly highlight)
+
+### 3) ★ "NO BULK" 셀 처리
+
+confirmed x-mill 컬럼에 "NO BULK" 텍스트 + 회색 배경:
+
+```
+ELITE MM 1800027211CCHTE C │ 8-Mar-24 │ NO BULK │ - │ - │ M │ 4W │ T-79788-88 │ ...
+```
+
+- Order Q'ty / Actual Shipped Q'ty 모두 비어 있거나 "-"
+- 의미: 샘플만 진행, 벌크 발주 미발생
+- ERP: `production_orders.status = 'NO_BULK'` 또는 `sales_orders.has_bulk = false`
+
+### 4) ★ AD-COH 코드 — PO 변경 추적
+
+```
+PN-20240122-3157(AD-COH-850)
+PN-20240208-3009(AD-COH-852)
+PN-20240306-3060(AD-COH-865)
+PN-20240307-3255(AD-COH-863)
+PN-20240307-3321(AD-COH-857)
+PN-20240307-3344(AD-COH-859)
+PN-20240307-3345(AD-COH-857)
+```
+
+- AD-COH-### = **추가/변경 발주(Add Coach)** 코드
+- 같은 AD-COH-857이 여러 PO에 부여됨 → **변경 그룹 ID** 역할
+- ERP: `sales_orders.add_coh_code` 컬럼 + 같은 코드 그룹화
+
+### 5) ★ 추가 발견된 LT(Lead Time) 패턴
+
+```
+LT 컬럼: 4W / 5W / 6W / 7W
+```
+
+- **W = 주(Week)** — 기존 분석은 단위 미언급
+- 4W = 4주 / 5W = 5주 (Coach 표준) / 6W = 6주 / 7W = 7주
+- 5W가 압도적 다수 (~70%) — Coach 표준 리드타임
+- ERP: `lead_time_weeks` INT (4~7)
+
+### 6) ★ Description 컬럼 — 폭(CM) + 등급 + 후처리
+
+```
+"10.6cm Lghtwght PVC"           ← 폭 + 두께/처리(Lightweight PVC)
+"10.6cm Sig C Luxe Pebble"      ← 폭 + Coach 등급(Sig C Luxe) + 표면(Pebble)
+"Softer1.15mm10.6cmS"           ← Softer + 두께(1.15mm) + 폭
+"28.34CM LEOPARD S..."          ← 폭 + 패턴(LEOPARD)
+"32CM CLASSIC CAMO..."          ← 폭 + 패턴(CAMO)
+"4.96cm Diagonal H&C..."        ← 폭 + 패턴(Diagonal)
+"27.6CM LIGHTNING H..."         ← 폭 + 패턴(LIGHTNING)
+"Alpina Emboss Muska"           ← 표면(Alpina Emboss) + Muska 패턴
+"SpCLuxePebbPV"                 ← Sp(Special) + C Luxe + Pebble + PV(PVC) 약어
+```
+
+→ 정규화 토큰 사전 보강 필요:
+- 폭 단위: `cm` / `CM` / `mm` (혼용)
+- 등급: "Sig C Luxe", "Lghtwght", "Softer"
+- 표면: "Pebble", "Emboss", "Diagonal", "Alpina"
+- 패턴: "LEOPARD", "CAMO", "LIGHTNING", "Muska"
+
+### 7) ★ Color 컬럼 — Pantone(P####) 형식
+
+```
+"OBU CTYT LKKIMTI/LPK - P24134"
+"SIGCTEXT BROWN/KAHKI - P13772"
+"SIGCTEXT WALNUT - P24089"
+"SIG TEXTURE CHARCOAL - P15164"
+"SIG TEXTURE SAND - P17278"
+"WALNUT/BOLD RED - P24259"
+"WALNUT/OXBLOODNWOXB - P24175"
+"OXBLOOD/NEW OXBLOOD - 61930"   ← P 없는 6자리 (구형 코드)
+"BRWN KHKI/ANTLP BRWN - P24177"
+"BRN/KHKI-BERRY - P14612"
+"BLACK-001"                      ← 단순 코드
+"KHAKI-KHA P1177"                ← KHA prefix
+```
+
+→ Pantone 코드 패턴:
+- 신형: `- P#####` (5자리, P prefix)
+- 구형: ` - #####` (5자리, P 없음 — 61930)
+- ETC: `-001`, `KHA P1177` 등 변형
+
+### 8) ★ Invoice# 컬럼 — V-코드 (베트남 출하)
+
+```
+ST-24-V170 / V202 / V422 / V260 / V428 / V427 / V445 / V754 / V288...
+```
+
+- 모두 ST-24-V### 형식 → **2024년 베트남(V) 인보이스**
+- Coach 위클리 = VN 출하 위주 (FULIN → 직출)
+- 같은 인보이스에 여러 라인 그룹화 (예: ST-24-V628, ST-24-V488 다수 행)
+
+### 9) 신규 발견 디테일
+
+| # | 항목 | 기존 분석 | PDF 재분석 |
+|---|------|---------|-----------|
+| 1 | 행 색상 코딩 (4종) | 미언급 | Yellow/White/Gray/Gradient 4종 의미 |
+| 2 | "NO BULK" 셀 | 미언급 | 회색 배경 + 명시적 마커 |
+| 3 | AD-COH-### 코드 | 미언급 | 변경 발주 그룹 ID |
+| 4 | LT 단위 | "Lead Time (주?)" 추정 | "W" suffix 명시 (4W~7W) |
+| 5 | 빨강 강조 패턴 | 미언급 | PO/Price 변경 표시 |
+| 6 | Description 토큰 | 일부만 | 폭/등급/표면/패턴 4단계 |
+| 7 | Pantone 신/구형 | 미언급 | P##### vs ##### 구분 |
+
+### 10) ERP 설계 보완
+
+```sql
+ALTER TABLE sales_orders
+  ADD COLUMN add_coh_code      VARCHAR(20),    -- AD-COH-857
+  ADD COLUMN bulk_status       VARCHAR(20) DEFAULT 'BULK',  -- BULK/NO_BULK/SAMPLE_ONLY
+  ADD COLUMN lead_time_weeks   INT,             -- 4/5/6/7
+  ADD COLUMN row_status_color  VARCHAR(10);     -- YELLOW/WHITE/GRAY (시각적 상태)
+
+ALTER TABLE color_variants
+  ADD COLUMN pantone_code      VARCHAR(20),     -- P24134 / 61930
+  ADD COLUMN pantone_legacy    BOOLEAN DEFAULT FALSE;  -- 5자리 구형 여부
+```
+
+### 11) 화면 구현 시사점 (D09 Screen 03 통합 위클리 보완)
+
+- **행 색상 자동 매핑**: status → 행 배경색 자동 (yellow/white/gray)
+- **AD-COH 그룹 펼침**: 같은 AD-COH 코드 묶어서 한 그룹 펼침/접힘 UI
+- **NO BULK 마커**: confirmed x-mill 셀에 "NO BULK" 배지
+- **단가 이상치 빨강**: 평균 ±20% 벗어나면 자동 빨강 강조
+- **LT W suffix**: 입력/표시 모두 "5W" 같이 W 명시
+
