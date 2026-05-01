@@ -157,3 +157,76 @@
 - `COO__weekly-main.md` (COO-001): RMPO 53컬럼 → 위클리 34컬럼 변환
 - `COO__sp-distribution.md` (COO-002): RMPO 수량 → 업체별 파일의 RMPO 컬럼
 - `COO__ai-needs.md` (COO-006): RMPO 다운로드 → 위클리 자동입력 자동화 요청
+
+---
+
+## 🆕 2026-04-29 PDF 풀스캔 (RMPO 보강)
+
+### 분석 결과: 기존 분석 정확 — 신규 발견 소수
+
+RMPO는 코치 RMS 시스템 다운로드 결과물(시스템 export)이라 시각적 포맷 자체가 단조로움 (zebra striping만). 기존 분석의 53컬럼 구조가 PDF와 일치 — 정정 사항 없음.
+
+### 1) ★ Static Criteria(필터 조건) 정확 표기 (1차에 있던 추정 검증)
+
+PDF 첫 페이지에 명시된 필터 표현:
+```
+Filter Condition: (NOT 1) AND (2 OR 3)
+1 MCG Capacity Type: Is One Of Leather
+2 Line Status: Is One Of Posted
+3 Line Status 2: Is One Of SP Amend
+```
+
+→ 의미: **MCG=Leather가 아니면서, Line Status가 Posted 또는 SP Amend**.
+→ 기존 추정과 일치. 추가로 "Filter Condition" 표현법 자체가 RMS UI 그대로 export됨 — 자동 매뉴얼 작성에 활용 가능.
+
+### 2) ★ Line No. 최대값 — 12까지 발견
+
+데이터 샘플에서 동일 RMPO에 Line No.가 1~12까지 발견 (예: DLX BAGS 12 Posted). 즉:
+- 1개 RMPO에 최대 12개 라인까지 포함 가능
+- 라인별로 별도 status (Posted / SP Amend) 가능
+- ERP `purchase_order_lines.line_no` INT (1~12+ 가능)
+
+### 3) ★ Created 시각 = UTC+0(?) — 0X시 분포
+
+PDF에서 발견된 Created 시각 패턴:
+```
+03/02/2026 04:11:00
+03/02/2026 04:06:03
+03/02/2026 04:02:28
+03/02/2026 03:34:26
+03/02/2026 02:32:19
+03/02/2026 01:34:14
+03/02/2026 00:56:23
+```
+
+→ 새벽 시간대 집중 = **UTC 기준** 추정 (KST 기준이면 새벽 일괄 작업이라 어색).
+→ ERP: RMPO `created_at`은 UTC TIMESTAMP로 저장, KST 변환 표시 (KST 새벽 = UTC 전날 저녁 = 코치 미국 본사 영업시간 종료 후 일괄 export).
+
+### 4) ★ FG Production Month 분포
+
+대부분 06/2026, 07/2026 (FW26 시즌 생산월). 일부 02/2026, 03/2026, 04/2026.
+→ FG Production Month = **시즌 자동 매핑 키** (FA26 = 06~08월 / SP27 = 12~02월).
+→ ERP: `code_master.SEASON_MAPPING`에 FG month → 시즌 매핑 룰 필요.
+
+### 5) 신규 발견 디테일 (소수)
+
+| # | 항목 | 기존 분석 | PDF 재분석 |
+|---|------|---------|-----------|
+| 1 | Filter 표현 자체 | "Brand+Production+MCG+Status" 추정 | UI 표현 그대로 "(NOT 1) AND (2 OR 3)" |
+| 2 | Line No. 최대값 | 미언급 | 12까지 발견 |
+| 3 | Created 시각 분포 | 미언급 | UTC 추정 — 새벽 시간 집중 |
+| 4 | FG Production Month → 시즌 | 미언급 | 자동 매핑 룰 필요 |
+
+### 6) ERP 설계 보완 (소폭)
+
+```sql
+ALTER TABLE rmpo_imports
+  ADD COLUMN filter_expression TEXT,       -- "(NOT 1) AND (2 OR 3)" 원문 보존
+  ADD COLUMN created_at_utc    TIMESTAMPTZ; -- UTC 기준 명시
+
+-- code_master에 FG month → 시즌 매핑
+INSERT INTO code_master (category, code, label, extra) VALUES
+  ('FG_MONTH_TO_SEASON', '06', 'FA (Fall)', '{"months":[6,7,8]}'),
+  ('FG_MONTH_TO_SEASON', '12', 'SP (Spring)', '{"months":[12,1,2]}');
+```
+
