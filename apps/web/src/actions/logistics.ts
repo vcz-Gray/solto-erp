@@ -1152,3 +1152,252 @@ export const getInvoicePdfUrl = createAction(
     return { url: data.signedUrl }
   },
 )
+
+// ============================================================
+// Vessel Schedule — D04e §3.2
+// 카톡 OCR + 수동 입력 항해 일정 관리
+// ============================================================
+
+const VS_READ = ['admin', 'executive', 'mk_order', 'coach_order', 'vn_sales', 'shipping', 'accounting']
+const VS_WRITE = ['admin', 'vn_sales', 'shipping']
+
+export const getVesselSchedule = createAction(
+  { requiredRoles: VS_READ },
+  async (input: {
+    destination_code?: string
+    tet_phase?: string
+    from?: string
+    to?: string
+    forwarder_id?: string
+  }) => {
+    const supabase = await createServerSupabaseClient()
+    let q = supabase
+      .from('vessel_schedule')
+      .select(`*,
+               business_partners:forwarder_id ( bp_id, kr_display_name, legal_name )`)
+      .is('deleted_at', null)
+      .order('etd_pol', { ascending: true })
+    if (input.destination_code) q = q.eq('destination_code', input.destination_code)
+    if (input.tet_phase) q = q.eq('tet_phase', input.tet_phase)
+    if (input.forwarder_id) q = q.eq('forwarder_id', input.forwarder_id)
+    if (input.from) q = q.gte('etd_pol', input.from)
+    if (input.to) q = q.lte('etd_pol', input.to)
+    const { data, error } = await q.limit(500)
+    if (error) throw error
+    return data ?? []
+  },
+)
+
+export const createVesselSchedule = createAction(
+  { requiredRoles: VS_WRITE },
+  async (
+    input: {
+      destination_code?: string | null
+      vessel_name?: string | null
+      voyage_no?: string | null
+      direct_flag?: boolean
+      pol_code?: string | null
+      etd_pol?: string | null
+      eta_pod?: string | null
+      cfs_cutoff_at?: string | null
+      cy_cutoff_at?: string | null
+      si_vgm_cutoff_at?: string | null
+      forwarder_id?: string | null
+      tet_phase?: string | null
+      holiday_note?: string | null
+      local_note?: string | null
+      source?: string | null
+      source_image_url?: string | null
+    },
+    ctx,
+  ) => {
+    const supabase = createServiceRoleClient()
+    const { data, error } = await supabase
+      .from('vessel_schedule')
+      .insert({
+        destination_code: input.destination_code ?? null,
+        vessel_name: input.vessel_name ?? null,
+        voyage_no: input.voyage_no ?? null,
+        direct_flag: input.direct_flag ?? true,
+        pol_code: input.pol_code ?? null,
+        etd_pol: input.etd_pol ?? null,
+        eta_pod: input.eta_pod ?? null,
+        cfs_cutoff_at: input.cfs_cutoff_at ?? null,
+        cy_cutoff_at: input.cy_cutoff_at ?? null,
+        si_vgm_cutoff_at: input.si_vgm_cutoff_at ?? null,
+        forwarder_id: input.forwarder_id ?? null,
+        tet_phase: input.tet_phase ?? null,
+        holiday_note: input.holiday_note ?? null,
+        local_note: input.local_note ?? null,
+        source: input.source ?? 'MANUAL',
+        source_image_url: input.source_image_url ?? null,
+        created_by: ctx.userId ?? null,
+      })
+      .select()
+      .single()
+    if (error) throw error
+    revalidatePath('/shipment')
+    return data
+  },
+)
+
+export const updateVesselSchedule = createAction(
+  { requiredRoles: VS_WRITE },
+  async (input: { vessel_schedule_id: number; patch: Record<string, unknown> }) => {
+    const supabase = createServiceRoleClient()
+    const { data, error } = await supabase
+      .from('vessel_schedule')
+      .update({ ...input.patch, updated_at: new Date().toISOString() })
+      .eq('vessel_schedule_id', input.vessel_schedule_id)
+      .select()
+      .single()
+    if (error) throw error
+    revalidatePath('/shipment')
+    return data
+  },
+)
+
+export const deleteVesselSchedule = createAction(
+  { requiredRoles: VS_WRITE },
+  async (input: { vessel_schedule_id: number }) => {
+    const supabase = createServiceRoleClient()
+    const { error } = await supabase
+      .from('vessel_schedule')
+      .update({ deleted_at: new Date().toISOString() })
+      .eq('vessel_schedule_id', input.vessel_schedule_id)
+    if (error) throw error
+    revalidatePath('/shipment')
+    return { ok: true }
+  },
+)
+
+// ============================================================
+// 카톡 메시지 파싱 — vessel_schedule_inbox
+// ============================================================
+
+/** 카톡 텍스트에서 5필드 블록 추출 (Vessel/ETD/ETA/Cutoff/POL) */
+function parseVesselText(raw: string): Array<Partial<{
+  vessel_name: string
+  voyage_no: string
+  etd_pol: string
+  eta_pod: string
+  cfs_cutoff_at: string
+  pol_code: string
+  destination_code: string
+}>> {
+  const blocks = raw.split(/\n\s*\n/).filter((b) => /vessel/i.test(b))
+  return blocks.map((b) => {
+    const out: Record<string, string> = {}
+    const vm = b.match(/Vessel(?:\s*name)?:\s*([A-Z0-9 ]+?)(?:\s*\(|$|\n)/i)
+    if (vm?.[1]) {
+      const parts = vm[1].trim().split(/\s+/)
+      const last = parts[parts.length - 1] ?? ''
+      if (/^[A-Z]?\d{2,4}[NS]?$/.test(last)) {
+        out.voyage_no = last
+        out.vessel_name = parts.slice(0, -1).join(' ').trim()
+      } else {
+        out.vessel_name = vm[1].trim()
+      }
+    }
+    const etd = b.match(/ETD\s*(?:HCM)?:\s*([0-9]{1,2}\s*[A-Z]{3,4}\s*[0-9]{2,4})/i)
+    const etdParsed = etd?.[1] ? parseDateLike(etd[1]) : null
+    if (etdParsed) out.etd_pol = etdParsed
+    const eta = b.match(/ETA\s*(?:[A-Z]{3,4})?:\s*([0-9]{1,2}\s*[A-Z]{3,4}\s*[0-9]{2,4})/i)
+    const etaParsed = eta?.[1] ? parseDateLike(eta[1]) : null
+    if (etaParsed) out.eta_pod = etaParsed
+    const cut = b.match(/(?:CFS\s*CUT\s*OFF|Max\s*cut\s*off)[^:]*:\s*([0-9]{1,2}:?\d{0,2}\s*[AP]?M?\s+[0-9]{1,2}\s*[A-Z]{3,4})/i)
+    const cutParsed = cut?.[1] ? parseDateTimeLike(cut[1]) : null
+    if (cutParsed) out.cfs_cutoff_at = cutParsed
+    const pol = b.match(/POL:\s*([^\n]+)/i)
+    if (pol?.[1]) out.pol_code = pol[1].trim()
+    return out as Partial<{ vessel_name: string; voyage_no: string; etd_pol: string; eta_pod: string; cfs_cutoff_at: string; pol_code: string; destination_code: string }>
+  })
+}
+
+const MONTHS: Record<string, number> = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 }
+
+function parseDateLike(s: string): string | null {
+  const m = s.match(/(\d{1,2})\s*([A-Z]{3,4})\s*(\d{2,4})/i)
+  if (!m) return null
+  const day = m[1] ? Number(m[1]) : NaN
+  const monPart = m[2] ?? ''
+  const yrRaw = m[3] ?? ''
+  const mon = MONTHS[monPart.toUpperCase().slice(0, 3)]
+  if (!mon || !day) return null
+  let yr = Number(yrRaw)
+  if (yr < 100) yr += 2000
+  return `${yr}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+function parseDateTimeLike(s: string): string | null {
+  const m = s.match(/(\d{1,2})(?::?(\d{2}))?\s*([AP]M?)?\s+(\d{1,2})\s*([A-Z]{3,4})/i)
+  if (!m) return null
+  let hour = m[1] ? Number(m[1]) : NaN
+  const min = m[2] ? Number(m[2]) : 0
+  const ampm = (m[3] ?? '').toUpperCase()
+  if (ampm.startsWith('P') && hour < 12) hour += 12
+  if (ampm.startsWith('A') && hour === 12) hour = 0
+  const day = m[4] ? Number(m[4]) : NaN
+  const monPart = m[5] ?? ''
+  const mon = MONTHS[monPart.toUpperCase().slice(0, 3)]
+  if (!mon || !day || isNaN(hour)) return null
+  const yr = new Date().getFullYear()
+  return `${yr}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}:00+07:00`
+}
+
+export const submitVesselInbox = createAction(
+  { requiredRoles: VS_WRITE },
+  async (input: { raw_text?: string; raw_image_url?: string }, ctx) => {
+    if (!input.raw_text && !input.raw_image_url) {
+      throw new Error('TEXT_OR_IMAGE_REQUIRED')
+    }
+    const supabase = createServiceRoleClient()
+    const { data, error } = await supabase
+      .from('vessel_schedule_inbox')
+      .insert({
+        raw_text: input.raw_text ?? null,
+        raw_image_url: input.raw_image_url ?? null,
+        status: 'PENDING_PARSE',
+        created_by: ctx.userId ?? null,
+      })
+      .select()
+      .single()
+    if (error) throw error
+
+    // Sync parse for text input (image OCR은 향후 Edge Function)
+    if (input.raw_text) {
+      const blocks = parseVesselText(input.raw_text)
+      let inserted = 0
+      const errors: string[] = []
+      for (const blk of blocks) {
+        if (!blk.vessel_name) continue
+        const { error: e2 } = await supabase.from('vessel_schedule').insert({
+          destination_code: blk.destination_code ?? null,
+          vessel_name: blk.vessel_name,
+          voyage_no: blk.voyage_no ?? null,
+          pol_code: blk.pol_code ?? null,
+          etd_pol: blk.etd_pol ?? null,
+          eta_pod: blk.eta_pod ?? null,
+          cfs_cutoff_at: blk.cfs_cutoff_at ?? null,
+          source: 'KAKAOTALK_TEXT',
+          created_by: ctx.userId ?? null,
+        })
+        if (e2) errors.push(e2.message)
+        else inserted += 1
+      }
+      await supabase
+        .from('vessel_schedule_inbox')
+        .update({
+          status: errors.length === 0 && inserted > 0 ? 'PARSED' : 'MANUAL_REVIEW',
+          parsed_count: inserted,
+          parse_errors: errors.length > 0 ? errors : null,
+          parsed_at: new Date().toISOString(),
+        })
+        .eq('inbox_id', data.inbox_id)
+      revalidatePath('/shipment')
+      return { inbox_id: data.inbox_id, parsed_count: inserted, errors }
+    }
+
+    return { inbox_id: data.inbox_id, parsed_count: 0, errors: [] }
+  },
+)

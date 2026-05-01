@@ -17,6 +17,7 @@ import { Zap, Plus, AlertTriangle } from 'lucide-react'
 import { formatDate, formatNumber } from '@solto/shared'
 import { getShipments } from '@/actions/logistics'
 import { AutoBookingModal } from './auto-booking-modal'
+import { VesselScheduleList } from '@/components/shipment/vessel-schedule-list'
 
 type ShipmentRow = {
     shipment_id: string
@@ -274,6 +275,8 @@ export default function ShipmentPage() {
                     />
                 ))}
             </div>
+
+            <VesselScheduleList />
 
             <div className="flex items-center justify-between gap-3">
                 <ErpTabs

@@ -4,6 +4,8 @@ import { Font, renderToBuffer } from '@react-pdf/renderer'
 import { PiPdfDocument, type PiPdfData } from './pi-template'
 import { StpoPdfDocument, type StpoPdfData } from './stpo-template'
 import { InvoicePdfDocument, type InvoicePdfData } from './invoice-template'
+import { BookingPdfDocument, type BookingPdfData } from './booking-template'
+import { PackingListPdfDocument, type PackingPdfData } from './packing-list-template'
 
 let fontsRegistered = false
 function ensureFontsRegistered() {
@@ -33,4 +35,14 @@ export async function renderStpoPdf(data: StpoPdfData): Promise<Buffer> {
 export async function renderInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
   ensureFontsRegistered()
   return renderToBuffer(<InvoicePdfDocument data={data} />)
+}
+
+export async function renderBookingPdf(data: BookingPdfData): Promise<Buffer> {
+  ensureFontsRegistered()
+  return renderToBuffer(<BookingPdfDocument data={data} />)
+}
+
+export async function renderPackingListPdf(data: PackingPdfData): Promise<Buffer> {
+  ensureFontsRegistered()
+  return renderToBuffer(<PackingListPdfDocument data={data} />)
 }
