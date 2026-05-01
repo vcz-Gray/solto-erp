@@ -6,6 +6,7 @@ import { StpoPdfDocument, type StpoPdfData } from './stpo-template'
 import { InvoicePdfDocument, type InvoicePdfData } from './invoice-template'
 import { BookingPdfDocument, type BookingPdfData } from './booking-template'
 import { PackingListPdfDocument, type PackingPdfData } from './packing-list-template'
+import { BsPdfDocument, type BsPdfData } from './bs-template'
 
 let fontsRegistered = false
 function ensureFontsRegistered() {
@@ -45,4 +46,9 @@ export async function renderBookingPdf(data: BookingPdfData): Promise<Buffer> {
 export async function renderPackingListPdf(data: PackingPdfData): Promise<Buffer> {
   ensureFontsRegistered()
   return renderToBuffer(<PackingListPdfDocument data={data} />)
+}
+
+export async function renderBsPdf(data: BsPdfData): Promise<Buffer> {
+  ensureFontsRegistered()
+  return renderToBuffer(<BsPdfDocument data={data} />)
 }
