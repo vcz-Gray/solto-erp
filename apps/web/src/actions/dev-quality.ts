@@ -3,22 +3,237 @@
 import { createAction } from '@/lib/action-wrapper'
 import { createServerSupabaseClient } from '@solto/supabase/server'
 
+// ============================================================
+// 컬러 트라이얼 — D04e §5 / D09e §5
+// ============================================================
+
+const TRIALS_READ = ['admin', 'executive', 'mk_order', 'coach_order', 'development', 'vn_pdt_mk', 'vn_dev']
+const TRIALS_WRITE = ['admin', 'mk_order', 'coach_order', 'development']
+
 export const getColorTrials = createAction(
-  { requiredRoles: ['admin', 'executive', 'mk_order', 'coach_order', 'development', 'vn_pdt_mk', 'vn_dev'] },
-  async (input: { brand?: string; status?: string; season?: string }) => {
+  { requiredRoles: TRIALS_READ },
+  async (input: {
+    brand?: string
+    status?: string
+    season?: string
+    division?: string
+    status_color?: string
+    item_id?: string
+    color_id?: string
+  }) => {
     const supabase = await createServerSupabaseClient()
     let query = supabase
       .from('color_trials')
-      .select('*')
-      .order('submitted_at', { ascending: false })
+      .select(`*,
+               items:item_id ( common_name ),
+               color_variants:color_id ( color_name_en, pantone_code, base_color )`)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false })
 
     if (input.brand) query = query.eq('brand', input.brand)
     if (input.status) query = query.eq('status', input.status)
     if (input.season) query = query.eq('season', input.season)
+    if (input.division) query = query.eq('division', input.division)
+    if (input.status_color) query = query.eq('status_color', input.status_color)
+    if (input.item_id) query = query.eq('item_id', input.item_id)
+    if (input.color_id) query = query.eq('color_id', input.color_id)
 
     const { data, error } = await query
     if (error) throw error
     return data ?? []
+  }
+)
+
+// 시즌별 4단계 × 4사업부 KPI
+export const getTrialKpi = createAction(
+  { requiredRoles: TRIALS_READ },
+  async (input: { season: string; brand?: string }) => {
+    const supabase = await createServerSupabaseClient()
+    let query = supabase
+      .from('color_trials')
+      .select('status_color, division')
+      .eq('season', input.season)
+      .is('deleted_at', null)
+    if (input.brand) query = query.eq('brand', input.brand)
+    const { data, error } = await query
+    if (error) throw error
+
+    const byStatus = { DROP_HOLD: 0, PENDING_TRIAL: 0, SENT_OUT: 0, APPROVED: 0 } as Record<string, number>
+    const byDivision = { OUTLET: 0, MAINLINE: 0, AW: 0, CDLOD: 0 } as Record<string, number>
+    let total = 0
+    for (const r of data ?? []) {
+      const s = (r.status_color ?? '').toUpperCase()
+      if (s in byStatus) byStatus[s] = (byStatus[s] ?? 0) + 1
+      const d = (r.division ?? '').toUpperCase()
+      if (d in byDivision) byDivision[d] = (byDivision[d] ?? 0) + 1
+      total += 1
+    }
+    return { byStatus, byDivision, total }
+  }
+)
+
+// 트라이얼 events 타임라인
+export const getTrialEvents = createAction(
+  { requiredRoles: TRIALS_READ },
+  async (input: { trial_id: number }) => {
+    const supabase = await createServerSupabaseClient()
+    const { data, error } = await supabase
+      .from('color_trial_events')
+      .select(`*, user_profiles:created_by ( display_name )`)
+      .eq('trial_id', input.trial_id)
+      .order('event_date', { ascending: true })
+    if (error) throw error
+    return data ?? []
+  }
+)
+
+export const addTrialEvent = createAction(
+  { requiredRoles: TRIALS_WRITE },
+  async (
+    input: {
+      trial_id: number
+      event_date: string
+      event_type: string
+      trial_no?: number | null
+      options?: string | null
+      destination?: string | null
+      notes_en?: string | null
+      notes_ko?: string | null
+    },
+    ctx,
+  ) => {
+    const supabase = await createServerSupabaseClient()
+    const { data, error } = await supabase
+      .from('color_trial_events')
+      .insert({
+        trial_id: input.trial_id,
+        event_date: input.event_date,
+        event_type: input.event_type,
+        trial_no: input.trial_no ?? null,
+        options: input.options ?? null,
+        destination: input.destination ?? null,
+        notes_en: input.notes_en ?? null,
+        notes_ko: input.notes_ko ?? null,
+        created_by: ctx.userId ?? null,
+      })
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  }
+)
+
+// 트라이얼 코멘트 스레드
+export const getTrialComments = createAction(
+  { requiredRoles: TRIALS_READ },
+  async (input: { trial_id: number }) => {
+    const supabase = await createServerSupabaseClient()
+    const { data, error } = await supabase
+      .from('color_trial_comments')
+      .select(`*, user_profiles:author_id ( display_name, avatar_url )`)
+      .eq('trial_id', input.trial_id)
+      .order('created_at', { ascending: true })
+    if (error) throw error
+    return data ?? []
+  }
+)
+
+export const addTrialComment = createAction(
+  { requiredRoles: TRIALS_WRITE },
+  async (
+    input: { trial_id: number; parent_id?: number | null; body: string },
+    ctx,
+  ) => {
+    if (!input.body?.trim()) throw new Error('BODY_REQUIRED')
+    if (!ctx.userId) throw new Error('AUTH_REQUIRED')
+    const supabase = await createServerSupabaseClient()
+    const { data, error } = await supabase
+      .from('color_trial_comments')
+      .insert({
+        trial_id: input.trial_id,
+        parent_id: input.parent_id ?? null,
+        author_id: ctx.userId,
+        body: input.body.trim(),
+      })
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  }
+)
+
+export const toggleCommentReaction = createAction(
+  { requiredRoles: TRIALS_READ },
+  async (input: { comment_id: number; emoji: 'like' | 'celebrate' }, ctx) => {
+    if (!ctx.userId) throw new Error('AUTH_REQUIRED')
+    const supabase = await createServerSupabaseClient()
+    const { data: cur, error: e1 } = await supabase
+      .from('color_trial_comments')
+      .select('reactions')
+      .eq('comment_id', input.comment_id)
+      .single()
+    if (e1) throw e1
+    const reactions = (cur.reactions as Record<string, string[]> | null) ?? {}
+    const arr = reactions[input.emoji] ?? []
+    const exists = arr.includes(ctx.userId)
+    const next = exists ? arr.filter((u) => u !== ctx.userId) : [...arr, ctx.userId]
+    reactions[input.emoji] = next
+    const { error: e2 } = await supabase
+      .from('color_trial_comments')
+      .update({ reactions })
+      .eq('comment_id', input.comment_id)
+    if (e2) throw e2
+    return { reactions }
+  }
+)
+
+export const resolveComment = createAction(
+  { requiredRoles: TRIALS_WRITE },
+  async (input: { comment_id: number; resolved: boolean }, ctx) => {
+    const supabase = await createServerSupabaseClient()
+    const { error } = await supabase
+      .from('color_trial_comments')
+      .update({
+        resolved: input.resolved,
+        resolved_by: input.resolved ? ctx.userId ?? null : null,
+        resolved_at: input.resolved ? new Date().toISOString() : null,
+      })
+      .eq('comment_id', input.comment_id)
+    if (error) throw error
+    return { ok: true }
+  }
+)
+
+// 트라이얼 행 상태/사업부 등 inline 편집
+const TRIAL_EDITABLE = new Set([
+  'status_color',
+  'division',
+  'proto_factory_code',
+  'mkt_factory_code',
+  'projection_id',
+  'previous_pantone',
+  'swatch_image_url',
+])
+
+export const updateTrialField = createAction(
+  { requiredRoles: TRIALS_WRITE },
+  async (input: { trial_id: number; field: string; value: unknown }, ctx) => {
+    if (!TRIAL_EDITABLE.has(input.field)) {
+      throw new Error(`FIELD_NOT_EDITABLE: ${input.field}`)
+    }
+    const supabase = await createServerSupabaseClient()
+    const { data, error } = await supabase
+      .from('color_trials')
+      .update({
+        [input.field]: input.value,
+        updated_at: new Date().toISOString(),
+        created_by: ctx.userId ?? undefined,
+      })
+      .eq('trial_id', input.trial_id)
+      .select()
+      .single()
+    if (error) throw error
+    return data
   }
 )
 
