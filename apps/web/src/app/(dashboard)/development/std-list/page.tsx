@@ -35,6 +35,18 @@ interface StdRow {
     same_face_as: string | null
     mk_ny_comment: string | null
     internal_comment: string | null
+    // D04e §5.1 추가 컬럼
+    season_code: string | null
+    season_suffix: string | null
+    registered_date: string | null
+    item_name_full: string | null
+    color_name_full: string | null
+    base_color: string | null
+    current_trial_note: string | null
+    approval_code: string | null
+    submit_date: string | null
+    items?: { common_name: string | null } | null
+    color_variants?: { color_name_en: string | null; pantone_code: string | null } | null
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -119,6 +131,38 @@ export default function StdListPage() {
             meta: { label: 'STD' },
         },
         {
+            id: 'registered_date',
+            accessorKey: 'registered_date',
+            header: t('col_registered', 'Date'),
+            cell: ({ getValue }) => {
+                const v = getValue() as string | null
+                return (
+                    <span className="text-xs cell-mono text-muted-foreground">
+                        {v ? formatDate(v) : '-'}
+                    </span>
+                )
+            },
+            meta: { label: 'Date', width: '90px' },
+        },
+        {
+            id: 'season',
+            header: t('col_season', 'Season'),
+            cell: ({ row }) => (
+                <span className="text-xs">
+                    <span className="font-medium">{row.original.season_code ?? '-'}</span>
+                    {row.original.season_suffix && (
+                        <>
+                            <br />
+                            <span className="text-muted-foreground text-[10px]">
+                                {row.original.season_suffix}
+                            </span>
+                        </>
+                    )}
+                </span>
+            ),
+            meta: { label: 'Season', width: '90px' },
+        },
+        {
             id: 'status',
             accessorKey: 'status',
             header: t('col_status', 'Status'),
@@ -137,30 +181,79 @@ export default function StdListPage() {
             id: 'item_id',
             accessorKey: 'item_id',
             header: t('col_item', 'Item'),
-            cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue())}</span>,
-            meta: { label: 'Item' },
+            cell: ({ row }) => (
+                <div className="text-xs">
+                    <p className="font-medium truncate">
+                        {row.original.item_name_full ?? row.original.items?.common_name ?? row.original.item_id}
+                    </p>
+                    <p className="text-muted-foreground font-mono text-[10px]">{row.original.item_id}</p>
+                </div>
+            ),
+            meta: { label: 'Item', width: '220px' },
         },
         {
             id: 'color',
             header: t('col_color', 'Color'),
             cell: ({ row }) => (
-                <span>
-                    {row.original.color_id ?? row.original.raw_color_name ?? (
-                        <span className="text-muted-foreground">-</span>
+                <div className="text-xs">
+                    <p>
+                        {row.original.color_name_full ??
+                            row.original.color_variants?.color_name_en ??
+                            row.original.color_id ??
+                            row.original.raw_color_name ??
+                            '-'}
+                    </p>
+                    {row.original.base_color && (
+                        <p className="text-muted-foreground text-[10px]">base: {row.original.base_color}</p>
                     )}
-                </span>
+                    {row.original.color_variants?.pantone_code && (
+                        <p className="font-mono text-[10px] text-muted-foreground">
+                            #{row.original.color_variants.pantone_code}
+                        </p>
+                    )}
+                </div>
             ),
-            meta: { label: 'Color' },
+            meta: { label: 'Color', width: '180px' },
         },
         {
-            id: 'trial_no',
-            accessorKey: 'trial_no',
-            header: t('col_trial', 'Trial'),
+            id: 'submit_date',
+            accessorKey: 'submit_date',
+            header: t('col_submit', 'Submit'),
             cell: ({ getValue }) => {
-                const v = getValue() as number | null
-                return v ? <span className="text-xs">{v}st</span> : <span className="text-muted-foreground">-</span>
+                const v = getValue() as string | null
+                return (
+                    <span className="text-xs cell-mono text-muted-foreground">
+                        {v ? formatDate(v) : '-'}
+                    </span>
+                )
             },
-            meta: { label: 'Trial', align: 'center' },
+            meta: { label: 'Submit', width: '90px' },
+        },
+        {
+            id: 'trial',
+            header: t('col_trial', 'Trial #'),
+            cell: ({ row }) => {
+                const note = row.original.current_trial_note
+                const no = row.original.trial_no
+                if (note) {
+                    return <span className="text-xs truncate block max-w-[260px]" title={note}>{note}</span>
+                }
+                return no ? (
+                    <span className="text-xs">{no}회차</span>
+                ) : (
+                    <span className="text-muted-foreground">-</span>
+                )
+            },
+            meta: { label: 'Trial #', width: '260px' },
+        },
+        {
+            id: 'approval_code',
+            accessorKey: 'approval_code',
+            header: t('col_approval_code', 'APV Code'),
+            cell: ({ getValue }) => (
+                <span className="text-xs font-mono">{(getValue() as string | null) ?? '-'}</span>
+            ),
+            meta: { label: 'Approval Code', width: '90px' },
         },
         {
             id: 'approval_date',
@@ -315,6 +408,17 @@ export default function StdListPage() {
                     data={rows}
                     columns={columns}
                     getRowId={(r) => String(r.std_id)}
+                    getRowClassName={(r) => {
+                        if (r.status === 'APPROVED' && isExpired(r.approval_date)) return 'row-gray'
+                        if (r.status === 'APPROVED') return 'row-yellow'
+                        if (r.status === 'OBSOLETE' || r.status === 'EXPIRED') return 'row-gray'
+                        if (r.status === 'PENDING' || r.status === 'SUBMITTED') return 'row-white'
+                        return ''
+                    }}
+                    pagination="virtual"
+                    rowHeight={56}
+                    enableExcelExport
+                    excelFilename="std-list"
                 />
             )}
 

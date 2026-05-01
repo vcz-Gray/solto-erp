@@ -363,24 +363,66 @@ export const upsertFds = createAction(
 
 export const getColorStandards = createAction(
   { requiredRoles: ['admin', 'executive', 'mk_order', 'development', 'vn_pdt_mk'] },
-  async (input: { status?: string; mill?: string; expiring_only?: boolean }) => {
+  async (input: {
+    status?: string
+    mill?: string
+    expiring_only?: boolean
+    season_code?: string
+    season_suffix?: string
+    item_id?: string
+    color_id?: string
+    search?: string
+  }) => {
     const supabase = await createServerSupabaseClient()
     let query = supabase
       .from('color_standards')
-      .select('*')
+      .select(`*,
+               items!color_standards_item_id_fkey ( common_name ),
+               color_variants!color_standards_color_id_fkey ( color_name_en, pantone_code )`)
       .is('deleted_at', null)
-      .order('approval_date', { ascending: false, nullsFirst: false })
+      .order('registered_date', { ascending: false, nullsFirst: false })
     if (input.status) query = query.eq('status', input.status)
     if (input.mill) query = query.eq('mill', input.mill)
+    if (input.season_code) query = query.eq('season_code', input.season_code)
+    if (input.season_suffix) query = query.eq('season_suffix', input.season_suffix)
+    if (input.item_id) query = query.eq('item_id', input.item_id)
+    if (input.color_id) query = query.eq('color_id', input.color_id)
     if (input.expiring_only) {
       const fourYearsAgo = new Date()
       fourYearsAgo.setFullYear(fourYearsAgo.getFullYear() - 4)
       query = query.lt('approval_date', fourYearsAgo.toISOString().slice(0, 10))
     }
-    const { data, error } = await query.limit(500)
+    if (input.search) {
+      const s = input.search
+      query = query.or(`item_name_full.ilike.%${s}%,color_name_full.ilike.%${s}%,raw_color_name.ilike.%${s}%`)
+    }
+    const { data, error } = await query.limit(2000)
     if (error) throw error
     return data ?? []
   }
+)
+
+// Carry-Over 자동 감지 — D09e §6.3
+export const checkCarryOver = createAction(
+  { requiredRoles: ['admin', 'executive', 'mk_order', 'development', 'vn_pdt_mk'] },
+  async (input: { item_id: string; color_id: string; current_season?: string }) => {
+    const supabase = await createServerSupabaseClient()
+    const { data, error } = await supabase
+      .from('color_standards')
+      .select('std_id, season_code, season_suffix, registered_date, status, approval_date')
+      .eq('item_id', input.item_id)
+      .eq('color_id', input.color_id)
+      .eq('status', 'APPROVED')
+      .is('deleted_at', null)
+      .order('approval_date', { ascending: false, nullsFirst: false })
+      .limit(5)
+    if (error) throw error
+    const rows = data ?? []
+    const filtered = input.current_season
+      ? rows.filter((r) => r.season_code !== input.current_season)
+      : rows
+    return { has_carry_over: filtered.length > 0, candidates: filtered }
+  },
 )
 
 export const upsertColorStd = createAction(
