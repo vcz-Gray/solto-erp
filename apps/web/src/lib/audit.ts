@@ -51,7 +51,7 @@ export async function logAudit(entry: AuditEntry): Promise<void> {
  */
 export interface OrderEvent {
   order_id: string
-  event_type: 'CREATED' | 'UPDATED' | 'STATUS_CHANGED' | 'PI_ISSUED' | 'PI_EMAIL_SENT' | 'PI_CANCELLED' | 'STPO_CREATED' | 'CANCELLED' | 'CONFIRMED'
+  event_type: 'CREATED' | 'UPDATED' | 'STATUS_CHANGED' | 'PI_ISSUED' | 'PI_EMAIL_SENT' | 'PI_CANCELLED' | 'STPO_CREATED' | 'CANCELLED' | 'CONFIRMED' | 'SHIPPED_WITHOUT_STD'
   user_id?: string | null
   from_status?: string | null
   to_status?: string | null

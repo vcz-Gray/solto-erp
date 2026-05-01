@@ -661,9 +661,165 @@ export default function WeeklyPage() {
                 },
                 meta: { label: t('col_updated', 'Updated'), width: '140px' },
             },
+
+            // ─── D04e §2 신규 8필드 (PDF 풀스캔 결과) ───
+            {
+                id: 'of_mois',
+                accessorKey: 'of_mois',
+                header: t('col_of_mois', 'OF Mois'),
+                cell: ({ getValue }) => (
+                    <span className="text-xs cell-mono">
+                        {(getValue() as string | null) ?? '-'}
+                    </span>
+                ),
+                meta: {
+                    label: t('col_of_mois', 'OF Mois'),
+                    width: '80px',
+                    align: 'center',
+                    editable: true,
+                    editType: 'text',
+                },
+            },
+            {
+                id: 'mk_registered_at',
+                accessorKey: 'mk_registered_at',
+                header: t('col_mk_registered', 'MK Reg.'),
+                cell: ({ getValue }) => {
+                    const v = getValue() as string | null;
+                    return (
+                        <span className="text-xs cell-mono text-muted-foreground">
+                            {v ? formatDateTime(v).slice(0, 10) : '-'}
+                        </span>
+                    );
+                },
+                meta: {
+                    label: t('col_mk_registered', 'MK Registered'),
+                    width: '110px',
+                    editable: true,
+                    editType: 'date',
+                },
+            },
+            {
+                id: 'std_status',
+                accessorKey: 'std_status',
+                header: t('col_std', 'STD'),
+                cell: ({ getValue }) => {
+                    const v = (getValue() as string | null) ?? null;
+                    if (!v) return <span className="text-xs text-muted-foreground">-</span>;
+                    const cls =
+                        v === 'APPROVED'
+                            ? 'badge-status bg-green-100 text-green-700'
+                            : v === 'PENDING'
+                              ? 'badge-status bg-yellow-100 text-yellow-700'
+                              : 'badge-status bg-red-100 text-red-700';
+                    const label = v === 'APPROVED' ? '✓' : v === 'PENDING' ? '…' : '✗';
+                    return <span className={cls} title={v}>{label}</span>;
+                },
+                meta: { label: t('col_std', 'STD'), width: '60px', align: 'center' },
+            },
+            {
+                id: 'shipped_without_std',
+                accessorKey: 'shipped_without_std',
+                header: t('col_no_cert_ship', 'No-STD Ship'),
+                cell: ({ getValue }) => {
+                    const v = getValue() as boolean | null;
+                    return v ? (
+                        <span className="badge-status bg-red-100 text-red-700" title="미 인증 발송">
+                            ⚠
+                        </span>
+                    ) : (
+                        <span className="text-xs text-muted-foreground">-</span>
+                    );
+                },
+                meta: {
+                    label: t('col_no_cert_ship', 'Shipped without STD'),
+                    width: '90px',
+                    align: 'center',
+                },
+            },
+            {
+                id: 'add_coh_code',
+                accessorKey: 'add_coh_code',
+                header: t('col_add_coh', 'AD-COH'),
+                cell: ({ getValue }) => {
+                    const v = getValue() as string | null;
+                    return v ? (
+                        <span className="text-xs font-mono text-red-600">{v}</span>
+                    ) : (
+                        <span className="text-xs text-muted-foreground">-</span>
+                    );
+                },
+                meta: {
+                    label: t('col_add_coh', 'AD-COH (Coach)'),
+                    width: '110px',
+                    editable: true,
+                    editType: 'text',
+                },
+            },
+            {
+                id: 'bulk_status',
+                accessorKey: 'bulk_status',
+                header: t('col_bulk_status', 'Bulk'),
+                cell: ({ getValue }) => {
+                    const v = (getValue() as string | null) ?? 'BULK';
+                    const cls =
+                        v === 'NO_BULK'
+                            ? 'badge-status bg-gray-200 text-gray-700'
+                            : v === 'SAMPLE_ONLY'
+                              ? 'badge-status bg-blue-100 text-blue-700'
+                              : 'text-xs text-muted-foreground';
+                    return (
+                        <span className={cls}>
+                            {v === 'NO_BULK' ? 'NO BULK' : v === 'SAMPLE_ONLY' ? 'SAMPLE' : '-'}
+                        </span>
+                    );
+                },
+                meta: { label: t('col_bulk_status', 'Bulk Status'), width: '90px', align: 'center' },
+            },
+            {
+                id: 'custom_note_1',
+                accessorFn: (row) =>
+                    (row.custom_notes as Record<string, unknown> | null)?.note_1 ?? null,
+                header: t('col_custom_1', 'Note 1'),
+                cell: ({ getValue }) => (
+                    <span className="text-xs text-pink-600">
+                        {(getValue() as string | null) ?? '-'}
+                    </span>
+                ),
+                meta: { label: t('col_custom_1', 'User Note 1'), width: '120px' },
+            },
+            {
+                id: 'custom_note_2',
+                accessorFn: (row) =>
+                    (row.custom_notes as Record<string, unknown> | null)?.note_2 ?? null,
+                header: t('col_custom_2', 'Note 2'),
+                cell: ({ getValue }) => (
+                    <span className="text-xs text-pink-600">
+                        {(getValue() as string | null) ?? '-'}
+                    </span>
+                ),
+                meta: { label: t('col_custom_2', 'User Note 2'), width: '120px' },
+            },
         ],
         [t],
     );
+
+    // ─── 행 색상 자동 매핑 (D08e §3) ───
+    const getRowClassName = (row: WeeklyOrderRow): string => {
+        // 1순위: 사용자 명시 색상
+        const override = row.row_color_override;
+        if (override) return `row-${override.toLowerCase()}`;
+        // 2순위: bulk_status (NO_BULK)
+        if (row.bulk_status === 'NO_BULK') return 'row-gray';
+        // 3순위: AD-COH 그라디언트
+        if (row.add_coh_code) return 'row-gradient-green';
+        // 4순위: SP의 display_color (MK 그룹별 표시)
+        if (row.sp_display_color) return `row-${row.sp_display_color.toLowerCase()}`;
+        // 5순위: 미 인증 발송 빨강 배경
+        if (row.shipped_without_std) return 'row-red-soft';
+        // 기본: YELLOW (활성)
+        return 'row-yellow';
+    };
 
     // ─── 우클릭 메뉴 ───
     const contextMenu: ContextMenuEntry<WeeklyOrderRow>[] = [
@@ -809,6 +965,7 @@ export default function WeeklyPage() {
                 data={orders}
                 columns={columns}
                 getRowId={(o) => o.order_id}
+                getRowClassName={getRowClassName}
                 pagination="virtual"
                 rowHeight={36}
                 enableRowSelection

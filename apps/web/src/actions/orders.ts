@@ -23,6 +23,8 @@ export interface WeeklyOrderRow extends SalesOrderRow {
   item_name: string | null
   color_name: string | null
   factory_name: string | null
+  /** SP 마스터의 display_color — 위클리 행 배경 자동 매핑 */
+  sp_display_color: string | null
 }
 
 // ============================================================
@@ -60,7 +62,7 @@ export const getWeeklyOrders = createAction(
       .from('sales_orders')
       .select(
         `*,
-         business_partners:sp_id ( kr_display_name, legal_name ),
+         business_partners:sp_id ( kr_display_name, legal_name, display_color ),
          items:item_id ( common_name ),
          color_variants:color_id ( color_name_en, color_name_zh_cn ),
          factory_details:factory_id ( factory_name )`,
@@ -93,7 +95,7 @@ export const getWeeklyOrders = createAction(
 
     type Row = NonNullable<typeof data>[number]
     const orders: WeeklyOrderRow[] = (data ?? []).map((r: Row) => {
-      const bp = r.business_partners as { kr_display_name?: string; legal_name?: string } | null
+      const bp = r.business_partners as { kr_display_name?: string; legal_name?: string; display_color?: string } | null
       const item = r.items as { common_name?: string } | null
       const cv = r.color_variants as { color_name_en?: string; color_name_zh_cn?: string } | null
       const fac = r.factory_details as { factory_name?: string } | null
@@ -106,6 +108,7 @@ export const getWeeklyOrders = createAction(
       return {
         ...masked,
         sp_name: bp?.kr_display_name ?? bp?.legal_name ?? null,
+        sp_display_color: bp?.display_color ?? null,
         item_name: item?.common_name ?? null,
         color_name: cv?.color_name_en ?? cv?.color_name_zh_cn ?? null,
         factory_name: fac?.factory_name ?? null,
@@ -157,6 +160,16 @@ const EDITABLE_FIELDS = new Set([
   'comments',
   'division',
   'order_priority',
+  // D04e §2 신규 8필드
+  'of_mois',
+  'mk_registered_at',
+  'std_status',
+  'shipped_without_std',
+  'add_coh_code',
+  'bulk_status',
+  'lead_time_weeks',
+  'row_color_override',
+  'custom_notes',
 ])
 
 export const updateOrder = createAction(
@@ -395,5 +408,111 @@ export const cancelOrder = createAction(
     })
     revalidatePath('/weekly')
     return { ok: true }
+  },
+)
+
+// ============================================================
+// STD 자동 매칭 — D08e §4
+// item_id × color_id로 color_standards 조회 → std_status 반환
+// ============================================================
+
+export const lookupStdStatus = createAction(
+  { requiredRoles: READ_ROLES },
+  async (input: { item_id: string; color_id: string }) => {
+    const supabase = getSupabase()
+    const { data, error } = await supabase
+      .from('color_standards')
+      .select('std_id, status, approval_date, season_code, current_trial_note')
+      .eq('item_id', input.item_id)
+      .eq('color_id', input.color_id)
+      .is('deleted_at', null)
+      .order('approval_date', { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle()
+    if (error) throw error
+
+    if (!data) {
+      return { std_status: 'MISSING' as const, std_id: null, approval_date: null, note: null }
+    }
+    const status = (data.status ?? '').toUpperCase()
+    if (status === 'APPROVED') {
+      return {
+        std_status: 'APPROVED' as const,
+        std_id: data.std_id,
+        approval_date: data.approval_date,
+        note: data.current_trial_note,
+      }
+    }
+    return {
+      std_status: 'PENDING' as const,
+      std_id: data.std_id,
+      approval_date: data.approval_date,
+      note: data.current_trial_note,
+    }
+  },
+)
+
+// ============================================================
+// 미 인증 발송 처리 — D08e §4
+// STD 미승인 상태에서 출하 진행 시 명시적 마킹
+// ============================================================
+
+export const markShippedWithoutStd = createAction(
+  { requiredRoles: WRITE_ROLES },
+  async (input: { order_id: string; reason: string }, ctx) => {
+    if (!input.reason?.trim()) {
+      throw new Error('REASON_REQUIRED: 미 인증 발송 사유를 입력해주세요')
+    }
+    const supabase = getSupabase()
+    const { error } = await supabase
+      .from('sales_orders')
+      .update({
+        shipped_without_std: true,
+        updated_at: new Date().toISOString(),
+        updated_by: ctx.userId ?? null,
+      })
+      .eq('order_id', input.order_id)
+    if (error) throw error
+
+    await logOrderEvent({
+      order_id: input.order_id,
+      event_type: 'SHIPPED_WITHOUT_STD',
+      user_id: ctx.userId ?? null,
+      notes: `미 인증 발송: ${input.reason}`,
+    })
+    await logAudit({
+      table_name: 'sales_orders',
+      record_id: input.order_id,
+      action: 'UPDATE',
+      user_id: ctx.userId ?? null,
+      before: { shipped_without_std: false },
+      after: { shipped_without_std: true, reason: input.reason },
+    })
+    revalidatePath('/weekly')
+    return { ok: true }
+  },
+)
+
+// ============================================================
+// 위험 발송 KPI — CEO 대시보드용
+// ============================================================
+
+export const getShippedWithoutStdKpi = createAction(
+  { requiredRoles: ['admin', 'executive', 'mk_order', 'coach_order'] },
+  async (input: { from?: string; to?: string }) => {
+    const supabase = getSupabase()
+    let q = supabase
+      .from('sales_orders')
+      .select('order_id, brand, sp_id, item_id, color_id, order_qty_m, actual_ship_date', {
+        count: 'exact',
+      })
+      .eq('shipped_without_std', true)
+      .is('deleted_at', null)
+    if (input.from) q = q.gte('actual_ship_date', input.from)
+    if (input.to) q = q.lte('actual_ship_date', input.to)
+    const { data, error, count } = await q
+    if (error) throw error
+    const total_qty = (data ?? []).reduce((s, r) => s + Number(r.order_qty_m ?? 0), 0)
+    return { count: count ?? 0, total_qty, items: data ?? [] }
   },
 )
