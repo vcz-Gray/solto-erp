@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   CircleDot,
 } from 'lucide-react'
+import { RiskShipmentKpi } from '@/components/dashboard/risk-shipment-kpi'
 
 export default function DashboardPage() {
   const d = MOCK_DASHBOARD
@@ -56,6 +57,8 @@ export default function DashboardPage() {
           accent="violet"
         />
       </div>
+
+      <RiskShipmentKpi />
 
       <div className="grid gap-5 lg:grid-cols-2">
         {/* 브랜드별 마진 */}
