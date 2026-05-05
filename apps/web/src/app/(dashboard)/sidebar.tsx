@@ -440,7 +440,11 @@ function SidebarGroup({
     const tMenu = useT('menu');
     const hasActiveChild = group.items.some((item) => item.href === activeHref);
     const [isOpen, setIsOpen] = useState(group.defaultOpen ?? hasActiveChild);
-    const groupLabel = tMenu(group.labelKey, group.enLabel);
+    const menuLabel = (key: string, fallback: string) => {
+        const value = tMenu(key, fallback);
+        return value.startsWith('menu.') ? fallback : value;
+    };
+    const groupLabel = menuLabel(group.labelKey, group.enLabel);
 
     return (
         <div className={collapsed ? 'mb-0.5' : 'mb-2'}>
@@ -490,7 +494,7 @@ function SidebarGroup({
                                     className={`h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-white/40'}`}
                                     strokeWidth={isActive ? 2 : 1.5}
                                 />
-                                {!collapsed && <span>{tMenu(item.labelKey, item.enLabel)}</span>}
+                                {!collapsed && <span>{menuLabel(item.labelKey, item.enLabel)}</span>}
                             </Link>
                         );
 
@@ -499,7 +503,7 @@ function SidebarGroup({
                             <Tooltip key={item.href}>
                                 <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
                                 <TooltipContent side="right" sideOffset={8}>
-                                    {tMenu(item.labelKey, item.enLabel)}
+                                    {menuLabel(item.labelKey, item.enLabel)}
                                 </TooltipContent>
                             </Tooltip>
                         ) : (

@@ -291,7 +291,6 @@ function StatusStamp({ status, signaturePath }: { status: string; signaturePath:
     })
 
     if (status === 'APPROVED' && signedUrl) {
-        // eslint-disable-next-line @next/next/no-img-element
         return <img src={signedUrl} alt="signature" className="h-10 w-auto opacity-80" />
     }
     if (status === 'APPROVED') {

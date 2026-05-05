@@ -1,0 +1,470 @@
+import 'server-only'
+
+import * as XLSX from 'xlsx'
+import { createServiceRoleClient } from '@solto/supabase/admin'
+
+const STORAGE_BUCKET = 'po-files'
+const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses'
+const DEFAULT_MODEL = 'gpt-5.5'
+
+type SupabaseAdmin = ReturnType<typeof createServiceRoleClient>
+
+interface RawParseLine {
+  line_number?: number
+  raw_description?: string
+  description?: string
+  raw_color?: string | null
+  color?: string | null
+  raw_qty?: number | string | null
+  qty?: number | string | null
+  quantity?: number | string | null
+  raw_unit_price?: number | string | null
+  unit_price?: number | string | null
+  currency?: string | null
+  raw_currency?: string | null
+  division?: string | null
+  extracted_division?: string | null
+  delivery_date?: string | null
+  destination?: string | null
+  extracted_thickness?: string | null
+  extracted_backing?: string | null
+}
+
+interface RawParseResult {
+  po_number?: string | null
+  sp_name?: string | null
+  brand?: string | null
+  detected_language?: string | null
+  currency?: string | null
+  parse_confidence?: number | null
+  lines?: RawParseLine[]
+}
+
+interface ParseLine {
+  line_number: number
+  raw_description: string
+  raw_color: string | null
+  raw_qty: number | null
+  raw_unit_price: number | null
+  raw_currency: string | null
+  matched_item_id: string | null
+  matched_item_name: string | null
+  match_confidence: number
+  match_method: 'EXACT' | 'ALIAS' | 'EMBEDDING' | 'NONE'
+  matched_color_id: string | null
+  matched_color_name: string | null
+  color_confidence: number
+  suggestions: { item_id: string; item_name: string; similarity: number; match_reason: string }[]
+  extracted_division: string | null
+  extracted_thickness: string | null
+  extracted_backing: string | null
+  warnings: { type: string; message: string }[]
+}
+
+function modelName() {
+  return process.env.OPENAI_MODEL ?? DEFAULT_MODEL
+}
+
+async function appendLog(
+  supabase: SupabaseAdmin,
+  poFileId: string,
+  stage: string,
+  level: 'info' | 'warn' | 'error',
+  message: string,
+  detail?: Record<string, unknown>,
+) {
+  try {
+    await supabase.rpc('append_po_log', {
+      p_po_file_id: poFileId,
+      p_stage: stage,
+      p_level: level,
+      p_message: message.slice(0, 1000),
+      p_detail: detail ? JSON.parse(JSON.stringify(detail)) : null,
+    })
+  } catch {
+    // Logging must not block parsing.
+  }
+}
+
+async function markFailed(supabase: SupabaseAdmin, poFileId: string, message: string) {
+  await appendLog(supabase, poFileId, 'FAILED', 'error', message)
+  await supabase
+    .from('po_files')
+    .update({
+      status: 'FAILED',
+      error_message: message.slice(0, 500),
+      parse_finished_at: new Date().toISOString(),
+    })
+    .eq('po_file_id', poFileId)
+}
+
+function parseNumber(value: unknown): number | null {
+  if (value == null || value === '') return null
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  const parsed = Number(String(value).replace(/[$,\s]/g, ''))
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function cleanCellValue(value: unknown): string {
+  if (value == null) return ''
+  return String(value)
+    .replace(/<rPh\b[^>]*>[\s\S]*?<\/rPh>/gi, '')
+    .replace(/<phoneticPr\b[^>]*\/?>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .trim()
+}
+
+function spreadsheetText(bytes: Uint8Array, filename: string): string {
+  const workbook = XLSX.read(bytes, { type: 'array', cellDates: true, cellText: false })
+  const sheetName = workbook.SheetNames[0]
+  const sheet = sheetName ? workbook.Sheets[sheetName] : null
+  if (!sheet) return `[FILE: ${filename}]\n`
+
+  const rows = XLSX.utils.sheet_to_json(sheet, {
+    header: 1,
+    raw: false,
+    defval: '',
+  }) as unknown[][]
+
+  const lines = rows
+    .slice(0, 220)
+    .map((row) => row.slice(0, 32).map(cleanCellValue).join('\t'))
+    .filter((row) => row.trim().length > 0)
+
+  return `[FILE: ${filename}]\n${lines.join('\n')}`
+}
+
+function textFromBytes(bytes: Uint8Array, filename: string): string {
+  const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 160_000))
+  return `[FILE: ${filename}]\n${text}`
+}
+
+function buildPrompt(filename: string) {
+  return `You are a Purchase Order parser for Solto ERP, a synthetic leather fabric trading company.
+The PO may be in English, Chinese, Korean, or Vietnamese.
+
+Important:
+- "sp_name" means the buyer/customer that issued the PO or owns the order.
+- Do not use SOLTO, SOLTO INDUSTRIES, supplier, vendor, seller, shipper, or manufacturer names as sp_name.
+- In JS/MMK style order sheets, JS CORPORATION is the customer and SOLTO INDUSTRIES is the supplier.
+
+Extract a single JSON object with this exact schema. Return JSON only, no markdown:
+{
+  "po_number": string | null,
+  "sp_name": string | null,
+  "brand": "MK" | "COACH" | "KS" | "DOMESTIC" | null,
+  "detected_language": "en" | "zh_cn" | "zh_tw" | "ko" | "vi",
+  "currency": "USD" | "KRW" | "VND" | null,
+  "parse_confidence": number,
+  "lines": [
+    {
+      "line_number": number,
+      "raw_description": string,
+      "raw_color": string | null,
+      "raw_qty": number,
+      "raw_unit_price": number | null,
+      "raw_currency": "USD" | "KRW" | "VND" | null,
+      "delivery_date": string | null,
+      "destination": string | null,
+      "extracted_division": "OUTLET" | "MAINLINE" | null,
+      "extracted_thickness": string | null,
+      "extracted_backing": string | null
+    }
+  ]
+}
+
+Brand inference: PO# starting with MK/MKTE means MK, RMPO/T- prefix means COACH, KS- means KS, otherwise DOMESTIC.
+Be conservative. Do not invent missing quantities, prices, colors, or delivery dates.
+File name: ${filename}`
+}
+
+async function callOpenAI(input: { filename: string; mimeType: string; bytes: Uint8Array; text?: string }) {
+  const apiKey = process.env.OPENAI_API_KEY
+  if (!apiKey) throw new Error('OPENAI_API_KEY is not configured')
+
+  const content =
+    input.text != null
+      ? [
+          { type: 'input_text', text: buildPrompt(input.filename) },
+          { type: 'input_text', text: input.text },
+        ]
+      : [
+          { type: 'input_text', text: buildPrompt(input.filename) },
+          {
+            type: 'input_file',
+            filename: input.filename,
+            file_data: `data:${input.mimeType};base64,${Buffer.from(input.bytes).toString('base64')}`,
+          },
+        ]
+
+  const response = await fetch(OPENAI_RESPONSES_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: modelName(),
+      input: [{ role: 'user', content }],
+    }),
+  })
+
+  if (!response.ok) {
+    const body = await response.text()
+    throw new Error(`OpenAI Responses API error ${response.status}: ${body.slice(0, 500)}`)
+  }
+
+  const payload = (await response.json()) as {
+    output_text?: string
+    output?: Array<{ content?: Array<{ text?: string }> }>
+    usage?: { input_tokens?: number; output_tokens?: number }
+  }
+  const text =
+    payload.output_text ??
+    payload.output
+      ?.flatMap((item) => item.content ?? [])
+      .map((content) => content.text ?? '')
+      .join('\n') ??
+    ''
+
+  const jsonText = text.replace(/^```json\s*|\s*```$/g, '').trim()
+  return {
+    raw: JSON.parse(jsonText) as RawParseResult,
+    usage: payload.usage,
+  }
+}
+
+function tokenSimilarity(a: string, b: string): number {
+  const aa = new Set(a.toLowerCase().split(/\s+/).filter(Boolean))
+  const bb = new Set(b.toLowerCase().split(/\s+/).filter(Boolean))
+  if (aa.size === 0 || bb.size === 0) return 0
+  const inter = new Set([...aa].filter((x) => bb.has(x)))
+  const union = new Set([...aa, ...bb])
+  return inter.size / union.size
+}
+
+async function normalize(supabase: SupabaseAdmin, raw: RawParseResult) {
+  const spName = raw.sp_name?.trim() || null
+  let spId: string | null = null
+  let spConfidence = 0
+
+  if (spName) {
+    const { data } = await supabase
+      .from('business_partners')
+      .select('bp_id, kr_display_name, legal_name')
+      .or(`legal_name.ilike.%${spName}%,kr_display_name.ilike.%${spName}%`)
+      .limit(1)
+      .maybeSingle()
+    if (data) {
+      spId = data.bp_id
+      spConfidence = 0.85
+    }
+  }
+
+  const lines: ParseLine[] = []
+  for (const line of raw.lines ?? []) {
+    const rawDescription = String(line.raw_description ?? line.description ?? '').trim()
+    if (!rawDescription) continue
+
+    const rawColor = (line.raw_color ?? line.color ?? null) ? String(line.raw_color ?? line.color) : null
+    let matchedItemId: string | null = null
+    let matchedItemName: string | null = null
+    let matchConfidence = 0
+    let matchMethod: ParseLine['match_method'] = 'NONE'
+    const suggestions: ParseLine['suggestions'] = []
+
+    const { data: aliasRow } = await supabase
+      .from('item_aliases')
+      .select('item_id, alias_name, items:item_id(common_name)')
+      .ilike('alias_name', rawDescription)
+      .limit(1)
+      .maybeSingle()
+
+    if (aliasRow) {
+      matchedItemId = aliasRow.item_id
+      matchedItemName = (aliasRow.items as { common_name?: string } | null)?.common_name ?? null
+      matchConfidence = 0.95
+      matchMethod = 'ALIAS'
+    }
+
+    if (!matchedItemId) {
+      const query = rawDescription.split(/\s+/).slice(0, 4).join('%')
+      const { data: similarItems } = await supabase
+        .from('items')
+        .select('item_id, common_name')
+        .ilike('common_name', `%${query}%`)
+        .limit(8)
+
+      for (const item of similarItems ?? []) {
+        const similarity = tokenSimilarity(rawDescription, item.common_name ?? '')
+        suggestions.push({
+          item_id: item.item_id,
+          item_name: item.common_name ?? '',
+          similarity,
+          match_reason: 'token overlap',
+        })
+      }
+
+      suggestions.sort((a, b) => b.similarity - a.similarity)
+      const top = suggestions[0]
+      if (top) {
+        matchConfidence = top.similarity
+        if (top.similarity >= 0.85) {
+          matchedItemId = top.item_id
+          matchedItemName = top.item_name
+          matchMethod = 'EMBEDDING'
+        }
+      }
+    }
+
+    let matchedColorId: string | null = null
+    let matchedColorName: string | null = null
+    let colorConfidence = 0
+    if (rawColor && matchedItemId) {
+      const { data: color } = await supabase
+        .from('color_variants')
+        .select('color_id, color_name_en, color_name_zh_cn')
+        .eq('item_id', matchedItemId)
+        .or(`color_name_en.ilike.%${rawColor}%,color_name_zh_cn.ilike.%${rawColor}%`)
+        .limit(1)
+        .maybeSingle()
+      if (color) {
+        matchedColorId = color.color_id
+        matchedColorName = color.color_name_en ?? color.color_name_zh_cn
+        colorConfidence = 0.95
+      }
+    }
+
+    const warnings: ParseLine['warnings'] = []
+    if (matchConfidence < 0.85) {
+      warnings.push({ type: 'LOW_CONFIDENCE', message: `Item match ${(matchConfidence * 100).toFixed(0)}%` })
+    }
+
+    lines.push({
+      line_number: Number(line.line_number) || lines.length + 1,
+      raw_description: rawDescription,
+      raw_color: rawColor,
+      raw_qty: parseNumber(line.raw_qty ?? line.qty ?? line.quantity),
+      raw_unit_price: parseNumber(line.raw_unit_price ?? line.unit_price),
+      raw_currency: (line.raw_currency ?? line.currency ?? raw.currency ?? null) as string | null,
+      matched_item_id: matchedItemId,
+      matched_item_name: matchedItemName,
+      match_confidence: matchConfidence,
+      match_method: matchMethod,
+      matched_color_id: matchedColorId,
+      matched_color_name: matchedColorName,
+      color_confidence: colorConfidence,
+      suggestions: suggestions.slice(0, 3),
+      extracted_division: (line.extracted_division ?? line.division ?? null) as string | null,
+      extracted_thickness: line.extracted_thickness ?? null,
+      extracted_backing: line.extracted_backing ?? null,
+      warnings,
+    })
+  }
+
+  return {
+    header: {
+      sp_id: spId,
+      sp_name: spName,
+      sp_confidence: spConfidence,
+      po_number: raw.po_number ?? null,
+      brand: raw.brand ?? null,
+      detected_language: raw.detected_language ?? 'en',
+    },
+    lines,
+  }
+}
+
+export async function processPoFile(poFileId: string, forceMethod?: string) {
+  const supabase = createServiceRoleClient()
+
+  try {
+    const { data: poFile, error: fileError } = await supabase
+      .from('po_files')
+      .select('po_file_id, original_filename, file_format, storage_path')
+      .eq('po_file_id', poFileId)
+      .single()
+    if (fileError || !poFile) throw new Error(`PO file not found: ${poFileId}`)
+
+    await supabase
+      .from('po_files')
+      .update({
+        status: 'PARSING',
+        error_message: null,
+        parse_started_at: new Date().toISOString(),
+        parse_finished_at: null,
+        processing_log: [],
+      })
+      .eq('po_file_id', poFileId)
+
+    await appendLog(supabase, poFileId, 'STORAGE_FETCH', 'info', 'Fetching file...', {
+      filename: poFile.original_filename,
+    })
+
+    const { data: blob, error: downloadError } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .download(poFile.storage_path)
+    if (downloadError || !blob) throw new Error(`Storage download failed: ${downloadError?.message}`)
+
+    const bytes = new Uint8Array(await blob.arrayBuffer())
+    const format = poFile.file_format
+    const filename = poFile.original_filename
+    const mimeType = blob.type || 'application/octet-stream'
+
+    await appendLog(supabase, poFileId, 'AI_PARSE', 'info', `Parsing with ${modelName()}...`, {
+      runtime: 'vercel-serverless',
+      format,
+    })
+
+    const text =
+      format === 'XLS' || format === 'XLSX' || format === 'CSV'
+        ? spreadsheetText(bytes, filename)
+        : format === 'EMAIL'
+          ? textFromBytes(bytes, filename)
+          : undefined
+
+    const { raw, usage } = await callOpenAI({ filename, mimeType, bytes, text })
+
+    await appendLog(supabase, poFileId, 'NORMALIZE', 'info', 'Normalizing parsed lines...')
+    const { header, lines } = await normalize(supabase, raw)
+    const confidence =
+      raw.parse_confidence ??
+      (lines.length > 0 ? lines.reduce((sum, line) => sum + line.match_confidence, 0) / lines.length : 0)
+
+    const result = {
+      status: 'PARSED',
+      parse_method: forceMethod ?? 'OPENAI',
+      parse_confidence: confidence,
+      header,
+      lines,
+      errors: [],
+      llm_usage: {
+        input_tokens: usage?.input_tokens ?? 0,
+        output_tokens: usage?.output_tokens ?? 0,
+        model: modelName(),
+      },
+    }
+
+    await supabase
+      .from('po_files')
+      .update({
+        status: 'PARSED',
+        parse_method: result.parse_method,
+        parse_confidence: confidence,
+        parse_result: result as never,
+        line_count: lines.length,
+        sp_id: header.sp_id,
+        brand: header.brand,
+        error_message: null,
+        parse_finished_at: new Date().toISOString(),
+      })
+      .eq('po_file_id', poFileId)
+
+    await appendLog(supabase, poFileId, 'COMPLETE', 'info', 'Done', { line_count: lines.length })
+    return result
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    await markFailed(supabase, poFileId, message)
+    throw error
+  }
+}

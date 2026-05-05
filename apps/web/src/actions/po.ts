@@ -12,6 +12,8 @@ import { createServiceRoleClient } from '@solto/supabase/admin';
 import { logAudit } from '@/lib/audit';
 import { getConnectionStatus } from '@/lib/gmail-tokens';
 import { revalidatePath } from 'next/cache';
+import { processPoFile } from '@/lib/po-parser';
+import { createHash } from 'crypto';
 
 const STORAGE_BUCKET = 'po-files';
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
@@ -240,6 +242,7 @@ export const uploadPoFile = createAction(
             contentBase64: string; // 클라이언트에서 base64 인코딩 (FormData 직접 처리 어려움 우회)
             sp_id?: string | null;
             brand?: string | null;
+            autoParse?: boolean;
         },
         ctx,
     ) => {
@@ -299,10 +302,12 @@ export const uploadPoFile = createAction(
             comment: 'PO file uploaded manually',
         });
 
-        // Edge Function 비동기 트리거 (fire-and-forget) — 결과는 Realtime으로
-        void triggerParse(row.po_file_id).catch((e) =>
-            console.error('[uploadPoFile] parse trigger failed:', e),
-        );
+        if (input.autoParse !== false) {
+            // Edge Function 비동기 트리거 (fire-and-forget) — 결과는 Realtime으로
+            void triggerParse(row.po_file_id).catch((e) =>
+                console.error('[uploadPoFile] parse trigger failed:', e),
+            );
+        }
 
         revalidatePath('/po');
         return row;
@@ -455,6 +460,12 @@ export const deletePo = createAction(
  * 절대 throw하지 않음 — 호출자가 fire-and-forget으로 부른다.
  */
 async function triggerParse(po_file_id: string, force_method?: string): Promise<void> {
+    if (process.env.PO_PARSER_RUNTIME !== 'supabase-edge') {
+        await processPoFile(po_file_id, force_method);
+        revalidatePath('/po');
+        return;
+    }
+
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!supabaseUrl || !serviceKey) {
@@ -472,6 +483,13 @@ async function triggerParse(po_file_id: string, force_method?: string): Promise<
         });
         if (!res.ok) {
             const text = await res.text();
+            if (res.status === 404) {
+                await markPoError(
+                    po_file_id,
+                    'Supabase Edge Function po-llm-parser was not found. Unset PO_PARSER_RUNTIME=supabase-edge or deploy the function.',
+                );
+                return;
+            }
             await markPoError(
                 po_file_id,
                 `Edge function returned ${res.status}: ${text.slice(0, 300)}`,
@@ -561,12 +579,77 @@ function generateOrderId(): string {
     return `SO-${yyyy}-${ts}${rand}`;
 }
 
+function normalizePartnerName(value: string) {
+    return value.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
+}
+
+function generateBpId(name: string) {
+    const slug = name
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 12);
+    const digest = createHash('sha1').update(name.toUpperCase()).digest('hex').slice(0, 5).toUpperCase();
+    return `BP-${slug || 'PO'}-${digest}`.slice(0, 20);
+}
+
+async function resolvePoBusinessPartner(
+    supabase: ReturnType<typeof getSupabase>,
+    input: { sp_id?: string | null; sp_name?: string | null },
+) {
+    if (input.sp_id) {
+        const { data, error } = await supabase
+            .from('business_partners')
+            .select('bp_id')
+            .eq('bp_id', input.sp_id)
+            .maybeSingle();
+        if (error) throw error;
+        if (data?.bp_id) return data.bp_id;
+    }
+
+    const spName = input.sp_name?.trim();
+    if (!spName) throw new Error('MISSING_SP: 거래선명이 필요합니다.');
+
+    const normalizedInput = normalizePartnerName(spName);
+    const { data: candidates, error: candidateError } = await supabase
+        .from('business_partners')
+        .select('bp_id, legal_name, kr_display_name')
+        .limit(1000);
+    if (candidateError) throw candidateError;
+
+    const match = (candidates ?? []).find((candidate) => {
+        const legal = normalizePartnerName(candidate.legal_name ?? '');
+        const display = normalizePartnerName(candidate.kr_display_name ?? '');
+        return legal === normalizedInput || display === normalizedInput;
+    });
+    if (match?.bp_id) return match.bp_id;
+
+    const bpId = generateBpId(spName);
+    const { data: inserted, error: insertError } = await supabase
+        .from('business_partners')
+        .insert({
+            bp_id: bpId,
+            bp_type: 'CUSTOMER',
+            bp_level: 'ENTITY',
+            legal_name: spName.slice(0, 300),
+            kr_display_name: spName.slice(0, 100),
+            country: 'KR',
+            currency: 'USD',
+            status: 'ACTIVE',
+        })
+        .select('bp_id')
+        .single();
+    if (insertError) throw insertError;
+    return inserted.bp_id;
+}
+
 export const confirmPoToWeekly = createAction(
     { requiredRoles: PO_ROLES },
     async (
         input: {
             po_file_id: string;
-            sp_id: string;
+            sp_id?: string | null;
+            sp_name?: string | null;
             brand: string;
             po_number: string;
             lines: ConfirmLine[];
@@ -575,19 +658,23 @@ export const confirmPoToWeekly = createAction(
         ctx,
     ) => {
         const supabase = getSupabase();
+        const spId = await resolvePoBusinessPartner(supabase, {
+            sp_id: input.sp_id,
+            sp_name: input.sp_name,
+        });
 
         // 중복 PO 검사
         if (!input.overwrite_duplicate) {
             const { data: dup } = await supabase
                 .from('sales_orders')
                 .select('order_id')
-                .eq('sp_id', input.sp_id)
+                .eq('sp_id', spId)
                 .eq('po_number', input.po_number)
                 .limit(1)
                 .maybeSingle();
             if (dup) {
                 throw new Error(
-                    `DUPLICATE_PO: PO ${input.po_number} (${input.sp_id}) already exists`,
+                    `DUPLICATE_PO: PO ${input.po_number} (${spId}) already exists`,
                 );
             }
         }
@@ -613,7 +700,7 @@ export const confirmPoToWeekly = createAction(
             if (!sellingPrice || sellingPrice <= 0) {
                 const priceRes = await getActivePrice({
                     item_id: line.item_id,
-                    bp_id: input.sp_id,
+                    bp_id: spId,
                     qty_m: line.qty,
                     incoterm: undefined,
                     price_list_type: 'SELLING',
@@ -632,7 +719,7 @@ export const confirmPoToWeekly = createAction(
             const { error: insErr } = await supabase.from('sales_orders').insert({
                 order_id: orderId,
                 brand: input.brand,
-                sp_id: input.sp_id,
+                sp_id: spId,
                 item_id: line.item_id,
                 color_id: line.color_id,
                 po_number: input.po_number,
@@ -671,7 +758,7 @@ export const confirmPoToWeekly = createAction(
                     item_id: line.item_id,
                     alias_type: 'PO',
                     context_type: 'SP',
-                    context_id: input.sp_id,
+                    context_id: spId,
                 });
             }
 
@@ -700,7 +787,7 @@ export const confirmPoToWeekly = createAction(
                 status: 'CONFIRMED',
                 confirmed_by: ctx.userId ?? null,
                 confirmed_at: new Date().toISOString(),
-                sp_id: input.sp_id,
+                sp_id: spId,
                 brand: input.brand,
                 line_count: input.lines.length,
             })

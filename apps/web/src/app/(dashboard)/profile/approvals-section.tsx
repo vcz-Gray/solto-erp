@@ -93,7 +93,6 @@ function SignatureBlock({ t }: { t: ReturnType<typeof useT> }) {
 
             <div className="rounded-md border p-4 flex items-center gap-4">
                 {sig?.signed_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
                     <img src={sig.signed_url} alt="signature" className="h-16 w-auto" />
                 ) : (
                     <div className="h-16 w-32 border-2 border-dashed rounded flex items-center justify-center text-xs text-muted-foreground">

@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Search, X } from 'lucide-react'
+import { ExternalLink, Search, X } from 'lucide-react'
 import { searchColors } from '@/actions/po'
 import { useT } from '@/i18n/use-t'
 
@@ -47,6 +47,11 @@ export function ColorSearchModal({
       return r.data as ColorHit[]
     },
   })
+
+  const params = new URLSearchParams()
+  if (q.trim()) params.set('q', q.trim())
+  if (itemId) params.set('item_id', itemId)
+  const masterHref = `/master/colors${params.size > 0 ? `?${params.toString()}` : ''}`
 
   if (!open) return null
 
@@ -108,12 +113,35 @@ export function ColorSearchModal({
               ))}
             </ul>
           ) : q.length > 0 ? (
-            <div className="text-center py-8 text-muted-foreground text-sm">{t('no_results', 'No matches.')}</div>
+            <div className="flex flex-col items-center gap-3 py-8 text-center text-sm">
+              <p className="text-muted-foreground">{t('no_results', 'No matches.')}</p>
+              <a
+                href={masterHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="erp-btn-secondary inline-flex items-center gap-1.5"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                {t('open_color_master', 'Open Color Master')}
+              </a>
+            </div>
           ) : (
             <div className="text-center py-8 text-muted-foreground text-sm">
               {t('search_hint', 'Type to search colors.')}
             </div>
           )}
+        </div>
+        <div className="flex items-center justify-between border-t px-4 py-3 text-xs text-muted-foreground">
+          <span>{t('color_master_hint', 'Missing color? Register it under the selected item, then search again.')}</span>
+          <a
+            href={masterHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-primary hover:underline"
+          >
+            <ExternalLink className="h-3 w-3" />
+            {t('open_master', 'Open master')}
+          </a>
         </div>
       </div>
     </div>

@@ -1,14 +1,24 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
-import { getItems, getItemDetail } from '@/actions/master-data'
+import { getItems, getItemDetail, importItemsFromExcel } from '@/actions/master-data'
 import { useAction } from '@/lib/use-action'
 import type { Tables } from '@solto/supabase'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Upload } from 'lucide-react'
 
 type Item = Tables<'items'>
+type ImportResult = {
+  filename: string
+  sheets: string[]
+  itemsImported: number
+  colorsImported: number
+  aliasesImported: number
+  skippedRows: number
+  errors: string[]
+}
 
 const MATERIAL_OPTIONS = ['all', 'PVC', 'PU', 'GP4'] as const
 const STATUS_OPTIONS = ['all', 'ACTIVE', 'INACTIVE', 'DISCONTINUED'] as const
@@ -18,16 +28,43 @@ const STATUS_BADGE: Record<string, string> = {
   DISCONTINUED: 'badge-red',
 }
 
+const EXCEL_ACCEPT = '.xlsx,.xls,.xlsm,.csv'
+const MAX_IMPORT_SIZE = 25 * 1024 * 1024
+const DEFAULT_PAGE_SIZE = 100
+const PAGE_SIZE_OPTIONS = [50, 100, 200, 500] as const
+
+async function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = reader.result
+      if (typeof result !== 'string') {
+        reject(new Error('FileReader result not string'))
+        return
+      }
+      const commaIndex = result.indexOf(',')
+      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result)
+    }
+    reader.onerror = () => reject(reader.error ?? new Error('FileReader error'))
+    reader.readAsDataURL(file)
+  })
+}
+
 export default function MasterItemsPage() {
   const t = useT('master_items')
-  const [search, setSearch] = useState('')
+  const searchParams = useSearchParams()
+  const importInputRef = useRef<HTMLInputElement>(null)
+  const [search, setSearch] = useState(searchParams.get('q') ?? '')
   const [materialFilter, setMaterialFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null)
+  const [importSummary, setImportSummary] = useState<ImportResult | null>(null)
+  const [importError, setImportError] = useState<string | null>(null)
 
   const { data: listData, loading: listLoading, error: listError, execute: fetchList } = useAction(getItems, {
-    initialInput: {},
-    autoFetch: true,
+    autoFetch: false,
   })
 
   useEffect(() => {
@@ -35,18 +72,75 @@ export default function MasterItemsPage() {
       search: search || undefined,
       material_type: materialFilter !== 'all' ? materialFilter : undefined,
       status: statusFilter !== 'all' ? statusFilter : undefined,
+      page,
+      pageSize,
     })
-  }, [search, materialFilter, statusFilter])
+  }, [search, materialFilter, statusFilter, page, pageSize, fetchList])
 
   const { data: detail, loading: detailLoading, execute: fetchDetail } = useAction(getItemDetail)
+  const { loading: importLoading, execute: runImport } = useAction(importItemsFromExcel)
 
   const handleSelectItem = (item: Item) => {
     setSelectedItemId(item.item_id)
     fetchDetail({ item_id: item.item_id })
   }
 
+  const refreshList = (nextPage = page) => fetchList({
+    search: search || undefined,
+    material_type: materialFilter !== 'all' ? materialFilter : undefined,
+    status: statusFilter !== 'all' ? statusFilter : undefined,
+    page: nextPage,
+    pageSize,
+  })
+
+  const handleImportFile = async (file: File | undefined) => {
+    if (!file) return
+    if (importInputRef.current) importInputRef.current.value = ''
+    setImportError(null)
+    setImportSummary(null)
+
+    if (file.size > MAX_IMPORT_SIZE) {
+      setImportError(t('import_too_large', 'Excel file exceeds 25MB.'))
+      return
+    }
+
+    const contentBase64 = await fileToBase64(file)
+    const result = await runImport({ filename: file.name, contentBase64 })
+    if (!result) {
+      setImportError(t('import_failed', 'Import failed. Check server logs for details.'))
+      return
+    }
+
+    setImportSummary(result)
+    setPage(1)
+    await refreshList(1)
+  }
+
   const items = listData?.items ?? []
   const total = listData?.total ?? 0
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const pageStart = total === 0 ? 0 : (page - 1) * pageSize + 1
+  const pageEnd = Math.min(total, page * pageSize)
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value)
+    setPage(1)
+  }
+
+  const handleMaterialFilterChange = (value: string) => {
+    setMaterialFilter(value)
+    setPage(1)
+  }
+
+  const handleStatusFilterChange = (value: string) => {
+    setStatusFilter(value)
+    setPage(1)
+  }
+
+  const handlePageSizeChange = (value: string) => {
+    setPageSize(Number(value))
+    setPage(1)
+  }
 
   const columns = useMemo<ErpColumnDef<Item>[]>(
     () => [
@@ -121,10 +215,49 @@ export default function MasterItemsPage() {
         </div>
         <div className="flex gap-2">
           <button className="erp-btn-primary">{t('new_item', '+ Add item')}</button>
-          <button className="erp-btn-secondary">{t('import_excel', 'Import Excel')}</button>
+          <span className="erp-btn-secondary inline-flex items-center gap-1.5 text-xs pointer-events-none">
+            {t('ai_parse_enabled', 'AI parse')}
+          </span>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept={EXCEL_ACCEPT}
+            className="hidden"
+            onChange={(event) => handleImportFile(event.target.files?.[0])}
+          />
+          <button
+            type="button"
+            className="erp-btn-secondary inline-flex items-center gap-1.5"
+            disabled={importLoading}
+            onClick={() => importInputRef.current?.click()}
+          >
+            {importLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+            {importLoading ? t('importing_excel', 'Importing...') : t('import_excel', 'Import Excel')}
+          </button>
           <button className="erp-btn-secondary">{t('export_excel', 'Export Excel')}</button>
         </div>
       </div>
+
+      {(importSummary || importError) && (
+        <div className={`card-elevated p-4 text-sm ${importError || (importSummary?.errors.length ?? 0) > 0 ? 'border-red-200 bg-red-50 text-danger' : 'border-green-200 bg-green-50 text-green-800'}`}>
+          {importError ? (
+            importError
+          ) : importSummary ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="font-medium">
+                {importSummary.errors.length > 0
+                  ? t('import_done_with_errors', 'Excel import finished with errors')
+                  : t('import_done', 'Excel import complete')}
+              </span>
+              <span>{t('import_items_count', 'Items: {n}', { n: importSummary.itemsImported })}</span>
+              <span>{t('import_colors_count', 'Colors: {n}', { n: importSummary.colorsImported })}</span>
+              <span>{t('import_aliases_count', 'Aliases: {n}', { n: importSummary.aliasesImported })}</span>
+              <span>{t('import_skipped_count', 'Skipped: {n}', { n: importSummary.skippedRows })}</span>
+              {importSummary.errors.length > 0 && <span>{importSummary.errors.join(', ')}</span>}
+            </div>
+          ) : null}
+        </div>
+      )}
 
       {listError && (
         <div className="card-elevated p-4 border-red-200 bg-red-50 text-danger text-sm">
@@ -148,17 +281,27 @@ export default function MasterItemsPage() {
                   type="text"
                   placeholder={t('search_placeholder', 'Search by name/code...')}
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => handleSearchChange(e.target.value)}
                   className="erp-input flex-1 max-w-sm"
                 />
-                <select value={materialFilter} onChange={(e) => setMaterialFilter(e.target.value)} className="erp-select">
+                <select value={materialFilter} onChange={(e) => handleMaterialFilterChange(e.target.value)} className="erp-select">
                   {MATERIAL_OPTIONS.map((m) => (
                     <option key={m} value={m}>{m === 'all' ? t('filter_material', 'Material') : m}</option>
                   ))}
                 </select>
-                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="erp-select">
+                <select value={statusFilter} onChange={(e) => handleStatusFilterChange(e.target.value)} className="erp-select">
                   {STATUS_OPTIONS.map((s) => (
                     <option key={s} value={s}>{s === 'all' ? t('filter_status', 'Status') : s}</option>
+                  ))}
+                </select>
+                <select
+                  value={pageSize}
+                  onChange={(e) => handlePageSizeChange(e.target.value)}
+                  className="erp-select"
+                  aria-label={t('page_size_label', 'Rows per page')}
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>{t('page_size_option', '{n} rows', { n: size })}</option>
                   ))}
                 </select>
               </>
@@ -169,9 +312,34 @@ export default function MasterItemsPage() {
               rowCount: (n) => t('count_total', '{n}', { n }),
             }}
             footerExtra={
-              <span className="text-xs text-muted-foreground">
-                {listLoading ? t('count_loading', 'Loading...') : t('count_total', '{n}', { n: total })}
-              </span>
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span>
+                  {listLoading
+                    ? t('count_loading', 'Loading...')
+                    : t('count_page_range', '{start}-{end} of {total}', { start: pageStart, end: pageEnd, total })}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="erp-btn-secondary h-8 px-3 text-xs"
+                    disabled={listLoading || page <= 1}
+                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  >
+                    {t('page_prev', 'Prev')}
+                  </button>
+                  <span className="min-w-16 text-center">
+                    {t('page_indicator', '{page} / {totalPages}', { page, totalPages })}
+                  </span>
+                  <button
+                    type="button"
+                    className="erp-btn-secondary h-8 px-3 text-xs"
+                    disabled={listLoading || page >= totalPages}
+                    onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                  >
+                    {t('page_next', 'Next')}
+                  </button>
+                </div>
+              </div>
             }
           />
         </div>

@@ -15,6 +15,44 @@ type FlatMessages = Record<string, string>
 type NestedMessages = { [key: string]: string | NestedMessages }
 
 const CACHE_TTL_MS = 5 * 60 * 1000
+const INLINE_FALLBACK_NAMESPACES = [
+  'ai_assistant',
+  'auth',
+  'backing',
+  'bs',
+  'codes',
+  'common',
+  'dashboard',
+  'debit_notes',
+  'dtp',
+  'film',
+  'fin_receivables',
+  'header',
+  'i18n_admin',
+  'invoice',
+  'labels',
+  'master_colors',
+  'master_items',
+  'master_prices',
+  'master_suppliers',
+  'menu',
+  'ml_inventory',
+  'nc',
+  'notifications_page',
+  'org_chart',
+  'pi',
+  'po',
+  'po_parse',
+  'product_codes',
+  'product_codes_queue',
+  'profile',
+  'shipment',
+  'stpo',
+  'tests',
+  'trials',
+  'user_mgmt',
+  'weekly',
+] as const
 
 interface CacheEntry {
   version: number
@@ -82,11 +120,15 @@ export async function getMessages(locale: Locale): Promise<NestedMessages> {
     Date.now() - cached.loadedAt < CACHE_TTL_MS
   if (cached && fresh) return cached.messages
 
-  // locale === 'en'은 DB hit 불필요 — useT/getT가 코드 내 영어 fallback을 그대로 사용
+  // locale === 'en'은 DB hit 불필요 — useT/getT가 코드 내 영어 fallback을 그대로 사용.
+  // next-intl은 namespace 자체가 없으면 렌더 중 MISSING_MESSAGE를 로깅하므로
+  // 사용 중인 namespace shell만 제공하고 개별 key는 useT/getT fallback으로 처리한다.
   if (locale === 'en') {
-    const empty: NestedMessages = {}
-    cache.set(locale, { version: currentVersion, loadedAt: Date.now(), messages: empty })
-    return empty
+    const namespaceShell = Object.fromEntries(
+      INLINE_FALLBACK_NAMESPACES.map((namespace) => [namespace, {}]),
+    ) as NestedMessages
+    cache.set(locale, { version: currentVersion, loadedAt: Date.now(), messages: namespaceShell })
+    return namespaceShell
   }
 
   try {
