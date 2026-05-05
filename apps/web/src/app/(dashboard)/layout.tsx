@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
-import { Sidebar } from './sidebar';
-import { Header } from './header';
+import { Sidebar } from '@/app/(dashboard)/sidebar';
+import { Header } from '@/app/(dashboard)/header';
 import { createServerSupabaseClient } from '@solto/supabase/server';
 import type { Database } from '@solto/supabase';
 import { getDevAuthRole, isDevAuthBypassEnabled } from '@/lib/dev-auth';

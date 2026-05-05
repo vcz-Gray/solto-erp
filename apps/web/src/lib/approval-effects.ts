@@ -1,6 +1,6 @@
 import 'server-only'
 import { createServiceRoleClient } from '@solto/supabase/admin'
-import type { ApprovalTargetType } from './approval-constants'
+import type { ApprovalTargetType } from '@/lib/approval-constants'
 
 type Supabase = ReturnType<typeof createServiceRoleClient>
 

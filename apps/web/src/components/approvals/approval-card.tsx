@@ -14,7 +14,7 @@ import {
     withdrawApproval,
 } from '@/actions/approvals'
 import { getSignatureSignedUrl } from '@/actions/approval-config'
-import { ApprovalSubmitModal } from './approval-submit-modal'
+import { ApprovalSubmitModal } from '@/components/approvals/approval-submit-modal'
 
 interface Step {
     step_id: number

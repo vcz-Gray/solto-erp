@@ -3,7 +3,7 @@ import { createServerSupabaseClient } from '@solto/supabase/server'
 import { createServiceRoleClient } from '@solto/supabase/admin'
 import type { Database } from '@solto/supabase/types'
 import { getT } from '@/i18n/use-t';
-import { UsersAdminClient } from './users-admin-client'
+import { UsersAdminClient } from '@/app/(dashboard)/admin/users/users-admin-client'
 
 type UserRow = Database['public']['Tables']['user_profiles']['Row']
 

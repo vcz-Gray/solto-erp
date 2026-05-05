@@ -534,7 +534,7 @@ export const getPoFileSignedUrl = createAction(
 // 파싱 결과 확정 → 위클리(sales_orders) 반영 — D09 §2.5/2.6
 // ──────────────────────────────────────────────────────────
 
-import { getActivePrice } from './master-data';
+import { getActivePrice } from '@/actions/master-data';
 import { logOrderEvent } from '@/lib/audit';
 
 export interface ConfirmLine {

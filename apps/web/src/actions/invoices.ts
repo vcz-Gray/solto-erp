@@ -8,7 +8,7 @@
 import { createAction } from '@/lib/action-wrapper'
 import { createServiceRoleClient } from '@solto/supabase/admin'
 import { logAudit, logOrderEvent } from '@/lib/audit'
-import { getActivePrice } from './master-data'
+import { getActivePrice } from '@/actions/master-data'
 import { revalidatePath } from 'next/cache'
 
 const PI_ROLES = ['admin', 'executive', 'mk_order', 'coach_order', 'accounting']

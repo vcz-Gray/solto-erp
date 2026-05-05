@@ -10,7 +10,7 @@ import {
   BUYING_PRICE_VISIBLE_ROLES,
   AuthError,
 } from '@solto/shared'
-import { getDevAuthRole } from './dev-auth'
+import { getDevAuthRole } from '@/lib/dev-auth'
 
 /**
  * 현재 사용자의 컨텍스트를 반환

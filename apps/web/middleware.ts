@@ -2,7 +2,7 @@ import { createMiddlewareClient } from '@solto/supabase/middleware'
 import type { Database } from '@solto/supabase/types'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-import { getDevAuthRole, isDevAuthBypassEnabled } from './src/lib/dev-auth'
+import { getDevAuthRole, isDevAuthBypassEnabled } from '@/lib/dev-auth'
 
 // ============================================================
 // Rate Limiting (D10 §1.1 Layer 1)

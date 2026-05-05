@@ -16,7 +16,7 @@ import {
 import { Zap, Plus, AlertTriangle } from 'lucide-react'
 import { formatDate, formatNumber } from '@solto/shared'
 import { getShipments } from '@/actions/logistics'
-import { AutoBookingModal } from './auto-booking-modal'
+import { AutoBookingModal } from '@/app/(dashboard)/shipment/auto-booking-modal'
 
 type ShipmentRow = {
     shipment_id: string

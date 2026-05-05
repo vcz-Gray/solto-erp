@@ -9,7 +9,7 @@
  */
 
 import { createServiceRoleClient } from '@solto/supabase/admin'
-import type { Locale } from './request'
+import type { Locale } from '@/i18n/request'
 
 type FlatMessages = Record<string, string>
 type NestedMessages = { [key: string]: string | NestedMessages }

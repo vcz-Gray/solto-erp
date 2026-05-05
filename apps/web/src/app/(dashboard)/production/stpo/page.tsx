@@ -16,7 +16,7 @@ import { Plus, AlertTriangle } from 'lucide-react'
 import { formatDate, formatNumber } from '@solto/shared'
 import { getProductionOrders } from '@/actions/production'
 import { ML_NEGOTIABLE_THRESHOLD_M } from '@/lib/production-constants'
-import { CreateStpoModal } from './create-stpo-modal'
+import { CreateStpoModal } from '@/app/(dashboard)/production/stpo/create-stpo-modal'
 
 type StpoRow = {
     po_id: string

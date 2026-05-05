@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { createServerSupabaseClient } from '@solto/supabase/server'
 import { createServiceRoleClient } from '@solto/supabase/admin'
 import { getT } from '@/i18n/use-t';
-import { I18nAdminClient } from './i18n-admin-client'
+import { I18nAdminClient } from '@/app/(dashboard)/admin/i18n/i18n-admin-client'
 import type { Database } from '@solto/supabase/types'
 
 export default async function I18nAdminPage() {

@@ -1,9 +1,9 @@
 import 'server-only'
 import path from 'node:path'
 import { Font, renderToBuffer } from '@react-pdf/renderer'
-import { PiPdfDocument, type PiPdfData } from './pi-template'
-import { StpoPdfDocument, type StpoPdfData } from './stpo-template'
-import { InvoicePdfDocument, type InvoicePdfData } from './invoice-template'
+import { PiPdfDocument, type PiPdfData } from '@/lib/pdf/pi-template'
+import { StpoPdfDocument, type StpoPdfData } from '@/lib/pdf/stpo-template'
+import { InvoicePdfDocument, type InvoicePdfData } from '@/lib/pdf/invoice-template'
 
 let fontsRegistered = false
 function ensureFontsRegistered() {
