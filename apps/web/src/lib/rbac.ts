@@ -10,6 +10,7 @@ import {
   BUYING_PRICE_VISIBLE_ROLES,
   AuthError,
 } from '@solto/shared'
+import { getDevAuthRole } from './dev-auth'
 
 /**
  * 현재 사용자의 컨텍스트를 반환
@@ -33,11 +34,13 @@ export async function getUserContext(): Promise<UserContext> {
     .eq('id', user.id)
     .single<ProfileRow>()
 
-  if (!profile || !profile.is_active) {
+  const devRole = getDevAuthRole()
+
+  if ((!profile || !profile.is_active) && !devRole) {
     throw new AuthError('INACTIVE_USER')
   }
 
-  const role = profile.role as string
+  const role = devRole || (profile?.role as string) || 'viewer'
   const allowedBrands = ROLE_BRAND_ACCESS[role] ?? []
 
   return {
@@ -45,10 +48,10 @@ export async function getUserContext(): Promise<UserContext> {
     email: user.email ?? '',
     role,
     allowedBrands,
-    departmentId: profile.department_id,
-    location: (profile.location as 'KR' | 'VN') || 'KR',
-    locale: profile.locale || 'ko',
-    timezone: profile.timezone || 'Asia/Seoul',
+    departmentId: profile?.department_id ?? null,
+    location: (profile?.location as 'KR' | 'VN') || 'KR',
+    locale: profile?.locale || 'ko',
+    timezone: profile?.timezone || 'Asia/Seoul',
     canViewMargin: MARGIN_VISIBLE_ROLES.includes(role),
     canViewBuyingPrice: BUYING_PRICE_VISIBLE_ROLES.includes(role),
     canViewSellingPrice: BUYING_PRICE_VISIBLE_ROLES.includes(role),

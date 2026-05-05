@@ -17,6 +17,10 @@ import { useLocale, useTranslations as nextUseTranslations } from 'next-intl'
 import { getLocale, getTranslations as nextGetTranslations } from 'next-intl/server'
 
 type TParams = Record<string, string | number | Date>
+type TranslationWithHas = {
+  (key: string, params?: Record<string, never>): string
+  has?: (key: string) => boolean
+}
 
 function interpolate(template: string, params?: TParams): string {
   if (!params) return template
@@ -39,6 +43,9 @@ export function useT(namespace?: string): TFn {
       return interpolate(englishFallback ?? key, params)
     }
     try {
+      if ((tInternal as TranslationWithHas).has?.(key) === false) {
+        return interpolate(englishFallback ?? key, params)
+      }
       const result = tInternal(key, params as Record<string, never>)
       const fullKey = namespace ? `${namespace}.${key}` : key
       // next-intl이 키를 그대로 반환했으면 누락 → fallback 사용
@@ -63,6 +70,9 @@ export async function getT(namespace?: string): Promise<TFn> {
 
   return (key, englishFallback, params) => {
     try {
+      if ((tInternal as TranslationWithHas).has?.(key) === false) {
+        return interpolate(englishFallback ?? key, params)
+      }
       const result = tInternal(key, params as Record<string, never>)
       const fullKey = namespace ? `${namespace}.${key}` : key
       if (result === fullKey || result === key || result === '') {

@@ -297,6 +297,7 @@ export function ErpDataTable<T>({
   footerExtra,
   labels = {},
 }: ErpDataTableProps<T>) {
+  const dndContextId = React.useId()
   // URL prefix (urlSync=true일 때 빈 문자열, 문자열이면 그 값)
   const urlPrefix = typeof urlSync === 'string' ? `${urlSync}_` : ''
   const urlEnabled = !!urlSync
@@ -771,6 +772,7 @@ export function ErpDataTable<T>({
         onKeyDown={enableKeyboardNav ? handleKeyDown : undefined}
       >
         <DndContext
+          id={dndContextId}
           sensors={sensors}
           collisionDetection={closestCenter}
           onDragOver={handleColumnDragOver}

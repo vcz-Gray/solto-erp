@@ -3,6 +3,7 @@ import { Sidebar } from './sidebar';
 import { Header } from './header';
 import { createServerSupabaseClient } from '@solto/supabase/server';
 import type { Database } from '@solto/supabase';
+import { getDevAuthRole, isDevAuthBypassEnabled } from '@/lib/dev-auth';
 
 /**
  * Dashboard Layout
@@ -17,6 +18,8 @@ import type { Database } from '@solto/supabase';
  */
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
     const supabase = await createServerSupabaseClient();
+    const devAuthBypass = isDevAuthBypassEnabled();
+    const devRole = getDevAuthRole();
     const {
         data: { user },
     } = await supabase.auth.getUser();
@@ -32,10 +35,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
         .eq('id', user.id)
         .single<ProfileRow>();
 
-    if (!profile?.is_active) redirect('/pending');
+    if (!profile?.is_active && !devAuthBypass) redirect('/pending');
 
-    const userRole = profile.role ?? 'viewer';
-    const userName = profile.display_name ?? user.email ?? 'User';
+    const userRole = devRole ?? profile?.role ?? 'viewer';
+    const userName = profile?.display_name ?? user.email ?? 'User';
 
     return (
         <div className="flex h-screen overflow-hidden">

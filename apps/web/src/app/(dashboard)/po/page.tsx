@@ -323,11 +323,11 @@ export default function PoPage() {
       />
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <KpiCard label={t('count_pending', 'Pending')} value={(counts?.PENDING ?? 0).toLocaleString()} tone="warning" />
-        <KpiCard label={t('count_parsing', 'Parsing')} value={(counts?.PARSING ?? 0).toLocaleString()} tone="info" />
-        <KpiCard label={t('count_parsed', 'Parsed')} value={(counts?.PARSED ?? 0).toLocaleString()} tone="success" />
-        <KpiCard label={t('count_confirmed', 'Confirmed')} value={(counts?.CONFIRMED ?? 0).toLocaleString()} tone="success" />
-        <KpiCard label={t('count_failed', 'Failed')} value={(counts?.FAILED ?? 0).toLocaleString()} tone="danger" />
+        <KpiCard label={t('label_pending', 'Pending')} value={(counts?.PENDING ?? 0).toLocaleString()} tone="warning" />
+        <KpiCard label={t('label_parsing', 'Parsing')} value={(counts?.PARSING ?? 0).toLocaleString()} tone="info" />
+        <KpiCard label={t('label_parsed', 'Parsed')} value={(counts?.PARSED ?? 0).toLocaleString()} tone="success" />
+        <KpiCard label={t('label_confirmed', 'Confirmed')} value={(counts?.CONFIRMED ?? 0).toLocaleString()} tone="success" />
+        <KpiCard label={t('label_failed', 'Failed')} value={(counts?.FAILED ?? 0).toLocaleString()} tone="danger" />
       </div>
 
       <ErpDataTable
@@ -424,4 +424,3 @@ export default function PoPage() {
     </div>
   )
 }
-

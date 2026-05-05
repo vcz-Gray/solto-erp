@@ -2,6 +2,7 @@ import { createMiddlewareClient } from '@solto/supabase/middleware'
 import type { Database } from '@solto/supabase/types'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
+import { getDevAuthRole, isDevAuthBypassEnabled } from './src/lib/dev-auth'
 
 // ============================================================
 // Rate Limiting (D10 §1.1 Layer 1)
@@ -63,6 +64,7 @@ function hasRouteAccess(role: string, pathname: string): boolean {
 // ============================================================
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl
+  const devAuthBypass = isDevAuthBypassEnabled()
 
   // 0. Maintenance Mode (D10 §26)
   if (MAINTENANCE_MODE && !pathname.startsWith('/maintenance') && !pathname.startsWith('/api/health')) {
@@ -105,16 +107,16 @@ export async function middleware(req: NextRequest) {
     .eq('id', user.id)
     .single<ProfileRow>()
 
-  if (!profile?.is_active) {
+  if (!profile?.is_active && !devAuthBypass) {
     return NextResponse.redirect(new URL('/pending', req.url))
   }
 
   // 5. MFA 정책
-  const mfaEnrolled = Boolean(profile.mfa_totp_enabled || profile.mfa_email_enabled)
-  const setupCompleted = Boolean(profile.mfa_setup_completed_at)
+  const mfaEnrolled = Boolean(profile?.mfa_totp_enabled || profile?.mfa_email_enabled)
+  const setupCompleted = Boolean(profile?.mfa_setup_completed_at)
   const isMfaPath = MFA_PATHS.some((p) => pathname.startsWith(p))
 
-  if (!isMfaPath) {
+  if (!devAuthBypass && !isMfaPath) {
     const mfaVerified = req.cookies.get('solto.mfa_verified')?.value === '1'
 
     // 첫 로그인 — MFA 초기 설정 화면 강제
@@ -131,13 +133,13 @@ export async function middleware(req: NextRequest) {
       return NextResponse.redirect(url)
     }
 
-    if (!mfaEnrolled && profile.mfa_required) {
+    if (!mfaEnrolled && profile?.mfa_required) {
       return NextResponse.redirect(new URL('/mfa/setup', req.url))
     }
   }
 
   // 6. 역할 기반 라우트 접근 제어
-  const userRole = profile.role || 'viewer'
+  const userRole = getDevAuthRole() || profile?.role || 'viewer'
   if (!hasRouteAccess(userRole, pathname)) {
     return new NextResponse('Forbidden', { status: 403 })
   }
