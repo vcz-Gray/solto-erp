@@ -294,3 +294,59 @@ PO# 형식은 SP별 다름:
 | 14 | invoice_lines (qty, compensation_qty, unit_price, amount) — `show_compensation_col`로 컬럼 수 |
 | 15 | entity 연락처 |
 | 16 | 결재 마지막 단계 서명 + 도장 이미지 |
+
+---
+
+## 7. PDF 풀스캔 cascade 보강 (1차→2차 누락 사실)
+
+### 7.1 인보이스 박스별 정밀 표기 (VNS-015)
+
+| 박스 | 신규 사실 | DB 매핑 |
+|------|---------|---------|
+| Box 3 | **"B/L Consignee:" 라벨로 분리** — 청구처(Account & Risk)와 다른 실제 수하인 별도 명시 | `invoices.bl_consignee_name`, `bl_consignee_address` |
+| Box 9 | 2줄 — 결제일("By T/T 90 days after shipment") + 인코텀즈("FOB HO CHI MINH") | `invoices.payment_term`, `payment_term_extra` |
+| Box 10 | 5줄 고정 — Company / Bank Name / ADD / A/C No / Swift Code | `invoices.beneficiary_*` |
+| Box 11 | "2026 APR PLAN" 자동 표기 (출하월 기준) | `invoices.plan_remark` |
+| Box 12 | Marks & Numbers 11항목 (PO#/PRD/MATERIAL/SIZE/COLOR/Q'TY/ROLL/N.W/G.W/ORIGIN/Shipping Mark) — Booking Request와 동일 | `invoices.marks_payload` JSONB |
+| Box 14 | Coach 인보이스만 **CM(Coach Material) + Tooling Cost** 컬럼 추가, 비어있을 때 "$ -" 표기 | `invoice_lines.cm_code`, `tooling_cost_usd` |
+| Box 15 | 작성자 이메일 (예: michael@solto.biz) | `invoices.issued_by_email` |
+| Box 16 | 서명 이미지 영역 | `invoices.signature_image_url` |
+
+### 7.2 Booking Request (VNS-006) 시각 룰
+
+- **빨강 강조 8셀**: Shipper / Consignee / WOVEN FABRIC / INV NO. / HSCODE(560394) / Shipping Mark `<SP명>` / FOB TERM / TELEX RELEASE/SURRENDER BILL
+- **B/L 3-way 토글**: Original / Surrender / SWB → `shipments.bl_type` ENUM
+- **Freight 2-way 토글**: Prepaid / Collect (FOB는 Collect 표준) → `shipments.freight_terms`
+- **Service 토글**: Port/Port vs Port/Door → `shipments.service_type`
+- **BL Nature Code**: 필리핀 통관 코드 ("24" = Bataan AFAB 자유무역지역) → `shipments.bl_nature_code`
+- **Final destination 메모**: 자유무역지역 명시 → `shipments.final_destination_note`
+
+### 7.3 Packing List (VNS-016)
+
+Commercial Invoice 16박스 헤더 그대로 + 11컬럼 라인 그리드:
+```
+PO ORDER │ CM │ COLOR │ ORDER QTY │ ROLL NO │ ROLL'S Q'TY (MTS) │ CPS (MTS)
+        │ TOTAL QTY │ N/W (KGS) │ G/W (KGS) │ ROLL Q'TY
+```
+
+- **CPS = Compensation** 결함분 보상 미터 (`shipment_lines.cps_qty_m`)
+- 롤 번호 사용자 입력 순서 보존 (자동 정렬 X) — `shipment_lines.roll_sequence`
+- TOTAL 행은 6개 합계 (ORDER/ROLL'S/CPS/TOTAL/N+G/ROLL_QTY) 자동
+- 마지막 잔량 롤은 발주량 채우는 작은 수량(예: 8m)
+
+### 7.4 CUT OFF (VNS-017) — 비정형 입력 + Tet
+
+VESSEL 시트들은 정형 테이블이 아닌 자유 텍스트 5필드 블록:
+```
+Vessel: <name + voyage_no + (Direct/Transit)>
+ETD HCM: <date>
+ETA <port_code>: <date>
+CFS CUT OFF: <time + date>
+POL: <port_code>
+```
+
+- **LCL/FCL 이중 컷오프**: LCL은 CFS 1개, FCL은 CY + SI/VGM 2개 — `vessel_schedule.cfs_cutoff_at` / `cy_cutoff_at` / `si_vgm_cutoff_at`
+- **Tet (베트남 설) Before/After 분리**: 명절 1~2주 항해 끊김 — `vessel_schedule.tet_phase` ENUM(BEFORE_TET/AFTER_TET/NORMAL)
+- **카톡 임베디드**: VN Sales가 카톡으로 받은 일정을 캡처해서 시트에 직접 붙여넣음. ERP는 텍스트 붙여넣기 또는 이미지 OCR로 처리 (`vessel_schedule_inbox` 큐)
+- **베트남어 메모 보존**: "tàu này dự kiến là tàu cuối trc tết"(설 전 마지막 배), "lịch sau tết"(설 이후 일정) — `vessel_schedule.local_note`
+- **POL 코드**: CAT LAI (VNCLI), ICD TRANSIMEX 등 항구 마스터 — `code_master.PORT_CODE`

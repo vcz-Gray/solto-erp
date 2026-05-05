@@ -217,36 +217,98 @@ MKD-015에서 확인한 FDS 구조:
 
 ### 6.1 STD 시스템 = `color_standards` 테이블 (MKD-006)
 
-**원천**: `MK STD list (메인).xls` 15시트 9000+ rows.
-- Sheet1: 아이템×컬러 STD 현황 + Skylar 코멘트 ("HOLIDAY'17 carry-over → too old please submit")
-- MK SIG STD list (2,693행) + STD (3,318행): 메인 컨펌 컬러 DB
-- comments (1,649행): 트라이얼 결과 누적
-- 발송기록 / 1st Bulk / Quality approval / PRINT / MEN'S / 변형(OUTLET/TROLLY/CANVAS_BACKING/SOFT_UNLINED/ULTRA_THIN)
+**원천**: `MK STD list (메인).xls` 15시트 누적 약 7,000행.
+
+**Sheet1 진짜 구조 — 10컬럼** (이전 분석에서 "80행×3컬럼"으로 잘못 추출됐던 것을 PDF 풀스캔으로 정정):
+
+| # | 컬럼 | 의미 |
+|---|------|------|
+| 1 | DATE | 등록일 (YY-M-D) |
+| 2 | SEASON | Holiday'17 / FALL'18 / SP'19 / TR'20 / NATIONAL AD 등 16+ |
+| 3 | ITEM NAME | 풀 표기 ("MK SIG COATED TWILL SM with outlet/off price backing") |
+| 4 | COLOR | 풀 표기 — base 명시 ("PALE BLUE (base: ADMIRAL)") |
+| 5 | Submit date | 제출일 |
+| 6 | Approval date | 승인일 |
+| 7 | Trial # | "3rd trial 'B' APPROVED" 같은 자유 메모 |
+| 8 | Approval Code | (대부분 빈칸) |
+| 9 | Approval Swatch | 승인 스와치 이미지 |
+| 10 | MILL | 컬럼명은 MILL이지만 실제로는 자유 메모 영역 |
+
+**행 색상 의미**:
+- 🟡 노랑 행 (~70%) = 활성 승인 STD
+- 🔘 회색 행 = 사용 중지/대체 (예: MK Sig Glossy coated twill 사용중지)
+- ⬜ 흰색 행 = 미승인/대기
+
+**ITEM NAME 30+ 변형** (단일 "MK SIG SM" 계열):
+- MK SIG COATED TWILL SM (MAINLINE) / MK SIG COATED TWILL SM with outlet/off price backing
+- MK Heritage Coated canvas / MK Sig Glossy coated twill (사용중지)
+- MK SIG SM/CANVAS BACKING (face = MAINLINE 동일) / MK SIG SOFT UNLINED SM / MK SIG ULTRA THIN SM
+- MK SIG NEW LOGO SIZE / MK SIG LOGO on a smooth patent PVC (under glass)
+- MK SIG RUBBER TEXTURE SM-REGULAR WEIGHT / MK BIAGIO SEMI LUX EM MK PEBBLE PVC (MAINLINE) / MK SIG SM UNDERGLASS PVC
+- (총 약 30개)
+
+→ ERP `items` 테이블에 단순 "MK SIG SM"으로 저장하면 안 됨. 풀 ITEM NAME 보존 + base_construction / size_class / backing / sub_line / special_feature로 분해.
 
 **필요 ERP 구조**:
-- `color_standards` 테이블 — `item_id × color_id × status (PENDING/SUBMITTED/APPROVED/REJECTED/EXPIRED/CARRY_OVER) × approval_date × approval_from × carry_over_from_season × variant_type × same_face_as`
+- `color_standards` 테이블 — 10컬럼 그대로 매핑 (item_name_full, color_name_full, base_color, season_code, season_suffix, registered_date, submit_date, approval_date, current_trial_note, approval_code, approval_swatch_url, status, notes/MILL)
 - 4년 경과 자동 EXPIRED 알림
 - 한국어 자동 요약(`mk_ny_comment_ko`) — INT-005 MK개발팀 #2 자동화
 
 **PI 발행 PENDING/STD 경고의 진짜 의미**:
 - 단순 status enum이 아니라 **`color_standards`에서 (item_id, color_id, APPROVED, NOT EXPIRED) 검색 → 없거나 too old면 경고**
 
-### 6.2 개발차트 = `development_charts` + `development_trials` (MKD-008/009)
+**SEASON 코드 + suffix 분리**:
+- 시즌 코드: Holiday'YY / FA'YY / SP'YY / TR(ANS)'YY / NATIONAL AD
+- Suffix: MAINLINE / OUTLET / PROJECTION / for Footwear
+→ `code_master.SEASON_CODE` + `season_suffix` 두 컬럼
+
+### 6.2 개발차트 = `development_charts` + `development_trials` (MKD-008/009/012)
 
 **원천**: `FA'26/SP'27 MK Development Chart.xlsx` 시즌별. 15컬럼:
-DATE / Season / PRINT(90도 회전 표기) / Requester / FDS / MKT / **PROJECTION (C/O 표기)** / ITEM NAME / QUALITY / COLOR NAME / 작업공장 / **COLOR STD (PANTONE)** / **ETD (1ST/2ND/3RD)** / **COMMENTS (다중 트라이얼)** / 내부코멘트
+DATE / Season / PRINT(컬러 스와치 이미지) / Requester / FDS / MKT / **PROJECTION (C/O 표기)** / ITEM NAME / QUALITY / COLOR NAME / 작업공장 / **COLOR STD (PANTONE)** / **ETD (1ST/2ND/3RD)** / **COMMENTS (다중 트라이얼)** / 내부코멘트
 
-**상태 카운터**: DROP/HOLD, PENDING TRIAL, SENT OUT, APPROVED + DEV totals (OUTLET/MAINLINE/Dev AW/COLOR DEV/DROP/TOTAL)
+**4단계 상태 색상** (행 배경색으로 표시):
+- 🔴 빨강 = DROP / HOLD (개발 중단/보류)
+- 🟣 보라 = PENDING TRIAL (트라이얼 대기)
+- 🟡 노랑 = SENT OUT (NY 본사로 발송 완료)
+- 🟢 초록 = APPROVED (최종 승인)
+
+→ `color_trials.status_color` ENUM('DROP_HOLD','PENDING_TRIAL','SENT_OUT','APPROVED').
+
+**4사업부 KPI** (차트 우측 상단 박스):
+- OUTLET DEV / MAINLINE DEV / Dev AW(Autumn-Winter) / CDLOD DEV / DROP / TOTAL
+→ `color_trials.division` ENUM('OUTLET','MAINLINE','AW','CDLOD').
+
+**PRINT 컬럼 = 컬러 스와치 이미지** (xlsx에서 손실, PDF 풀스캔에서 발견):
+- 각 행의 PRINT 셀에 작은 사각 이미지로 컬러 미리보기
+- → `color_trials.swatch_image_url` (Storage)
+
+**작업공정 컬럼 = PROTO vs MKT 단계 분리**:
+- `PROTO: SPC C1` (프로토타입 단계, C1=씨원 공장)
+- `MKT: BULK YS` (마켓 상품화 단계, YS=유성 공장)
+- 같은 컬러도 PROTO와 MKT에서 작업 공장이 다를 수 있음
+- → `proto_factory_code` + `mkt_factory_code` 별도 컬럼
+
+**Pantone 변경 추적**:
+- `LILAC/LT TONAL(#16-3904) 변경` 또는 `DEEP RED #19-1930 → #17-1522 (변경)` 형식
+- → `color_variants.previous_pantone` + `change_log` JSONB
 
 **다중 트라이얼 흐름**:
 ```
 1ST → "too pale, needs improved saturation" → 2ND → "NEW A/W will be passed" → 3RD → "✔ Approved"
 ```
 
+**ETD 컬럼 = 단순 날짜 아닌 events 배열**:
+ETD 셀에는 `1/14: APVD - 2nd trial`, `1ST : 11/25 to NYO`, `MKT : 11/14 SENT`, `TR26 C/O`, `DROP - NOT PROCEED`, `CANCEL` 같이 상태+날짜 조합이 들어간다 — 단일 DATE 컬럼으로 표현 불가, **events 테이블로 정형화 필요**.
+
+**내부코멘트 = MS 코멘트 위젯 스타일**:
+xlsx의 메모가 아니라 작성자 프로필 + 답글 트리 + Like 반응 + 해결 표시(취소선)를 갖춘 협업 위젯.
+
 **필요 ERP 구조**:
-- `development_charts` 테이블 (시즌×아이템×컬러×상태)
-- `development_trials` 테이블 (dev_id × trial_no × submit_date × comment_en × comment_ko × result)
-- 시즌별 카운터 dashboard (DROP/PENDING/SENT/APPROVED + DEV totals)
+- `color_trials` 테이블 (status_color / division / swatch_image_url / proto_factory_code / mkt_factory_code / previous_pantone / change_log)
+- `color_trial_events` 테이블 (trial_id × event_date × event_type ['SENT_TO_NY','APVD','DROP','CARRY_OVER',...] × trial_no × options × destination × notes_en × notes_ko)
+- `color_trial_comments` 테이블 (parent_id 답글 / reactions JSONB / resolved)
+- 시즌별 카운터 dashboard (DROP/PENDING/SENT/APPROVED + 4사업부 totals)
 
 ### 6.3 위클리 단가의 진짜 출처 = FDS (MKO-011)
 

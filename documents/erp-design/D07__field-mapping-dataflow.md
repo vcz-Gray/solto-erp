@@ -17,7 +17,7 @@ MK 위클리 (엑셀)                          ERP DB
 
 | # | 위클리 컬럼 | DB 테이블.필드 | 비고 |
 |---|-----------|-------------|------|
-| 0 | **TYPE** | sales_orders.**division** | HB/FW → ENUM 변환 (핸드백/풋웨어) |
+| 0 | **TYPE** | sales_orders.**type** | HB/FW (핸드백/풋웨어) — division(사업부)과 별개 차원 |
 | 1 | **FACTORY NAME** | → business_partners.**bp_id** (조회) | SP명 → BP 마스터에서 ID 조회 |
 | 2 | **PO#** | sales_orders.**po_number** | SP 발행 PO번호 그대로 저장 |
 | 3 | **MK ARTICLE NAME** | → items.**item_id** (ItemAlias로 매핑) | 🔴 **정규화 핵심** — alias 매칭 |
@@ -496,7 +496,7 @@ VN 경로는 위클리 → VN Shipment 파일 → 부킹 → 인보이스 순서
 
 | 위클리 컬럼 | D04 테이블.필드 | 존재 여부 |
 |-----------|-------------|---------|
-| TYPE/HB/FW | sales_orders.division | ✅ |
+| TYPE (HB/FW) | sales_orders.type | ✅ — D04e §2.2에서 별도 컬럼으로 추가 (division과 별개 차원) |
 | FACTORY NAME / FG vendor | → business_partners.bp_id | ✅ |
 | PO# | sales_orders.po_number | ✅ |
 | MK ARTICLE NAME / CM# | → items.item_id (via item_aliases) | ✅ |

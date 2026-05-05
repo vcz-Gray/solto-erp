@@ -90,10 +90,15 @@ MK SP(20~30개) → 이메일로 PO 발송 (PDF/XLS/JPG, 다양한 양식)
 |----|-----|
 | Stanley, Eddy (위클리) | Jamie (MK PO Detail, VNP-004) |
 
-### 3.5 위클리 컬럼 (MKO-001 기준 32컬럼)
-TYPE | FACTORY NAME | PO# | MK ARTICLE NAME | MATERIAL COLOR | Q'ty | Actual ship Q'ty | Open Q'ty | UNIT | PO ISSUED DATE | 업체 납기 | 공장 납기 | SUPPLIER ACTUAL ETD | IVOICE# | PI 발송여부 | PAYMENT TERMS | **(Selling) Unit Price** | **(Selling) Total** | **(Buying) Unit Price** | **(Buying) Total** | SHIP TO DESTINATION | SHIP TO METHOD | COMMENTS | DIVISION | ETD | 바잉엔 셀링 여부 | DEVELOPMENT STATUS | PHYSICAL TEST | ...
+### 3.5 위클리 컬럼 (MKO-001 기준 38컬럼)
 
-**MK만의 컬럼**: Selling/Buying 이중 가격, DIVISION(OUTLET/MAINLINE/CUTUP), 바잉엔셀링 여부
+T26 W/S 시트 기준. 한국 시트는 32컬럼이 기본 구조이며, PDF 정밀 분석 시 헤더 없는 분홍 자유 메모 컬럼 2개 + OF Mois / 미 등록일 / STD / 미 인증 발송 여부 6개가 추가로 확인된다 (총 38).
+
+TYPE(HB/FW) | FACTORY NAME | PO# | MK ARTICLE NAME | MATERIAL COLOR | Q'ty | Actual ship Q'ty | Open Q'ty | UNIT | OF Mois | PO ISSUED DATE | 미 등록일 | 업체 납기 | 공장 납기 | SUPPLIER ACTUAL ETD | (분홍 메모) | IVOICE# | PI 발송여부 | MATERIAL PAYMENT TERMS | (Selling) Unit Price | (Selling) Total | (Buying) Unit Price | (Buying) Total | SHIP TO DESTINATION | SHIP TO METHOD | COMMENTS | DIVISION | ETD | STD | 미 인증 발송 여부 | 바잉엔 셀링 여부 | DEVELOPMENT STATUS | PHYSICAL TEST RESULT | PHYSICAL TEST COMPLETED DATE | CHEMICAL TEST SAMPLE SUBMIT DATE | CHEMICAL TEST RESULT | CHEMICAL TEST COMPLETED DATE | (분홍 메모)
+
+**MK만의 컬럼**: Selling/Buying 이중 가격, DIVISION(OUTLET/MAINLINE/CUTUP), TYPE(HB/FW), 바잉엔셀링 여부, 미 인증 발송 여부
+
+> **TYPE과 DIVISION은 별개 차원**: TYPE = 제품 카테고리(핸드백/풋웨어), DIVISION = 사업부(아울렛/메인라인/CUTUP). 두 컬럼이 동시에 존재하므로 ERP에서도 별도 필드로 분리해야 한다. T26 M(씨원) 시트는 ETD가 14번/25번 컬럼에 두 번 등장하는 것으로 확인되며, VIETNAM 시트는 한국 시트와 가격 구조가 다르다(MATERIAL PRICE 단일, Selling/Buying 분리 없음).
 
 ---
 

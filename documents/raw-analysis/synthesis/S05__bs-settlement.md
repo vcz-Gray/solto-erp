@@ -67,6 +67,24 @@ DATE | INV NO. | ETD | ITEM | THICK. | Q'TY | FAC.(₩) | U/PRICE | AMOUNT | BUY
 | 통관비 | | Buying에 포함 |
 | COURIER FEE | SP에 청구 | Selling에 포함 |
 
+> **부가 비용은 별도 시트가 아니라 같은 INV NO. 그룹의 행으로 들어간다**:
+> 정상 거래 라인 다음에 "택배비/수출용 파렛/부가세(SEA)/부가세(AIR)/통관비" 행이 차례로 들어가고, INV NO. 그룹 마지막에 굵은 글씨/회색 배경의 **소계 행**이 자동 표시된다 (수량/매출 비어 있고 매입 금액만 합산). ERP는 `bs_lines.line_type` ENUM('TRADE','COST','DOMESTIC')으로 구분하고, 화면에서는 INV NO. groupBy + 소계 footer로 렌더링한다.
+
+### 1.5 B&S 시각 룰 (SHP-002 PDF 풀스캔)
+
+| 색 | 위치 | 의미 | DB |
+|----|------|------|-----|
+| 🟡 노란 셀 | FAC. 컬럼 일부 | 특정 공장 강조 ("육성", "씨엔에프") | `bs_lines.highlight_color = 'YELLOW'` |
+| 🔴 빨간 행 | 행 전체 | 특수 처리 — "선우에서 보관 예정", "선우 보관문에서 출고" 같이 일반 흐름과 다른 출하 | `highlight_color = 'RED'` + `special_flag = 'WAREHOUSE_SPLIT'` + `special_note` |
+
+### 1.6 G-code 거래명세표 — KRW only 분기
+
+INV NO.가 "G-..."로 시작하는 행은 국내 시몬느/풍국 납품(거래명세표)이다. 매입/매출 모두 KRW로 기록되며 USD 컬럼은 비어 있다 — `bs_lines.line_type = 'DOMESTIC'`.
+
+### 1.7 결재란 위치 (SHP-002 PDF)
+
+B&S 양식 우측 상단에 **3칸 박스**(담당 / 차장 / 사장)가 있다. STPO 4단계 결재(담당/대리/과장/팀장)와 다른 보고용 3단 결재. PDF 출력에서도 우측 상단에 같은 박스를 재현한다.
+
 ---
 
 ## 2. 물품대 (ACC-003)

@@ -81,6 +81,21 @@ ALTER TABLE sales_orders
   ADD COLUMN row_status_color     VARCHAR(10);     -- YELLOW/WHITE/GRAY/GRADIENT
 ```
 
+### 2.2 `sales_orders.type` 누락 컬럼 추가 (1차→3차 cascade 갭 정정)
+
+원천: MKO-001 col 0 TYPE 컬럼이 D04 본문에서 누락된 채 D07에서는 `division`으로 잘못 매핑되고 D04 `test_results.clarification`에만 ENUM으로 들어가 있던 것을 정정.
+
+```sql
+ALTER TABLE sales_orders
+  ADD COLUMN type VARCHAR(2);   -- 'HB' (Handbag) / 'FW' (Footwear)
+COMMENT ON COLUMN sales_orders.type IS '제품 카테고리: 핸드백(HB) vs 풋웨어(FW). MKO-001 col 0 TYPE.';
+```
+
+> **division과 별개 차원**:
+> - `type` (HB/FW) = 제품 카테고리
+> - `division` (OUTLET/MAINLINE/CUTUP) = 사업부
+> 두 컬럼은 동시 존재하므로 ENUM 한 칸에 합치면 안 된다.
+
 ---
 
 ## 3. Logistics 도메인

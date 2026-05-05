@@ -61,10 +61,11 @@ sales_orders (통합 테이블)
 ```
 ┌─ 통합 위클리 ────────────────────────────────────────────────────────┐
 │                                                                      │
-│  [A] 식별 정보 (6개)                                                  │
+│  [A] 식별 정보 (7개)                                                  │
 │  ──────────────────                                                  │
 │  ① 브랜드    ② 거래선(SP)   ③ PO번호                                 │
-│  ④ 아이템    ⑤ 컬러         ⑥ 구분(HB/FW/OUTLET/MAINLINE)           │
+│  ④ 아이템    ⑤ 컬러         ⑥ TYPE(HB/FW)                            │
+│              ⑥a DIVISION(OUTLET/MAINLINE/CUTUP)                      │
 │                                                                      │
 │  [B] 수량/단위 (4개)                                                  │
 │  ──────────────────                                                  │
@@ -105,7 +106,8 @@ sales_orders (통합 테이블)
 | ③ | **PO번호** | po_number | PO# | PO number | (거래명세표#) | (PO#) |
 | ④ | **아이템** | item_id → Item.common_name | MK ARTICLE NAME | CM# + Description | 아이템명 | (아이템) |
 | ⑤ | **컬러** | color_id → Color.color_name_en | MATERIAL COLOR | Color (P코드 포함) | COLOR | (컬러) |
-| ⑥ | **구분** | division | DIVISION (OUTLET/MAINLINE) | TYPE (HB/FW) | (없음) | (해당시) |
+| ⑥ | **TYPE** | type | TYPE (HB/FW) | (없음 — Coach는 모두 HB) | (해당없음) | (해당시) |
+| ⑥a | **DIVISION** | division | DIVISION (OUTLET/MAINLINE/CUTUP) | (없음) | (없음) | (해당시) |
 | **[B] 수량** | | | | | | |
 | ⑦ | **오더 수량** | order_qty_m | Q'ty | Order Q'ty | 수량 | 수량 |
 | ⑧ | **출고 수량** | → shipment_lines.qty_m | Actual ship Q'ty | Actual Shipped Q'ty | 출고량 | 출고량 |

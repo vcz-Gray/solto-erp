@@ -2,7 +2,7 @@
 
 > **이 문서의 목적**: 인조가죽 원단 산업을 전혀 모르는 사람도 이 문서 한 편만 읽으면 솔토의 업무 구조를 완전히 이해하고, ERP가 그 업무를 어떻게 대체하는지 파악할 수 있도록 작성했다.
 >
-> 작성일: 2026-04-14 / 최종 업데이트: 2026-04-17  
+> 작성일: 2026-04-14 / 최종 업데이트: 2026-05-06  
 > 분석 기반: 현업 인터뷰(9회), 업무 파일 204개 전수 분석, 6개 팀 설문
 
 ---
@@ -197,11 +197,9 @@ MK 오더팀 직원은 이 **제각각인 PO를 보면서 "이거 다 같은 원
 
 **위클리(Weekly)**는 솔토에서 가장 중요한 파일이다. 이름은 '매주'라는 뜻이지만, 실제로는 **매일, 하루에도 여러 번** 업데이트된다. 이 엑셀 파일 하나에 **회사 전체 오더의 현재 상태**가 담겨 있다.
 
-MK 위클리는 시트에 따라 **31~33개 컬럼**, Coach 위클리는 **34개 컬럼**(메인 시트)으로 구성된다. 주의: 같은 MK 위클리 파일 내에서도 시트마다 컬럼 수가 다르다 (W/S시트=32, M시트=33(ETD 중복), VIETNAM시트=31(Selling/Buying 분리 없음)).
+MK 위클리는 한국 시트(W/M/S) 기준 **38컬럼**, Coach 위클리는 **34컬럼**(SAMPLE 메인 시트)으로 구성된다. 같은 MK 위클리 파일 내에서도 시트마다 컬럼이 미묘하게 다르다 — M(씨원) 시트는 ETD가 두 번 등장하고, VIETNAM 시트는 한국 시트와 가격 구조가 다르다.
 
-### MK 위클리 컬럼 구조 (32컬럼)
-
-실제 엑셀 파일에서 확인한 컬럼 전체 목록이다:
+### MK 위클리 컬럼 구조 (38컬럼)
 
 | 구분 | 컬럼명 | 설명 | 예시 |
 |------|--------|------|------|
@@ -210,35 +208,66 @@ MK 위클리는 시트에 따라 **31~33개 컬럼**, Coach 위클리는 **34개
 | | PO# | SP가 발행한 PO 번호 | 1251013-086 |
 | | MK ARTICLE NAME | 원단명 (자유 텍스트) | MK SIG SEMI LUX SM |
 | | MATERIAL COLOR | 색상 | BLACK/BLACK |
+| | DIVISION | 사업부 (OUTLET/MAINLINE 등) | OUTLET |
+| | **OF Mois** | 발주월 코드 | OCT |
 | **수량** | Q'ty | 주문 수량 (m) | 2,460 |
 | | Actual ship Q'ty | 실제 출고 수량 | 2,454 |
 | | Open Q'ty | 미출고 잔량 (자동: 주문-출고) | 6 |
 | | UNIT OF MEASURE | 단위 (항상 M=미터) | M |
 | **일정** | PO ISSUED DATE | PO 접수일 | 2025-10-13 |
+| | **미 등록일** | MK 시스템 등록일 | 2025-10-15 |
 | | 업체 납기 | SP가 요청한 납기 | 2025-11-27 |
 | | 공장 납기 | 원단 공장 확정 납기 | 2025-11-27 |
-| | SUPPLIER ACTUAL ETD | 실제 출고 예정일 | 2025-11-27 |
-| **서류** | IVOICE# | 인보이스 번호 | ST-25-K1339 |
+| | SUPPLIER ACTUAL ETD | 공장 실제 출고 예정일 | 2025-11-27 |
+| | ETD | 실제 출발일 | 2025-11-30 |
+| **서류** | IVOICE# | 인보이스 번호 (헤더 오타: I**N**VOICE#가 정상) | ST-25-K1339 |
 | | PI 발송여부 | PI 발행 완료 여부 | O (=완료) |
+| | MATERIAL PAYMENT TERMS | 결제/인도 조건 | FOB / CNF |
 | **가격** | (Selling) Unit Price | 판매 단가 (USD) | $15.10 |
 | | (Selling) Total amount | 판매 총액 (USD) | $37,055 |
 | | (Buying) Unit Price | 매입 단가 (USD) | $13.02 |
 | | (Buying) Total amount | 매입 총액 (USD) | $31,951 |
 | **출하** | SHIP TO DESTINATION | 목적지 | CAMBODIA |
 | | SHIP TO METHOD | 운송 방식 | SEA / AIR / COURIER |
-| | DIVISION | 사업부 (OUTLET/MAINLINE 등) | OUTLET |
 | **이력** | COMMENTS | 날짜별 변동 이력 (비정형) | "10/29: 납기 조정" |
 | | 바잉엔 셀링 여부 | B&S 반영 완료 여부 | O |
-| **품질** | DEVELOPMENT STATUS | 개발 상태 | — |
+| **개발/품질** | **STD** | 컬러 STD 승인 상태 | ✓ / … / ✗ |
+| | **미 인증 발송 여부** | STD 미승인 출하 마킹 | O / 공란 |
+| | DEVELOPMENT STATUS | 개발 상태 | — |
 | | PHYSICAL TEST RESULT | 물리 테스트 결과 | PASS / FAIL |
+| | PHYSICAL TEST COMPLETED DATE | 물리 테스트 완료일 | — |
+| | CHEMICAL TEST SAMPLE SUBMIT DATE | 화학 테스트 샘플 제출일 | — |
 | | CHEMICAL TEST RESULT | 화학 테스트 결과 | PASS / FAIL |
-| | (테스트 날짜 컬럼 4개) | 제출일, 완료일 | — |
+| | CHEMICAL TEST COMPLETED DATE | 화학 테스트 완료일 | — |
+| **자유 메모** | (헤더 없는 분홍 컬럼) | 임시 메모 | "10일부터 출고" |
+| | (헤더 없는 분홍 컬럼) | 임시 메모 | "긴급" |
 
 > **용어 — Selling/Buying**: 솔토 입장에서 Selling = SP에 파는 가격(매출), Buying = 공장에서 사는 가격(매입). Selling - Buying = 마진(이익).
+>
+> **TYPE과 DIVISION은 별개 차원**: TYPE은 제품 카테고리(HB=핸드백 / FW=풋웨어), DIVISION은 사업부(OUTLET/MAINLINE/CUTUP). 두 컬럼이 각각 따로 존재한다. 같은 행이 TYPE=HB이면서 DIVISION=OUTLET일 수 있다.
+>
+> **용어 — STD 컬럼**: 개발팀의 STD list(컬러 승인 마스터)와 자동 연동된다. 같은 아이템 × 컬러 조합이 STD list에 APPROVED로 등록되어 있으면 ✓, 트라이얼 진행 중이면 …, 등록 자체가 없으면 ✗가 표시된다.
+>
+> **용어 — 미 인증 발송 여부**: STD가 ✗(MISSING) 또는 …(PENDING) 상태에서 출하를 진행하면 이 컬럼에 O가 마킹된다. CEO가 매월 "이번 달 미 인증 출하 몇 건"을 보는 위험 지표다.
+>
+> **용어 — OF Mois**: PO 등록일에서 자동 추출되는 발주월 코드(OCT/NOV/DEC 등). 월별 오더 추적용.
+
+### 위클리의 행 색상 — SP별 자동 매핑
+
+위클리는 행마다 배경색이 다르다. SP별로 색상이 매핑되어 있어 한눈에 누가 들어왔는지 보이고, 작업 상태가 색으로도 구분된다:
+
+| 색 | 의미 |
+|----|------|
+| 🟡 노랑 (대다수) | 활성 진행 중인 정상 오더 |
+| 🟢 연녹 | 개발 단계 / 신규 추가된 행 |
+| 🟠 오렌지 | DLUXE 그룹 |
+| 🟢 진녹 | CASHCRE / FUKINGGI 등 특정 SP 그룹 |
+| ⬜ 흰색 | 완료/마감 |
+| 🔘 회색 | 보류 / 취소 / NO BULK |
+
+셀 단위 강조도 함께 사용된다 — 수량이 직전 값과 달라지면 분홍 글자, 납기가 지난 행은 actual_etd 셀이 빨강 글자, 단가가 평균에서 ±20% 벗어나면 빨강 글자로 표시된다.
 
 ### Coach 위클리와의 차이
-
-Coach 위클리는 34컬럼으로 MK보다 2개 많고, **구조 자체가 다르다**:
 
 | 항목 | MK 위클리 | Coach 위클리 |
 |------|----------|------------|
@@ -247,34 +276,38 @@ Coach 위클리는 34컬럼으로 MK보다 2개 많고, **구조 자체가 다�
 | **가격 구조** | Selling + Buying (2컬럼) | Factory + Base + Tooling + Surcharge + Final (**5컬럼**) |
 | **내부 발주번호** | 없음 | **STPO** 컬럼 (STPO-23-771) |
 | **잔여재고** | 없음 | **ML** 컬럼 (Market Leftover) |
-| **리드타임** | 없음 | **LT** 컬럼 (주 단위) |
+| **리드타임** | 없음 | **LT** 컬럼 (4W ~ 7W) |
+| **PO 번호 셀의 변경 발주 표기** | 없음 | **AD-COH-###** 빨강 글자 (예: AD-COH-857) |
+| **confirmed x-mill 셀의 벌크 미발생 표기** | 없음 | **NO BULK** 텍스트 + 회색 배경 |
 
-> **용어 — T-코드 / P-코드**: Coach 본사가 부여하는 원단 마스터 코드. T-코드(예: T-83809-92)는 원단 종류, P-코드(예: P25674)는 색상을 식별한다. 4시즌마다 갱신된다. MK에는 이런 체계가 없어서 **Description 정규화**가 필요하다.
+위 두 항목은 별도 컬럼이 아니라 **기존 컬럼 안의 시각 표기**다. AD-COH-###는 PO number 셀에 빨강 글자로 들어가며, 같은 코드를 가진 여러 PO 라인이 한 변경 사유로 묶여 있음을 의미한다. NO BULK는 confirmed x-mill 셀에 텍스트 + 회색 배경으로 들어가, 샘플만 진행하고 벌크 발주는 없다는 뜻을 나타낸다.
+
+> **용어 — T-코드 / P-코드**: Coach 본사가 부여하는 원단 마스터 코드. T-코드는 원단 종류, P-코드는 색상을 식별한다. 4시즌마다 갱신된다. MK에는 이런 체계가 없어 Description 정규화가 필요하다. Coach P-코드는 신형(P+5자리)과 구형(P 없는 5자리, 예: 61930)이 한 시트에 섞여 있다.
 >
-> **용어 — ML (Market Leftover)**: "잔여 배분 가능 수량". PROJECTION(가오더)에서 실제 PO 배분 후 남은 수량. 예: PROJECTION 5,000m → 실 PO 3,800m = ML 1,200m. ML은 우선 소진해야 하므로 STPO 발주 시 ML 재고를 먼저 차감한다.
+> **용어 — ML (Market Leftover)**: "잔여 배분 가능 수량". PROJECTION(가오더)에서 실제 PO 배분 후 남은 수량. ML은 우선 소진해야 하므로 STPO 발주 시 ML 재고를 먼저 차감한다.
 
 ### MK 위클리 VIETNAM 시트의 구조적 차이
 
-같은 MK 위클리 파일 안에서도 **VIETNAM 시트는 한국 시트와 구조가 다르다**:
+같은 MK 위클리 파일 안에서도 VIETNAM 시트는 한국 시트와 구조가 다르다:
 
 | 항목 | 한국 시트 (W/M/S) | VIETNAM 시트 |
 |------|------------------|-------------|
-| 컬럼 수 | 32 (M시트는 33) | **31** |
-| 가격 구조 | Selling + Buying 분리 | **단일 MATERIAL PRICE** (분리 없음) |
+| 가격 구조 | Selling + Buying 분리 | **단일 MATERIAL PRICE** |
 | 아이템 명명 | 완제품명 (MK SIG SM) | **원자재명** (MK SOLTO SAFFIANO PVC 0.8mm) |
-| 시즌 컬럼 | 없음 | **SEASON 컬럼 추가** |
+| 시즌 컬럼 | 없음 | **SEASON** 추가 |
 | 생산주수 | 없음 | **PRODUCTION WEEKS 자동 계산** |
 
-### 위클리 데이터 품질 주의사항
+### 위클리 데이터의 품질 문제
 
-실제 위클리 데이터를 분석해보면, 엑셀의 자유도 때문에 발생하는 **데이터 품질 문제**가 있다:
+엑셀의 자유도 때문에 발생하는 데이터 품질 문제가 있다:
 
-- **Actual ship Q'ty(실출고 수량) 컬럼에 텍스트 혼재**: 숫자여야 할 컬럼에 "AIR", "COURIER", "DHL", "12/15 요청", "Holding", "SKY WORLD", "15일부터 출고가능" 등 메모가 입력됨
-- **인보이스 번호 복수 입력**: 한 행에 "ST-25-K1339, ST-25-K1339" 같이 콤마로 구분된 복수 번호가 들어감 (분할 출고 시)
-- **IVOICE# 오타**: T26 W/M/S 시트 전부 `IVOICE#`으로 오타. VIETNAM 시트만 `INVOICE NUMBER`으로 정상
-- **ETD 컬럼 중복**: T26 M(씨원) 시트에 ETD가 2번 등장 (14번·25번 컬럼)
+- **Actual ship Q'ty 컬럼에 텍스트 혼재**: 숫자여야 할 컬럼에 "AIR", "COURIER", "DHL", "12/15 요청", "Holding", "SKY WORLD" 같은 메모가 들어감
+- **인보이스 번호 복수 입력**: 한 행에 "ST-25-K1339, ST-25-K1339" 같이 콤마로 구분된 여러 번호 (분할 출고 시)
+- **IVOICE# 오타**: T26 W/M/S 시트 전부 `IVOICE#`으로 오타 (VIETNAM 시트만 `INVOICE NUMBER`)
+- **ETD 컬럼 중복**: T26 M(씨원) 시트에 ETD가 두 번 등장
+- **자유 메모 컬럼의 일관성 부재**: 헤더 없는 분홍 컬럼 2개에 들어가는 메모 형식이 사람마다 다르다
 
-> 이러한 비정형 데이터를 ERP로 이관할 때는 **수량/상태/메모 분리**, **1:N 출하 관계**, **컬럼 정규화**가 필수적이다.
+ERP로 이관 시 수량/상태/메모 분리, 1:N 출하 관계, 컬럼 정규화가 필수다.
 
 ### 위클리의 실제 규모
 
@@ -291,7 +324,7 @@ Coach 위클리는 34컬럼으로 MK보다 2개 많고, **구조 자체가 다�
 
 ### 위클리에서 파생되는 모든 것
 
-위클리 파일이 업데이트되면, 아래 **모든 문서가 수작업으로 갱신**되어야 한다:
+위클리가 업데이트되면 아래 모든 문서가 수작업으로 갱신되어야 한다:
 
 ```
                         ┌── 유성 공장 오더리스트 (매일 발송)
@@ -305,7 +338,7 @@ Coach 위클리는 34컬럼으로 MK보다 2개 많고, **구조 자체가 다�
                         └── VN 출하 파일 (베트남 팀에 매주 공유)
 ```
 
-**현재는 이 모든 파일을 수작업으로 업데이트한다.** 위클리 한 셀을 고치면, 유성 오더리스트도 고치고, 씨원 오더리스트도 고치고, 업체별 파일도 고쳐야 한다. 하루에 수십 건의 변경이 생기는 피크 시즌에는 **이것만으로 2~3시간이 소요**된다.
+위클리 한 셀을 고치면 유성 오더리스트, 씨원 오더리스트, 업체별 파일을 따라 고쳐야 한다. 하루에 수십 건의 변경이 생기는 피크 시즌에는 이것만으로 2~3시간이 걸린다.
 
 ### ERP가 대체하는 것
 
@@ -454,6 +487,50 @@ MK 오더의 경우 4단계 결재:
 > - **ETD (Estimated Time of Departure)**: 출항 예정일.
 > - **ETA (Estimated Time of Arrival)**: 도착 예정일. T/T(Transit Time, 운항 시간)를 더해 계산.
 > - **CUT OFF**: 포워더가 정한 선적 마감 시간. 이 시간 이후에는 화물을 실을 수 없다.
+> - **LCL / FCL**: 소량 화물(Less than Container Load) vs 풀 컨테이너(Full Container Load). 컷오프 시간이 다르다 — LCL은 CFS 컷오프 1개, FCL은 CY 컷오프 + SI/VGM 컷오프 2개로 분리된다.
+
+### 항해 일정은 비정형 입력이다
+
+VN Sales팀(Julia)이 포워더로부터 매주 받는 항해 일정은 정형화되어 있지 않다. 포워더에 따라 카카오톡 메시지로 오기도 하고, 자유 텍스트 이메일로 오기도 한다:
+
+```
+1/ Vessel: RACHA BHUM W208 (Direct)
+ETD HCM: 05 APR 2026
+ETA MAA: 18 APR 2026
+CFS CUT OFF: 11:00AM 03 APR 2026
+POL: CAT LAI (VNCLI)
+```
+
+메모 안에 베트남어가 섞이는 경우도 흔하다 — "tàu này dự kiến là tàu cuối trc tết"(설 전 마지막 배), "lịch sau tết ạ"(설 이후 일정), "Gửi docs trong ngày 14/2"(2/14 안에 서류 발송). 카톡 이미지로 받은 일정은 캡처해서 엑셀 시트에 그대로 붙여 넣는다.
+
+### Tet (베트남 설) — VN 운영의 핵심 변수
+
+VN 출하의 가장 큰 변수는 **베트남 설 명절(Tet)**이다. 매년 1월 말~2월 초에 1~2주 동안 베트남 전체가 멈추고, 그 기간에는 항해 일정도 끊긴다. 포워더는 명절을 기준으로 일정을 둘로 나눠 보낸다:
+
+```
+MIDAS CAM-OLC
+  Before holiday
+    ETD: 11FEB
+    SI cut off: 16pm 06FEB
+    CFS cut off: 16pm 09FEB
+  After holiday
+    ETD: 25FEB
+    SI cut off: 16pm 20FEB
+    CFS cut off: 16pm 23FEB
+```
+
+Before holiday 항해와 After holiday 항해 사이에는 운항 자체가 없다. 출하 일정을 짤 때 이 단절을 매년 손으로 챙겨야 한다.
+
+### Booking Request 양식
+
+VN Sales가 포워더에 보내는 **Booking Request**는 양식 위에 8개 셀이 빨강 글자로 강조되어 있다 — Shipper명(SOLTO 고정), Consignee명(SP 가변), 품명("WOVEN FABRIC" 고정), 인보이스 번호, HSCODE("560394" 부킹용), Shipping Mark(`<DLX BAGS PHILS. INC.>` 형식), "FOB TERM", "TELEX RELEASE/SURRENDER BILL". 포워더가 한눈에 확인하는 핵심 정보다.
+
+양식에는 다음 토글 항목도 있다:
+- **B/L 종류**: Original / Surrender / SWB — 동남아 근거리는 보통 Surrender
+- **운임 부담**: Freight Prepaid / Freight Collect — FOB 조건은 Collect (수하인 부담)
+- **운송 서비스**: Port/Port (항구→항구) vs Port/Door (문전 배송)
+
+화물 정보 영역에는 **BL Nature Code**(필리핀 통관 코드, 예: Bataan AFAB 자유무역지역 = "24")와 **Final destination 메모**(자유무역지역 명시)가 들어간다. 통관 분류에 직접 영향을 주는 항목이다.
 
 ### 한국 출하 vs 베트남 출하
 
@@ -515,6 +592,35 @@ MK 오더의 경우 4단계 결재:
 
 하나의 인보이스에는 **하나의 SP**만 포함된다. 같은 배에 SIMONE과 D'LUXE 화물이 함께 실려도, 인보이스는 반드시 별도로 발행한다.
 
+### 인보이스 양식 — 16박스 구조
+
+솔토의 Commercial Invoice는 **번호가 매겨진 16개 박스 구조**다. 박스 1~7은 송하인/수하인/항만/포워더 정보, 박스 8~11은 인보이스 번호와 결제 조건/은행 정보/특이사항, 박스 12~14는 화물 정보, 박스 15~16은 작성자 연락처와 서명이다.
+
+박스별 주요 항목:
+
+- **박스 3 B/L Consignee**: Account & Risk(청구처)와 다른 실제 수하인. 3자무역 시 청구처는 D'LUXE 홍콩 본사이고 실제 도착지 수하인은 필리핀 DLX BAGS Bataan으로 분리되는 경우가 흔하다.
+- **박스 9 Payment term — 2줄**: 첫 줄 결제일("By T/T 90 days after shipment"), 둘째 줄 인코텀즈("FOB HO CHI MINH"). 결제 조건과 인도 조건이 함께 표기된다.
+- **박스 10 Bank info — 5줄**: Company / Bank Name / ADD / A/C No / Swift Code. VN 출하라도 송금은 한국 솔토 계좌로 받는다.
+- **박스 11 Remarks**: "2026 APR PLAN" 같이 출하월이 자동 표기된다.
+- **박스 16 Signed by**: 작성자 이메일과 서명 이미지(디지털 서명 또는 인쇄 후 수기 서명).
+
+### Coach 인보이스 전용 컬럼 — Tooling Cost
+
+Coach 인보이스의 라인 그리드에는 **Coach Material 코드(CM, 예: T-79788-88)**와 **Tooling Cost(개발 도구비)** 컬럼이 추가로 있다. Tooling Cost는 비어 있을 때 PDF에 "$ -"로 표기한다 (0이 아니라 대시).
+
+### Packing List — 11컬럼 + CPS
+
+Packing List는 인보이스의 16박스 헤더를 그대로 재사용하되 라인 그리드만 다르다. **11개 컬럼**으로 롤별 상세를 기록한다:
+
+```
+PO ORDER │ CM │ COLOR │ ORDER QTY │ ROLL NO │ ROLL'S Q'TY (MTS) │ CPS (MTS)
+        │ TOTAL QTY │ N/W (KGS) │ G/W (KGS) │ ROLL Q'TY
+```
+
+여기서 **CPS = Compensation**은 결함분 보상 미터다. 예를 들어 25m 롤 안에 결함 0.5m가 있으면 ROLL'S Q'TY = 25, CPS = 0.5, TOTAL QTY = 25.5로 기록한다. 마지막 잔량 롤은 발주량 채우기 위해 8m 같이 작은 수량으로 들어가는 경우도 흔하다.
+
+> 롤 번호는 사용자가 입력한 **순서를 보존**한다. NO.5 → NO.15 → NO.1 → NO.4 같이 적재 순서대로 들어가도 자동 정렬하지 않는다.
+
 ## 2.8 [8단계] 정산(B&S) — "돈이 남는지 안 남는지"
 
 ### B&S란 무엇인가
@@ -546,9 +652,43 @@ MK 오더의 경우 4단계 결재:
 >
 > **참고**: 위클리 → B&S 자동 변환 시 핵심 매핑은 8개 필드(SHP-003 기준: DATE, INV NO., ETD, ITEM, Q'TY, FAC., 매입단가, SP)이지만, 실제 B&S 양식은 12컬럼 + 부가 비용 행이다.
 
-### B&S 결재 체계
+### B&S의 색상 강조
+
+B&S 양식에는 두 종류의 색상 강조가 있고 각각 의미를 가진다:
+
+| 색 | 위치 | 의미 |
+|----|------|------|
+| 🟡 노란 셀 | FAC. 컬럼 일부 | 특정 공장 강조 ("육성", "씨엔에프" 등 — 보고 시 눈에 띄게) |
+| 🔴 빨간 행 | 행 전체 | 특수 처리 품목. 예: "선우에서 보관 예정", "선우 보관문에서 출고" 같이 일반 흐름과 다른 출하 |
+
+### G-code 거래명세표 — 국내 거래 분기
+
+INV NO.가 "G-..."로 시작하는 행은 국내 시몬느/풍국 납품(거래명세표)이다. 이 경우 매입과 매출 모두 KRW로 기록되고 USD 컬럼은 비어 있다.
+
+### 부가 비용 라인은 같은 INV 그룹 안에 들어간다
+
+택배비, 수출용 파렛, 부가세(SEA/AIR), 통관비 같은 부가 비용은 별도 시트가 아니라 같은 INV NO. 그룹 안의 행으로 들어간다:
 
 ```
+ST-25-K1448 │ POLYPROPYLENE FILM │  6,000 │ 선우 │  4,800,000 │ FULIN │ 19,200
+            │ POLYPROPYLENE FILM │ 10,500 │      │ 10,605,000 │       │ 33,600
+            │ 택배비             │        │      │    100,000 │       │
+            │ 수출용 파렛        │        │      │     38,000 │       │
+            │ 부가세(SEA)        │        │      │  1,554,300 │       │
+─── 소계 ─── │                    │ 16,500 │      │ 17,097,300 │       │ 52,800
+```
+
+부가 비용 행의 수량/매출 컬럼은 비어 있고 매입 금액만 채운다. INV NO. 그룹 끝에는 굵은 글씨에 회색 배경의 소계 행이 자동으로 들어간다.
+
+### B&S 결재 체계
+
+B&S 양식 우측 상단에는 **결재란 3칸**(담당 / 차장 / 사장)이 박스로 배치되어 있다 — 표준 4단계 결재(담당/대리/과장/팀장)와 다르고, 보고용이라 단계가 짧다.
+
+```
+┌─────┬─────┬─────┐
+│담당 │차장 │사장 │  ← B&S 보고서 결재
+└─────┴─────┴─────┘
+
 담당자(출고팀 작성) → 차장(검토) → 사장(최종 승인)
 ```
 
@@ -743,6 +883,93 @@ B&S에서 매출이 확정되면, **물품대(매출채권)**로 넘어간다. S
 
 > **MK 개발팀 요구사항**: "MK 코멘트를 AI가 한국어로 요약해주면 공장에 바로 전달할 수 있어요. 지금은 영어 이메일을 제가 직접 읽고 번역해서 공장 담당자에게 다시 설명합니다."
 
+### 개발차트 — 4단계 상태 + 4사업부 KPI
+
+개발팀이 매일 보는 **개발차트**(시즌별 컬러 트라이얼 이력)는 행마다 색상이 칠해져 있다. 색상은 4단계 진행 상태를 나타낸다:
+
+| 색 | 상태 | 의미 |
+|----|------|------|
+| 🔴 빨강 | DROP / HOLD | 개발 중단 / 보류 |
+| 🟣 보라 | PENDING TRIAL | 트라이얼 대기 |
+| 🟡 노랑 | SENT OUT | NY 본사로 발송 완료 |
+| 🟢 초록 | APPROVED | 최종 승인 |
+
+차트 우측 상단에는 사업부별 개발 카운트가 KPI 박스로 표시된다 — OUTLET / MAINLINE / AW(Autumn-Winter) / CDLOD. PRINT 컬럼에는 컬러 스와치 이미지가 작게 박혀 있어 한눈에 색상을 확인할 수 있다.
+
+작업공정 컬럼에는 단계별로 다른 표기가 들어간다:
+- **PROTO: SPC C1** — 프로토타입 단계, C1(씨원) 공장에서 진행
+- **MKT: BULK YS** — 마켓 상품화 단계, YS(유성) 공장에서 벌크
+
+같은 컬러도 PROTO와 MKT 단계에서 작업 공장이 달라질 수 있어, 두 단계를 별도로 추적한다.
+
+### 내부 코멘트 — 협업 스레드
+
+개발차트의 "내부코멘트" 컬럼은 단순 텍스트가 아니라 **마이크로소프트 스프레드시트의 코멘트 위젯**이다. 작성자 프로필 사진 + 이름 + 날짜, 답글 트리, "Like" 반응, "해결됨" 표시(취소선)가 갖춰져 있다:
+
+```
+[프로필] Tiffany | 2025-XX-XX
+Hi James, We need to flow...
+  ❤️ 2  답글 3
+  ┌─ Lina is OK to use this dotted...
+  └─ Updated...
+```
+
+코멘트는 메모가 아니라 협업 스레드로 사용된다 — 한 컬러에 여러 명이 의견을 달고, 답글로 합의에 도달하고, 해결되면 취소선 처리한다.
+
+### Pantone 코드는 개발 도중 바뀐다
+
+컬러는 Pantone 코드로 식별되는데, 트라이얼 단계에서 조정되며 코드가 바뀌는 경우가 있다:
+
+```
+LILAC/LT TONAL(#16-3904) 변경
+DEEP RED #19-1930 → #17-1522 (변경)
+```
+
+원래 코드와 변경 후 코드를 함께 보존해 둬야 이전 출하분과의 매칭이 가능하다.
+
+### MK STD list — 컬러 승인의 마스터 장부
+
+MK는 Coach의 STD Card에 해당하는 **STD list**를 별도 엑셀 파일로 관리한다. 약 7,000행 규모로 2017년부터의 모든 컬러 승인 이력이 담겨 있고, 15개 시트가 누적되어 있다.
+
+메인 시트는 10개 컬럼 구조다:
+
+| # | 컬럼 | 의미 |
+|---|------|------|
+| 1 | DATE | 등록일 |
+| 2 | SEASON | Holiday'17 / FALL'18 / SP'19 / TR'20 등 16종 시즌 코드 |
+| 3 | ITEM NAME | 풀 표기 — "MK SIG COATED TWILL SM with outlet/off price backing" 같이 길다 |
+| 4 | COLOR | 풀 표기 — "PALE BLUE (base: ADMIRAL)" 같이 base 색을 함께 명시 |
+| 5 | Submit date | 제출일 |
+| 6 | Approval date | 승인일 |
+| 7 | Trial # | "3rd trial 'B' APPROVED" 같은 자유 메모 |
+| 8 | Approval Code | (대부분 빈칸) |
+| 9 | Approval Swatch | 승인 스와치 이미지 |
+| 10 | MILL | 컬럼명은 MILL이지만 실제로는 자유 메모 영역 ("carry over 풀어달라요 모두 신청 됨" 같이) |
+
+행 색상도 의미를 갖는다 — 노란 행(~70%)은 활성 승인 STD, 회색 행은 사용 중지/대체된 항목, 흰색 행은 미승인/대기 상태다. 위클리의 STD 컬럼은 이 STD list를 조회해서 ✓ / … / ✗를 자동 표시한다.
+
+### ITEM NAME의 30+ 변형
+
+같은 "MK SIG SM" 계열 안에도 STD list에는 **30개 이상의 변형**이 등록되어 있다:
+
+```
+MK SIG COATED TWILL SM (MAINLINE)
+MK SIG COATED TWILL SM with outlet/off price backing
+MK Heritage Coated canvas
+MK Sig Glossy coated twill              (사용중지)
+MK SIG SM/CANVAS BACKING                 (face = MAINLINE 동일)
+MK SIG SOFT UNLINED SM (MAINLINE)
+MK SIG ULTRA THIN SM (MAINLINE)
+MK SIG NEW LOGO SIZE
+MK SIG LOGO on a smooth patent PVC (under glass)
+MK SIG RUBBER TEXTURE SM-REGULAR WEIGHT
+MK BIAGIO SEMI LUX EM MK PEBBLE PVC (MAINLINE)
+MK SIG SM UNDERGLASS PVC
+... (약 30개)
+```
+
+각 변형은 base(직물 구조), size(SM/MD/XS), backing(outlet/CANVAS/UNDERGLASS), sub_line(MAINLINE/OUTLET/SOFT_UNLINED/ULTRA_THIN) 조합으로 구분된다. 예를 들어 "MK SIG SM/CANVAS BACKING"과 "MK SIG SM (MAINLINE)"은 face(앞면)는 같지만 backing(뒷면 처리)이 다른 항목이다. 이 분해가 정확해야 위클리에서 컬러 입력 시 STD list와 1:1 매칭이 된다.
+
 ---
 
 # Part 4. 지금 무엇이 힘든가 — 페인포인트 총정리
@@ -913,30 +1140,34 @@ AI가 이 토큰 분해를 자동으로 수행하고, 신뢰도 85% 이상이면
 # Part 8. 구현 순서
 
 ## Phase 0: 마스터 데이터 + 인프라 (완료)
-- DB 스키마 51개 테이블 + 18카테고리 code_master 구축
+- DB 스키마 + code_master(코드 마스터) 구축
 - 인증 시스템 (가입→승인→로그인→역할 배정)
 - RBAC (18역할별 메뉴/데이터 접근 권한)
 
 ## Phase 1: 핵심 플로우 (진행 중)
-- **위클리 웹 화면** (인라인 편집, 38필드, 역할별 뷰)
-- **공장 오더리스트 자동 생성**
+- **위클리 웹 화면** (인라인 편집, 역할별 뷰, SP별 행 색상, STD 자동 매칭)
+- **공장 오더리스트(STPO) 자동 생성**
 - **PI 자동 생성** (SP 선택, PENDING 필터, PDF + 이메일)
-- **CEO 대시보드** (마진, 미수금, 납기 자동 집계)
+- **컬러 트라이얼 / STD list 통합 조회** (4단계 상태, 4사업부 KPI, 코멘트 스레드)
+- **CEO 대시보드** (마진, 미수금, 납기, 미 인증 발송, 개발 진행률 자동 집계)
 
 ## Phase 2: 출하·정산 자동화
-- **출고 관리** (인보이스 자동 채번, PDF 자동 생성)
-- **B&S 자동 생성** (출고 확정 → 8필드 자동 매핑)
+- **출고 관리** (인보이스 자동 채번, 16박스 양식, Booking Request·Packing List PDF 자동)
+- **항해 일정(CUT OFF) 관리** (카톡 메시지 → ERP 자동 등록, Tet 명절 자동 표시)
+- **B&S 자동 생성** (출고 확정 → 11컬럼 양식 자동 매핑, 결재 3칸 PDF)
 - **물품대** (미수금 자동 추적, 60일 경고)
 - **VN 실시간 연동** (매주 파일 공유 → 실시간 DB 공유)
 
 ## Phase 3: 개발·품질 + AI
-- **개발 이력 통합 조회**
-- **MK Comment AI 한국어 요약**
+- **개발 이력 통합 조회** (시즌·아이템·컬러 횡단)
+- **MK Comment AI 한국어 요약** (이메일 → LLM 분석 → 트라이얼 자동 반영)
 - **PO 자동 파싱** (PDF/Excel → AI 아이템 자동 인식)
 - **라벨 자동 생성** (PDF 6장 세트)
+- **이상 감지 자동 알림** (단가 변경, 납기 임박, Cutoff 24h, STD 만료 등)
 
 ## Phase 4: 고도화
 - Gmail 자동 분류
+- 카톡 이미지 OCR (이미지 → 항해 일정 자동 추출)
 - 도안 이미지 유사도 AI 비교
 - ECV 시스템 연동
 - 카카오톡 알림 연동
@@ -967,6 +1198,7 @@ AI가 이 토큰 분해를 자동으로 수행하고, 신뢰도 85% 이상이면
 
 ---
 
+
 # 부록: 핵심 용어 사전
 
 | 용어 | 영문 | 의미 |
@@ -996,7 +1228,8 @@ AI가 이 토큰 분해를 자동으로 수행하고, 신뢰도 85% 이상이면
 | **RMPO** | RMS Purchase Order | Coach ECV 확정 발주 번호 |
 | **ALLOCATION** | — | 전체 오더 수량을 각 SP에 배분하는 것 |
 | **HB / FW** | Handbag / Footwear | 가방용 / 신발용 원단 구분 |
-| **DIVISION** | — | 사업부 구분 (OUTLET/MAINLINE/HB/FW/CUTUP) |
+| **TYPE** | — | 제품 카테고리. HB(Handbag/핸드백) / FW(Footwear/풋웨어) |
+| **DIVISION** | — | 사업부 구분 (OUTLET/MAINLINE/CUTUP). TYPE과 별개 차원 |
 | **PP Film** | Polypropylene Film | 전사지. DTP 인쇄용 필름 |
 | **Blanket** | — | 바이어(Tapestry)가 발행하는 포괄 예약 수량. 실제 PO(MTO) 이전 단계 |
 | **MTO** | Make To Order | 확정 발주. Blanket(예약)과 구분되는 실제 SP PO 기반 생산 오더 |
@@ -1010,6 +1243,18 @@ AI가 이 토큰 분해를 자동으로 수행하고, 신뢰도 85% 이상이면
 | **포워더** | Forwarder | 국제 운송 대행업체 |
 | **부킹** | Booking | 선박/항공 운송 공간 예약 |
 | **롤** | Roll | 원단 단위. 1롤 = 25~50m (아이템별 상이) |
+| **OF Mois** | Of Month | MK 위클리 발주월 컬럼 (OCT/NOV/DEC) |
+| **미 등록일** | — | MK 시스템 등록일. PO 등록일과는 별개 |
+| **미 인증 발송** | — | STD 미승인 컬러를 출하한 건. CEO가 위험 지표로 본다 |
+| **AD-COH** | Add Coach | Coach 변경 발주 그룹 코드 (AD-COH-857). 같은 코드끼리 묶어 본다 |
+| **NO BULK** | — | 샘플만 진행, 벌크 발주 미발생 상태 (Coach 위클리 마커) |
+| **CPS** | Compensation | 패킹 리스트 롤별 보상 미터. 결함분 보충 |
+| **B/L Consignee** | — | 인보이스의 실제 수하인. 청구처(Account & Risk)와 분리되는 경우 별도 표기 |
+| **Plan Remark** | — | 인보이스에 자동 표기되는 출하월 ("2026 APR PLAN") |
+| **POL** | Port of Loading | 선적항 (CAT LAI / ICD TRANSIMEX) |
+| **BL Nature Code** | — | 필리핀 통관 코드 (Bataan AFAB = "24" 자유무역지역) |
+| **LCL / FCL** | Less than / Full Container Load | 소량 vs 풀 컨테이너. 컷오프가 다름 (LCL은 CFS 1개, FCL은 CY+SI/VGM 2개) |
+| **Tet** | — | 베트남 설 명절. 이 기간 항해가 끊기므로 Before/After 분리 운영 |
 
 ---
 
