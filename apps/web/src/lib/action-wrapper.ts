@@ -7,7 +7,7 @@
  * 이 래퍼를 import해서 사용한다.
  */
 
-import { getUserContext } from './rbac'
+import { getUserContext } from '@/lib/rbac'
 import type { UserContext, ActionResult } from '@solto/shared'
 import { AppError } from '@solto/shared'
 

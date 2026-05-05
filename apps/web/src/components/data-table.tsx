@@ -29,7 +29,7 @@ import {
   Skeleton,
   Button,
 } from '@solto/ui'
-import { EmptyState } from './empty-state'
+import { EmptyState } from '@/components/empty-state'
 
 export type { ColumnDef } from '@tanstack/react-table'
 

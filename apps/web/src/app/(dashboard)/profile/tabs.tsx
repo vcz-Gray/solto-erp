@@ -5,12 +5,12 @@ import { useSearchParams } from 'next/navigation'
 import { useT } from '@/i18n/use-t';
 import type { Database } from '@solto/supabase/types'
 import { User, Bell, Lock, ShieldCheck, Mail, FileSignature } from 'lucide-react'
-import { BasicInfoForm } from './basic-info-form'
-import { NotificationsForm } from './notifications-form'
-import { ChangePasswordForm } from './change-password-form'
-import { MfaSection } from './mfa-section'
-import { GmailSection } from './gmail-section'
-import { ApprovalsSection } from './approvals-section'
+import { BasicInfoForm } from '@/app/(dashboard)/profile/basic-info-form'
+import { NotificationsForm } from '@/app/(dashboard)/profile/notifications-form'
+import { ChangePasswordForm } from '@/app/(dashboard)/profile/change-password-form'
+import { MfaSection } from '@/app/(dashboard)/profile/mfa-section'
+import { GmailSection } from '@/app/(dashboard)/profile/gmail-section'
+import { ApprovalsSection } from '@/app/(dashboard)/profile/approvals-section'
 
 type Profile = Database['public']['Tables']['user_profiles']['Row']
 

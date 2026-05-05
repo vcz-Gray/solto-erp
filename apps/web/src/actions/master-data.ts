@@ -16,6 +16,8 @@ import { createServerSupabaseClient } from '@solto/supabase/server'
 import { createServiceRoleClient } from '@solto/supabase/admin'
 import type { Database } from '@solto/supabase'
 import { logAudit } from '@/lib/audit'
+import * as XLSX from 'xlsx'
+import { createHash } from 'crypto'
 
 // 개발 중: service role 사용 (RLS 우회). 인증 구현 후 createServerSupabaseClient로 전환
 const getSupabase = () => createServiceRoleClient()
@@ -24,7 +26,493 @@ const getSupabase = () => createServiceRoleClient()
 type ItemInsert = Database['public']['Tables']['items']['Insert']
 type ItemUpdate = Database['public']['Tables']['items']['Update']
 type AliasInsert = Database['public']['Tables']['item_aliases']['Insert']
+type ColorInsert = Database['public']['Tables']['color_variants']['Insert']
 type BPInsert = Database['public']['Tables']['business_partners']['Insert']
+
+type ExcelRow = unknown[]
+
+interface AliasCandidate {
+  item_id: string
+  alias_name: string
+  context_type: string
+  context_id: string
+  alias_type?: string
+}
+
+export interface ItemExcelImportResult {
+  filename: string
+  sheets: string[]
+  itemsImported: number
+  colorsImported: number
+  aliasesImported: number
+  skippedRows: number
+  errors: string[]
+}
+
+interface ParsedItemWorkbook {
+  items: ItemInsert[]
+  colors: ColorInsert[]
+  aliases: AliasCandidate[]
+  skippedRows: number
+  errors: string[]
+}
+
+type RawAiItem = {
+  item_id?: string | null
+  common_name?: string | null
+  material_type?: string | null
+  thickness_mm?: number | null
+  full_width_cm?: number | null
+  hs_code?: string | null
+  country_of_origin?: string | null
+  colors?: Array<{ color_name?: string | null; color_name_en?: string | null; coach_p_code?: string | null }>
+  aliases?: AliasCandidate[]
+}
+
+const DEFAULT_HS_CODE = '59031090'
+const DEFAULT_ORIGIN = 'KR'
+const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses'
+const DEFAULT_MODEL = 'gpt-5.5'
+
+function toText(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (value instanceof Date) return value.toISOString().slice(0, 10)
+  return String(value).replace(/<[^>]+\/?>/g, '').trim()
+}
+
+function limitText(value: string, max: number) {
+  const text = toText(value)
+  return text ? text.slice(0, max) : null
+}
+
+function inferMaterial(material: string, name: string) {
+  const src = `${material} ${name}`.toUpperCase()
+  if (src.includes('PVC')) return 'PVC'
+  if (src.includes('PU')) return 'PU'
+  if (src.includes('GP4')) return 'GP4'
+  if (src.includes('CANVAS') || src.includes('CNVS')) return 'CANVAS'
+  if (src.includes('POLY')) return 'POLY'
+  return material.trim().toUpperCase() || 'UNKNOWN'
+}
+
+function deterministicItemId(name: string) {
+  const digest = createHash('sha1').update(name.toUpperCase()).digest('hex').slice(0, 12).toUpperCase()
+  return `ITM-${digest}`
+}
+
+function deterministicColorId(itemId: string, colorName: string) {
+  const digest = createHash('sha1').update(`${itemId}::${colorName}`.toUpperCase()).digest('hex').slice(0, 16).toUpperCase()
+  return `CLR-${digest}`
+}
+
+function modelName() {
+  return process.env.OPENAI_MODEL ?? DEFAULT_MODEL
+}
+
+function isUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+}
+
+function addAlias(aliases: AliasCandidate[], alias: AliasCandidate) {
+  if (!alias.item_id || !alias.alias_name) return
+  aliases.push({
+    ...alias,
+    alias_name: alias.alias_name.slice(0, 500),
+    context_type: alias.context_type.slice(0, 20),
+    context_id: alias.context_id.slice(0, 50),
+    alias_type: alias.alias_type ?? 'COMMON_NAME',
+  })
+}
+
+function normalizeExcelHeader(value: unknown): string {
+  return toText(value).toLowerCase().replace(/[^a-z0-9가-힣#]/g, '')
+}
+
+function findColumn(row: ExcelRow, candidates: string[]) {
+  const normalized = row.map(normalizeExcelHeader)
+  const keys = candidates.map((candidate) => normalizeExcelHeader(candidate))
+  return normalized.findIndex((header) => keys.includes(header))
+}
+
+function parseCoachPCode(colorName: string) {
+  return colorName.match(/\bP\d{4,6}\b/i)?.[0].toUpperCase() ?? null
+}
+
+function normalizeWeeklyCm(value: string) {
+  const cm = toText(value)
+  if (!cm) return null
+  return cm.length <= 20 ? cm : null
+}
+
+function decimalOrNull(value: unknown, integerDigits: number, decimals: number) {
+  if (value === null || value === undefined || value === '') return null
+  const numberValue = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(numberValue)) return null
+
+  const maxAbs = 10 ** integerDigits
+  if (Math.abs(numberValue) >= maxAbs) return null
+
+  const rounded = Number(numberValue.toFixed(decimals))
+  return Math.abs(rounded) >= maxAbs ? null : rounded
+}
+
+function parseMeasurement(value: string, unit: string, integerDigits: number, decimals: number) {
+  const match = value.match(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*${unit}`, 'i'))
+  return decimalOrNull(match?.[1], integerDigits, decimals)
+}
+
+function parseWeeklyMasterColumns(workbook: XLSX.WorkBook): ParsedItemWorkbook {
+  const items = new Map<string, ItemInsert>()
+  const colors = new Map<string, ColorInsert>()
+  const aliases: AliasCandidate[] = []
+  let skippedRows = 0
+
+  for (const sheetName of workbook.SheetNames) {
+    const worksheet = workbook.Sheets[sheetName]
+    if (!worksheet) continue
+    const rows = XLSX.utils.sheet_to_json<ExcelRow>(worksheet, { header: 1, defval: '' })
+
+    let cmIdx = -1
+    let materialIdx = -1
+    let colorIdx = -1
+
+    for (const row of rows) {
+      const nextCmIdx = findColumn(row, ['CM#', 'CM', 'CM No', 'CM Number'])
+      const nextMaterialIdx = findColumn(row, ['Material Name', 'MK Article Name', 'Item', '아이템'])
+      const nextColorIdx = findColumn(row, ['Full Color Name', 'Material Color', 'Color', '칼라'])
+
+      if (nextMaterialIdx >= 0 && nextColorIdx >= 0) {
+        cmIdx = nextCmIdx
+        materialIdx = nextMaterialIdx
+        colorIdx = nextColorIdx
+        continue
+      }
+
+      if (materialIdx < 0 || colorIdx < 0) continue
+
+      const materialName = toText(row[materialIdx])
+      const fullColorName = toText(row[colorIdx])
+      const cm = cmIdx >= 0 ? toText(row[cmIdx]) : ''
+
+      if (!materialName && !fullColorName) continue
+      if (!materialName) {
+        skippedRows++
+        continue
+      }
+
+      const itemId = normalizeWeeklyCm(cm) ?? deterministicItemId(materialName)
+      const materialType = inferMaterial('', materialName).slice(0, 30)
+      items.set(itemId, {
+        item_id: itemId,
+        common_name: materialName.slice(0, 200),
+        material_type: materialType,
+        thickness_mm: parseMeasurement(materialName, 'mm', 2, 2),
+        full_width_cm: parseMeasurement(materialName, 'cm', 4, 1),
+        hs_code: DEFAULT_HS_CODE,
+        country_of_origin: DEFAULT_ORIGIN,
+        old_cm_number: cm ? cm.slice(0, 20) : null,
+        status: 'ACTIVE',
+      })
+
+      addAlias(aliases, { item_id: itemId, alias_name: materialName, context_type: 'INTERNAL', context_id: 'WEEKLY' })
+      if (cm) addAlias(aliases, { item_id: itemId, alias_name: cm, context_type: 'INTERNAL', context_id: 'CM', alias_type: 'CODE' })
+
+      if (fullColorName) {
+        const coachPCode = parseCoachPCode(fullColorName)
+        const colorId = deterministicColorId(itemId, fullColorName)
+        colors.set(colorId, {
+          color_id: colorId,
+          item_id: itemId,
+          color_name_en: fullColorName.slice(0, 200),
+          coach_p_code: coachPCode,
+          coach_cmp: coachPCode ? `${itemId}-${coachPCode}`.slice(0, 50) : null,
+          status: 'ACTIVE',
+        })
+      }
+    }
+  }
+
+  return {
+    items: [...items.values()],
+    colors: [...colors.values()],
+    aliases,
+    skippedRows,
+    errors: [],
+  }
+}
+
+function workbookPreview(workbook: XLSX.WorkBook) {
+  return workbook.SheetNames.map((sheetName) => {
+    const worksheet = workbook.Sheets[sheetName]
+    if (!worksheet) return ''
+    const rows = XLSX.utils.sheet_to_json<ExcelRow>(worksheet, { header: 1, defval: '' }).slice(0, 500)
+    const text = rows
+      .map((row) => row.map((cellValue) => toText(cellValue).replace(/\s+/g, ' ')).join('\t'))
+      .join('\n')
+    return `# Sheet: ${sheetName}\n${text}`
+  })
+    .filter(Boolean)
+    .join('\n\n')
+    .slice(0, 70000)
+}
+
+function buildItemMasterPrompt(filename: string) {
+  return `You are parsing an item master workbook for Solto ERP.
+Return JSON only, no markdown. Extract item master records and aliases from the workbook preview.
+
+Schema:
+{
+  "items": [
+    {
+      "item_id": string | null,
+      "common_name": string,
+      "material_type": string | null,
+      "thickness_mm": number | null,
+      "full_width_cm": number | null,
+      "hs_code": string | null,
+      "country_of_origin": string | null,
+      "colors": [
+        {
+          "color_name_en": string,
+          "coach_p_code": string | null
+        }
+      ],
+      "aliases": [
+        {
+          "alias_name": string,
+          "context_type": "BRAND" | "SUPPLIER" | "INTERNAL",
+          "context_id": string,
+          "alias_type": "COMMON_NAME" | "CODE"
+        }
+      ]
+    }
+  ]
+}
+
+Rules:
+- common_name is required. Do not invent items from checklist, summary, factory/destination, vendor, or token dictionary sheets.
+- For workbooks with Description sheets, each unique Description row is an item unless a stable master code sheet maps it to another master item.
+- For weekly files, extract CM#, Full Color Name, and Material Name. CM# is the preferred item_id. Material Name is common_name. Full Color Name becomes a color under that item.
+- item_id must be max 20 chars. If no stable master code exists, return null and the system will generate one.
+- material_type should be short, for example PVC, PU, GP4, CANVAS, POLY, UNKNOWN.
+- hs_code defaults to ${DEFAULT_HS_CODE} when unknown.
+- country_of_origin defaults to ${DEFAULT_ORIGIN} when unknown.
+- Keep short code fields within database limits.
+
+File name: ${filename}`
+}
+
+async function parseItemWorkbookWithAi(workbook: XLSX.WorkBook, filename: string): Promise<ParsedItemWorkbook> {
+  const apiKey = process.env.OPENAI_API_KEY
+  if (!apiKey) {
+    return {
+      items: [],
+      colors: [],
+      aliases: [],
+      skippedRows: 0,
+      errors: ['OPENAI_API_KEY가 없어 AI fallback 파싱을 실행할 수 없습니다.'],
+    }
+  }
+
+  const response = await fetch(OPENAI_RESPONSES_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: modelName(),
+      input: [
+        {
+          role: 'user',
+          content: [
+            { type: 'input_text', text: buildItemMasterPrompt(filename) },
+            { type: 'input_text', text: workbookPreview(workbook) },
+          ],
+        },
+      ],
+    }),
+  })
+
+  if (!response.ok) {
+    const body = await response.text()
+    return {
+      items: [],
+      colors: [],
+      aliases: [],
+      skippedRows: 0,
+      errors: [`AI fallback 파싱 실패: ${response.status} ${body.slice(0, 300)}`],
+    }
+  }
+
+  const payload = (await response.json()) as {
+    output_text?: string
+    output?: Array<{ content?: Array<{ text?: string }> }>
+  }
+  const text =
+    payload.output_text ??
+    payload.output
+      ?.flatMap((item) => item.content ?? [])
+      .map((content) => content.text ?? '')
+      .join('\n') ??
+    ''
+
+  try {
+    const raw = JSON.parse(text.replace(/^```json\s*|\s*```$/g, '').trim()) as {
+      items?: RawAiItem[]
+    }
+
+    const items = new Map<string, ItemInsert>()
+    const colors = new Map<string, ColorInsert>()
+    const aliases: AliasCandidate[] = []
+
+    for (const rawItem of raw.items ?? []) {
+      const commonName = toText(rawItem.common_name)
+      if (!commonName) continue
+      const itemId = limitText(rawItem.item_id ?? '', 20) ?? deterministicItemId(commonName)
+      items.set(itemId, {
+        item_id: itemId,
+        common_name: commonName.slice(0, 200),
+        material_type: inferMaterial(rawItem.material_type ?? '', commonName).slice(0, 30),
+        thickness_mm: rawItem.thickness_mm ?? null,
+        full_width_cm: rawItem.full_width_cm ?? null,
+        hs_code: limitText(rawItem.hs_code ?? DEFAULT_HS_CODE, 20) ?? DEFAULT_HS_CODE,
+        country_of_origin: limitText(rawItem.country_of_origin ?? DEFAULT_ORIGIN, 10) ?? DEFAULT_ORIGIN,
+        status: 'ACTIVE',
+      })
+      for (const alias of rawItem.aliases ?? []) {
+        addAlias(aliases, {
+          item_id: itemId,
+          alias_name: alias.alias_name,
+          context_type: alias.context_type || 'BRAND',
+          context_id: alias.context_id || 'COMMON',
+          alias_type: alias.alias_type ?? 'COMMON_NAME',
+        })
+      }
+      for (const rawColor of rawItem.colors ?? []) {
+        const colorName = toText(rawColor.color_name_en ?? rawColor.color_name)
+        if (!colorName) continue
+        const coachPCode = limitText(rawColor.coach_p_code ?? parseCoachPCode(colorName) ?? '', 20)
+        const colorId = deterministicColorId(itemId, colorName)
+        colors.set(colorId, {
+          color_id: colorId,
+          item_id: itemId,
+          color_name_en: colorName.slice(0, 200),
+          coach_p_code: coachPCode,
+          coach_cmp: coachPCode ? `${itemId}-${coachPCode}`.slice(0, 50) : null,
+          status: 'ACTIVE',
+        })
+      }
+      addAlias(aliases, { item_id: itemId, alias_name: commonName, context_type: 'INTERNAL', context_id: 'SOLTO' })
+    }
+
+    return { items: [...items.values()], colors: [...colors.values()], aliases, skippedRows: 0, errors: [] }
+  } catch (error) {
+    return {
+      items: [],
+      colors: [],
+      aliases: [],
+      skippedRows: 0,
+      errors: [`AI fallback 응답을 JSON으로 해석하지 못했습니다: ${error instanceof Error ? error.message : String(error)}`],
+    }
+  }
+}
+
+function sanitizeItemInsert(item: ItemInsert): ItemInsert {
+  return {
+    item_id: toText(item.item_id).slice(0, 20),
+    common_name: toText(item.common_name).slice(0, 200),
+    material_type: inferMaterial(toText(item.material_type), toText(item.common_name)).slice(0, 30),
+    thickness_mm: decimalOrNull(item.thickness_mm, 2, 2),
+    weight_gsm: item.weight_gsm ?? null,
+    full_width_cm: decimalOrNull(item.full_width_cm, 4, 1),
+    cutable_width_cm: decimalOrNull(item.cutable_width_cm, 4, 1),
+    composition: limitText(item.composition ?? '', 500),
+    backing_type: limitText(item.backing_type ?? '', 50),
+    backing_code: limitText(item.backing_code ?? '', 20),
+    film_code: limitText(item.film_code ?? '', 50),
+    pattern_scale: limitText(item.pattern_scale ?? '', 20),
+    has_script: limitText(item.has_script ?? '', 20),
+    hs_code: limitText(item.hs_code ?? DEFAULT_HS_CODE, 20) ?? DEFAULT_HS_CODE,
+    country_of_origin: limitText(item.country_of_origin ?? DEFAULT_ORIGIN, 10) ?? DEFAULT_ORIGIN,
+    is_recycled: item.is_recycled ?? false,
+    old_cm_number: limitText(item.old_cm_number ?? '', 20),
+    new_cm_number: limitText(item.new_cm_number ?? '', 20),
+    moq_sample_m: item.moq_sample_m ?? undefined,
+    moq_production_m: item.moq_production_m ?? undefined,
+    lead_time_sample_weeks: item.lead_time_sample_weeks ?? undefined,
+    lead_time_production_weeks: item.lead_time_production_weeks ?? undefined,
+    pdt_leadtime_weeks: item.pdt_leadtime_weeks ?? null,
+    m_per_roll: decimalOrNull(item.m_per_roll, 4, 1),
+    kg_per_roll: decimalOrNull(item.kg_per_roll, 4, 2),
+    kg_per_m: decimalOrNull(item.kg_per_m, 3, 3),
+    status: limitText(item.status ?? 'ACTIVE', 20) ?? 'ACTIVE',
+  }
+}
+
+function isNumericOverflowError(error: { message?: string; code?: string }) {
+  return error.code === '22003' || error.message?.toLowerCase().includes('numeric field overflow')
+}
+
+function stripItemNumericFields<T extends ItemInsert>(item: T): T {
+  return {
+    ...item,
+    thickness_mm: null,
+    weight_gsm: null,
+    full_width_cm: null,
+    cutable_width_cm: null,
+    moq_sample_m: undefined,
+    moq_production_m: undefined,
+    lead_time_sample_weeks: undefined,
+    lead_time_production_weeks: undefined,
+    pdt_leadtime_weeks: null,
+    m_per_roll: null,
+    kg_per_roll: null,
+    kg_per_m: null,
+  }
+}
+
+function sanitizeColorInsert(color: ColorInsert): ColorInsert {
+  return {
+    color_id: toText(color.color_id).slice(0, 20),
+    item_id: toText(color.item_id).slice(0, 20),
+    color_name_en: toText(color.color_name_en).slice(0, 200),
+    color_name_zh_tw: limitText(color.color_name_zh_tw ?? '', 200),
+    color_name_zh_cn: limitText(color.color_name_zh_cn ?? '', 200),
+    pantone_code: limitText(color.pantone_code ?? '', 20),
+    coach_p_code: limitText(color.coach_p_code ?? '', 20),
+    coach_cmp: limitText(color.coach_cmp ?? '', 50),
+    pu_color_code: limitText(color.pu_color_code ?? '', 30),
+    season_introduced: limitText(color.season_introduced ?? '', 20),
+    season_expiry: limitText(color.season_expiry ?? '', 20),
+    status: limitText(color.status ?? 'ACTIVE', 20) ?? 'ACTIVE',
+  }
+}
+
+async function fetchExistingItemIds(supabase: ReturnType<typeof getSupabase>, itemIds: string[]) {
+  const existing = new Set<string>()
+  for (let i = 0; i < itemIds.length; i += 100) {
+    const chunk = itemIds.slice(i, i + 100)
+    const { data, error } = await supabase.from('items').select('item_id').in('item_id', chunk)
+    if (error) throw error
+    data?.forEach((row) => existing.add(row.item_id))
+  }
+  return existing
+}
+
+async function fetchExistingAliases(supabase: ReturnType<typeof getSupabase>, itemIds: string[]) {
+  const existing = new Set<string>()
+  for (let i = 0; i < itemIds.length; i += 100) {
+    const chunk = itemIds.slice(i, i + 100)
+    const { data, error } = await supabase
+      .from('item_aliases')
+      .select('item_id, alias_name, context_type, context_id')
+      .in('item_id', chunk)
+    if (error) throw error
+    data?.forEach((row) => existing.add(`${row.item_id}::${row.context_type}::${row.context_id}::${row.alias_name ?? ''}`))
+  }
+  return existing
+}
 
 // ============================================================
 // 아이템
@@ -116,6 +604,140 @@ export const createItem = createAction(
     if (error) throw error
     return data
   }
+)
+
+/** 아이템 엑셀 가져오기 — AI 기반으로 마스터 항목 추출 */
+export const importItemsFromExcel = createAction(
+  { public: true, auditAction: 'item.import_excel' },
+  async (input: { filename: string; contentBase64: string }, ctx): Promise<ItemExcelImportResult> => {
+    const supabase = getSupabase()
+    const buffer = Buffer.from(input.contentBase64, 'base64')
+    const workbook = XLSX.read(buffer, { type: 'buffer', cellDates: true })
+    const weeklyParsed = parseWeeklyMasterColumns(workbook)
+    const parsed = weeklyParsed.items.length > 0 ? weeklyParsed : await parseItemWorkbookWithAi(workbook, input.filename)
+
+    if (parsed.errors.length > 0 && parsed.items.length === 0 && parsed.colors.length === 0 && parsed.aliases.length === 0) {
+      return {
+        filename: input.filename,
+        sheets: workbook.SheetNames,
+        itemsImported: 0,
+        colorsImported: 0,
+        aliasesImported: 0,
+        skippedRows: parsed.skippedRows,
+        errors: parsed.errors,
+      }
+    }
+
+    let itemsImported = 0
+    if (parsed.items.length > 0) {
+      const actorColumns = isUuid(ctx.userId) ? { created_by: ctx.userId, updated_by: ctx.userId } : {}
+      const itemsToUpsert = parsed.items.map((item) => ({
+        ...sanitizeItemInsert(item),
+        ...actorColumns,
+      }))
+      let { data, error } = await supabase
+        .from('items')
+        .upsert(itemsToUpsert, { onConflict: 'item_id' })
+        .select('item_id')
+
+      if (error && isNumericOverflowError(error)) {
+        const retryPayload = itemsToUpsert.map(stripItemNumericFields)
+        const retry = await supabase
+          .from('items')
+          .upsert(retryPayload, { onConflict: 'item_id' })
+          .select('item_id')
+        data = retry.data
+        error = retry.error
+        if (!error) {
+          parsed.errors.push('일부 numeric 규격 필드가 DB 범위를 초과해 빈 값으로 저장되었습니다.')
+        }
+      }
+
+      if (error) {
+        return {
+          filename: input.filename,
+          sheets: workbook.SheetNames,
+          itemsImported: 0,
+          colorsImported: 0,
+          aliasesImported: 0,
+          skippedRows: parsed.skippedRows,
+          errors: [`아이템 저장 실패: ${error.message}`],
+        }
+      }
+      itemsImported = data?.length ?? 0
+    }
+
+    let colorsImported = 0
+    if (parsed.colors.length > 0) {
+      const colorsToUpsert = parsed.colors.map(sanitizeColorInsert)
+      const { data, error } = await supabase
+        .from('color_variants')
+        .upsert(colorsToUpsert, { onConflict: 'color_id' })
+        .select('color_id')
+
+      if (error) {
+        return {
+          filename: input.filename,
+          sheets: workbook.SheetNames,
+          itemsImported,
+          colorsImported: 0,
+          aliasesImported: 0,
+          skippedRows: parsed.skippedRows,
+          errors: [`컬러 저장 실패: ${error.message}`],
+        }
+      }
+      colorsImported = data?.length ?? 0
+    }
+
+    const aliasItemIds = Array.from(new Set(parsed.aliases.map((alias) => alias.item_id)))
+    const existingItemIds = aliasItemIds.length > 0 ? await fetchExistingItemIds(supabase, aliasItemIds) : new Set<string>()
+    const existingAliases = aliasItemIds.length > 0 ? await fetchExistingAliases(supabase, aliasItemIds) : new Set<string>()
+    const batchKeys = new Set<string>()
+    const aliasesToInsert: AliasInsert[] = []
+
+    for (const alias of parsed.aliases) {
+      if (!existingItemIds.has(alias.item_id)) continue
+      const key = `${alias.item_id}::${alias.context_type}::${alias.context_id}::${alias.alias_name}`
+      if (existingAliases.has(key) || batchKeys.has(key)) continue
+      batchKeys.add(key)
+      aliasesToInsert.push({
+        item_id: alias.item_id,
+        alias_name: alias.alias_name,
+        alias_code: null,
+        context_type: alias.context_type,
+        context_id: alias.context_id,
+        alias_type: alias.alias_type ?? 'COMMON_NAME',
+      })
+    }
+
+    let aliasesImported = 0
+    for (let i = 0; i < aliasesToInsert.length; i += 100) {
+      const chunk = aliasesToInsert.slice(i, i + 100)
+      const { data, error } = await supabase.from('item_aliases').insert(chunk).select('alias_id')
+      if (error) {
+        return {
+          filename: input.filename,
+          sheets: workbook.SheetNames,
+          itemsImported,
+          colorsImported,
+          aliasesImported,
+          skippedRows: parsed.skippedRows,
+          errors: [`Alias 저장 실패: ${error.message}`],
+        }
+      }
+      aliasesImported += data?.length ?? 0
+    }
+
+    return {
+      filename: input.filename,
+      sheets: workbook.SheetNames,
+      itemsImported,
+      colorsImported,
+      aliasesImported,
+      skippedRows: parsed.skippedRows,
+      errors: parsed.errors,
+    }
+  },
 )
 
 /** 아이템 수정 */
@@ -554,7 +1176,7 @@ export const getActivePrice = createAction(
     const desiredType = input.price_list_type ?? 'SELLING'
 
     // 후보 라인 조회
-    let q = supabase
+    const q = supabase
       .from('price_list_items')
       .select(
         `pli_id, price, price_source, price_list_id, bp_id, min_qty, destination_country, incoterm,

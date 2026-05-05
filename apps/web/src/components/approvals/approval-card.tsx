@@ -14,7 +14,7 @@ import {
     withdrawApproval,
 } from '@/actions/approvals'
 import { getSignatureSignedUrl } from '@/actions/approval-config'
-import { ApprovalSubmitModal } from './approval-submit-modal'
+import { ApprovalSubmitModal } from '@/components/approvals/approval-submit-modal'
 
 interface Step {
     step_id: number
@@ -291,7 +291,6 @@ function StatusStamp({ status, signaturePath }: { status: string; signaturePath:
     })
 
     if (status === 'APPROVED' && signedUrl) {
-        // eslint-disable-next-line @next/next/no-img-element
         return <img src={signedUrl} alt="signature" className="h-10 w-auto opacity-80" />
     }
     if (status === 'APPROVED') {

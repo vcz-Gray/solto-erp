@@ -6,6 +6,11 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts')
 /** @type {import('next').NextConfig} */
 const nextConfig = {
     transpilePackages: ['@solto/ui', '@solto/shared', '@solto/supabase'],
+    experimental: {
+        serverActions: {
+            bodySizeLimit: '50mb',
+        },
+    },
 }
 
 module.exports = withNextIntl(nextConfig)

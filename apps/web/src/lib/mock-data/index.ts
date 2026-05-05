@@ -570,6 +570,7 @@ export interface MockPriceListItem {
   status: 'ACTIVE' | 'EXPIRED'
   // 🆕 INT-010: 단가 다차원 관리
   price_source?: 'NEW' | 'ML' | 'CARRY_OVER' | 'SURCHARGE'
+  discount_rate?: number | null
   min_qty_m?: number | null     // 볼륨 티어 시작
   max_qty_m?: number | null     // 볼륨 티어 종료
 }
@@ -580,14 +581,14 @@ export const MOCK_PRICE_LIST: MockPriceListItem[] = [
   { item_id: 'SOLTO-001', item_name: 'Softer PVC 1.15mm', sp_id: 'BP-SUPERL-CAM', sp_name: 'SUPERL(CAMBODIA)', brand: 'MK', selling_price: 9.80, selling_currency: 'USD', buying_price: 6.90, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW' },
   { item_id: 'SOLTO-001', item_name: 'Softer PVC 1.15mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 10.20, selling_currency: 'USD', buying_price: 7.25, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW' },
   // ── ML 단가 (이전 시즌 재고, 단가 할인) ──
-  { item_id: 'SOLTO-001', item_name: 'Softer PVC 1.15mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 8.50, selling_currency: 'USD', buying_price: 5.80, buying_currency: 'USD', effective_from: '2025-09-01', effective_to: null, status: 'ACTIVE', price_source: 'ML' },
+  { item_id: 'SOLTO-001', item_name: 'Softer PVC 1.15mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 8.50, selling_currency: 'USD', buying_price: 5.80, buying_currency: 'USD', effective_from: '2025-09-01', effective_to: null, status: 'ACTIVE', price_source: 'ML', discount_rate: 0.12 },
   // ── 볼륨 티어 예시 ──
   { item_id: 'SOLTO-002', item_name: 'Nappa PU 0.78mm', sp_id: 'BP-SIMONE', sp_name: '시몬느', brand: 'COACH', selling_price: 8.55, selling_currency: 'USD', buying_price: 6.10, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW', min_qty_m: 0, max_qty_m: 500 },
   { item_id: 'SOLTO-002', item_name: 'Nappa PU 0.78mm', sp_id: 'BP-SIMONE', sp_name: '시몬느', brand: 'COACH', selling_price: 8.10, selling_currency: 'USD', buying_price: 5.80, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW', min_qty_m: 500, max_qty_m: null },
   { item_id: 'SOLTO-003', item_name: 'MK SIG MD 1.6mm', sp_id: 'BP-DLUXE-CAM', sp_name: 'DLUXE CAMBODIA', brand: 'MK', selling_price: 12.50, selling_currency: 'USD', buying_price: 8.90, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW' },
   { item_id: 'SOLTO-004', item_name: 'MK SOLTO SAFFIANO 0.6mm', sp_id: 'BP-DLUXE-BAT', sp_name: 'DLUXE BATAAN', brand: 'MK', selling_price: 7.80, selling_currency: 'USD', buying_price: 5.30, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW' },
   // ── 써차지 예시 (긴급 생산 가산) ──
-  { item_id: 'SOLTO-005', item_name: 'MK SOLTO SAFFIANO 0.8mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 10.50, selling_currency: 'USD', buying_price: 7.20, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'SURCHARGE' },
+  { item_id: 'SOLTO-005', item_name: 'MK SOLTO SAFFIANO 0.8mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 10.50, selling_currency: 'USD', buying_price: 7.20, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'SURCHARGE', discount_rate: 0 },
   { item_id: 'SOLTO-005', item_name: 'MK SOLTO SAFFIANO 0.8mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 8.55, selling_currency: 'USD', buying_price: 6.10, buying_currency: 'USD', effective_from: '2025-07-01', effective_to: '2025-12-31', status: 'EXPIRED', price_source: 'NEW' },
   { item_id: 'SOLTO-005', item_name: 'MK SOLTO SAFFIANO 0.8mm', sp_id: 'BP-JS-DG', sp_name: 'JS CORPORATION', brand: 'MK', selling_price: 9.20, selling_currency: 'USD', buying_price: 6.50, buying_currency: 'USD', effective_from: '2026-01-01', effective_to: null, status: 'ACTIVE', price_source: 'NEW' },
 ]

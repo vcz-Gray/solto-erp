@@ -37,6 +37,12 @@
 - 모든 버튼/액션에는 **D09 API 명세**가 대응되어야 한다.
 - 모든 상태값에는 **D04 ENUM/code_master**가 대응되어야 한다.
 
+### 1.6 Import 경로 규칙
+- `apps/web`에서 `apps/web/src` 내부 모듈을 import할 때는 `@/*` module alias를 사용한다.
+- `./src/*`, `../src/*`, 깊은 상대 경로로 app source를 참조하지 않는다.
+- 상대 import는 `packages/ui/src`처럼 app alias가 없는 패키지 내부 구현에서만 허용한다.
+- import를 추가하기 전 주변 유사 코드의 module-boundary 스타일을 먼저 확인한다.
+
 ---
 
 ## 2. 과거 실수에서 배운 교훈

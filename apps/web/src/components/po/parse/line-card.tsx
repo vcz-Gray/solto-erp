@@ -13,8 +13,8 @@ import { useState } from 'react'
 import { AlertTriangle, Search, Edit2 } from 'lucide-react'
 import { useT } from '@/i18n/use-t'
 import { ConfidenceBadge, confidenceCardClasses, Button } from '@solto/ui'
-import { ItemSearchModal, type ItemHit } from './item-search-modal'
-import { ColorSearchModal, type ColorHit } from './color-search-modal'
+import { ItemSearchModal, type ItemHit } from '@/components/po/parse/item-search-modal'
+import { ColorSearchModal, type ColorHit } from '@/components/po/parse/color-search-modal'
 
 export interface ParseLineState {
   line_number: number

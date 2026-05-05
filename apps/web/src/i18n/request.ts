@@ -14,7 +14,7 @@ import { getRequestConfig } from 'next-intl/server'
 import { cookies } from 'next/headers'
 import { createServerSupabaseClient } from '@solto/supabase/server'
 import type { Database } from '@solto/supabase'
-import { getMessages } from './db-messages'
+import { getMessages } from '@/i18n/db-messages'
 
 export const SUPPORTED_LOCALES = ['en', 'ko', 'vi', 'zh_cn'] as const
 export type Locale = (typeof SUPPORTED_LOCALES)[number]

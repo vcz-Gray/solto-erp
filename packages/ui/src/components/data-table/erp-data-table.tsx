@@ -39,6 +39,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useQueryState, parseAsString } from 'nuqs'
 import {
   DndContext,
+  type DragOverEvent,
   type DragEndEvent,
   KeyboardSensor,
   PointerSensor,
@@ -259,6 +260,11 @@ export interface ErpDataTableProps<T> {
 // Component
 // ============================================================
 
+type ColumnDropTarget = {
+  overId: string
+  edge: 'before' | 'after'
+}
+
 export function ErpDataTable<T>({
   data,
   columns,
@@ -279,8 +285,8 @@ export function ErpDataTable<T>({
   onCellEdit,
   enableKeyboardNav,
   urlSync,
-  enableColumnResize,
-  enableColumnReorder,
+  enableColumnResize = true,
+  enableColumnReorder = true,
   enableCellCopy,
   enableExcelExport,
   excelFilename = 'export',
@@ -291,6 +297,7 @@ export function ErpDataTable<T>({
   footerExtra,
   labels = {},
 }: ErpDataTableProps<T>) {
+  const dndContextId = React.useId()
   // URL prefix (urlSync=true일 때 빈 문자열, 문자열이면 그 값)
   const urlPrefix = typeof urlSync === 'string' ? `${urlSync}_` : ''
   const urlEnabled = !!urlSync
@@ -311,6 +318,7 @@ export function ErpDataTable<T>({
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({})
   const [columnSizing, setColumnSizing] = React.useState<Record<string, number>>({})
   const [columnOrder, setColumnOrder] = React.useState<string[]>([])
+  const [columnDropTarget, setColumnDropTarget] = React.useState<ColumnDropTarget | null>(null)
   const [rowSelection, setRowSelection] = React.useState<Record<string, boolean>>({})
 
   // 활성 셀 (키보드 내비 + 편집)
@@ -632,6 +640,7 @@ export function ErpDataTable<T>({
   const handleColumnDragEnd = React.useCallback(
     (event: DragEndEvent) => {
       const { active, over } = event
+      setColumnDropTarget(null)
       if (!over || active.id === over.id) return
       // 현재 visibleColumns 순서 기준으로 재배치
       const ids = visibleColumns.map((c) => c.id)
@@ -642,6 +651,30 @@ export function ErpDataTable<T>({
       // sticky 컬럼 (선택, 좌측 고정) 은 항상 앞쪽 — 제외하고 정렬
       // 단순화: 사용자가 sticky 컬럼은 canReorder=false라 드래그 불가, 즉 newOrder 안전
       setColumnOrder(newOrder)
+    },
+    [visibleColumns],
+  )
+
+  const handleColumnDragOver = React.useCallback(
+    (event: DragOverEvent) => {
+      const { active, over } = event
+      if (!over || active.id === over.id) {
+        setColumnDropTarget(null)
+        return
+      }
+
+      const ids = visibleColumns.map((c) => c.id)
+      const from = ids.indexOf(String(active.id))
+      const to = ids.indexOf(String(over.id))
+      if (from === -1 || to === -1) {
+        setColumnDropTarget(null)
+        return
+      }
+
+      setColumnDropTarget({
+        overId: String(over.id),
+        edge: from < to ? 'after' : 'before',
+      })
     },
     [visibleColumns],
   )
@@ -739,9 +772,12 @@ export function ErpDataTable<T>({
         onKeyDown={enableKeyboardNav ? handleKeyDown : undefined}
       >
         <DndContext
+          id={dndContextId}
           sensors={sensors}
           collisionDetection={closestCenter}
+          onDragOver={handleColumnDragOver}
           onDragEnd={handleColumnDragEnd}
+          onDragCancel={() => setColumnDropTarget(null)}
         >
           <Body
             table={table}
@@ -772,6 +808,7 @@ export function ErpDataTable<T>({
             stickyLeftOffsets={stickyLeftOffsets}
             enableColumnResize={!!enableColumnResize}
             enableColumnReorder={!!enableColumnReorder}
+            columnDropTarget={columnDropTarget}
           />
         </DndContext>
       </div>
@@ -875,6 +912,7 @@ interface BodyProps<T> {
   stickyLeftOffsets: Record<string, number>
   enableColumnResize: boolean
   enableColumnReorder: boolean
+  columnDropTarget: ColumnDropTarget | null
 }
 
 function Body<T>({
@@ -901,6 +939,7 @@ function Body<T>({
   stickyLeftOffsets,
   enableColumnResize,
   enableColumnReorder,
+  columnDropTarget,
 }: BodyProps<T>) {
   const parentRef = React.useRef<HTMLDivElement>(null)
   const rows = table.getRowModel().rows
@@ -938,6 +977,7 @@ function Body<T>({
                     canReorder={!!canReorder}
                     canResize={!!canResize}
                     stickyLeft={stickyLeftOffsets[header.column.id]}
+                    dropTarget={columnDropTarget}
                   />
                 )
               })}
@@ -1081,11 +1121,13 @@ function BodyHeaderCell<T>({
   canReorder,
   canResize,
   stickyLeft,
+  dropTarget,
 }: {
   header: Header<T, unknown>
   canReorder: boolean
   canResize: boolean
   stickyLeft?: number
+  dropTarget: ColumnDropTarget | null
 }) {
   const meta = header.column.columnDef.meta as ErpColumnMeta<T> | undefined
   const sticky = meta?.sticky === 'left'
@@ -1094,6 +1136,7 @@ function BodyHeaderCell<T>({
   const canSort = header.column.getCanSort()
   const isResizing = header.column.getIsResizing()
   const width = header.getSize()
+  const isDropTarget = dropTarget?.overId === header.id
 
   const sortable = useSortable({ id: header.id, disabled: !canReorder })
   const style: React.CSSProperties = {
@@ -1115,10 +1158,21 @@ function BodyHeaderCell<T>({
       style={style}
       className={cn(
         'px-3 py-2 font-medium text-xs text-muted-foreground select-none whitespace-nowrap flex items-center gap-1 border-r last:border-r-0',
+        isDropTarget && 'bg-primary/5',
         align === 'center' && 'justify-center',
         align === 'right' && 'justify-end',
       )}
     >
+      {isDropTarget && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute top-1 bottom-1 w-0.5 rounded-full bg-primary shadow-[0_0_0_1px_hsl(var(--primary)/0.18)]',
+            dropTarget.edge === 'before' ? 'left-0' : 'right-0',
+          )}
+        />
+      )}
+
       {header.isPlaceholder ? null : (
         <>
           {canReorder && (
@@ -1134,9 +1188,11 @@ function BodyHeaderCell<T>({
             </button>
           )}
           <span
+            {...(canReorder ? sortable.listeners : {})}
             className={cn(
               'inline-flex items-center gap-1 min-w-0 truncate',
-              canSort && 'cursor-pointer hover:text-foreground',
+              canReorder ? 'cursor-grab active:cursor-grabbing' : canSort && 'cursor-pointer',
+              canSort && 'hover:text-foreground',
             )}
             onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
           >

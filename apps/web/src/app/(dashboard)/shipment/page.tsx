@@ -1,9 +1,9 @@
-'use client'
+'use client';
 
-import { useState, useMemo } from 'react'
-import Link from 'next/link'
-import { useQuery } from '@tanstack/react-query'
-import { useT } from '@/i18n/use-t'
+import { useState, useMemo } from 'react';
+import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
+import { useT } from '@/i18n/use-t';
 import {
     PageHeader,
     KpiCard,
@@ -12,32 +12,44 @@ import {
     Button,
     EmptyState,
     ErpTabs,
-} from '@solto/ui'
-import { Zap, Plus, AlertTriangle } from 'lucide-react'
-import { formatDate, formatNumber } from '@solto/shared'
-import { getShipments } from '@/actions/logistics'
-import { AutoBookingModal } from './auto-booking-modal'
-import { VesselScheduleList } from '@/components/shipment/vessel-schedule-list'
+} from '@solto/ui';
+import { Zap, Plus, AlertTriangle } from 'lucide-react';
+import { formatDate, formatNumber } from '@solto/shared';
+import { getShipments } from '@/actions/logistics';
+import { VesselScheduleList } from '@/components/shipment/vessel-schedule-list';
+import { AutoBookingModal } from '@/app/(dashboard)/shipment/auto-booking-modal';
 
 type ShipmentRow = {
-    shipment_id: string
-    shipment_type: string
-    sp_id: string
-    brand: string | null
-    etd: string | null
-    eta: string | null
-    actual_ship_date: string | null
-    ship_mode: string
-    bl_number: string | null
-    total_qty_m: number | null
-    total_rolls: number | null
-    status: string
-    sp: { bp_id: string; kr_display_name: string | null; legal_name: string | null; country: string | null } | null
-    forwarder: { bp_id: string; kr_display_name: string | null; legal_name: string | null } | null
-    shipment_lines: { line_id: number; qty_m: number }[]
-}
+    shipment_id: string;
+    shipment_type: string;
+    sp_id: string;
+    brand: string | null;
+    etd: string | null;
+    eta: string | null;
+    actual_ship_date: string | null;
+    ship_mode: string;
+    bl_number: string | null;
+    total_qty_m: number | null;
+    total_rolls: number | null;
+    status: string;
+    sp: {
+        bp_id: string;
+        kr_display_name: string | null;
+        legal_name: string | null;
+        country: string | null;
+    } | null;
+    forwarder: { bp_id: string; kr_display_name: string | null; legal_name: string | null } | null;
+    shipment_lines: { line_id: number; qty_m: number }[];
+};
 
-const STAGES = ['BOOKING_REQUESTED', 'BOOKED', 'PACKED', 'SHIPPED', 'IN_TRANSIT', 'DELIVERED'] as const
+const STAGES = [
+    'BOOKING_REQUESTED',
+    'BOOKED',
+    'PACKED',
+    'SHIPPED',
+    'IN_TRANSIT',
+    'DELIVERED',
+] as const;
 
 const STATUS_COLORS: Record<string, string> = {
     BOOKING_REQUESTED: 'badge-gray',
@@ -47,53 +59,57 @@ const STATUS_COLORS: Record<string, string> = {
     IN_TRANSIT: 'badge-yellow',
     DELIVERED: 'badge-green',
     CANCELLED: 'badge-red',
-}
+};
 
 const BRAND_COLORS: Record<string, string> = {
     MK: 'badge-blue',
     COACH: 'badge-purple',
     KS: 'badge-gray',
     DOMESTIC: 'badge-gray',
-}
+};
 
 function dDay(iso: string | null): { text: string; tone: 'normal' | 'warn' | 'danger' } {
-    if (!iso) return { text: '-', tone: 'normal' }
-    const target = new Date(iso).getTime()
-    const today = Date.now()
-    const days = Math.ceil((target - today) / 86_400_000)
-    if (days < 0) return { text: `D+${-days}`, tone: 'danger' }
-    if (days === 0) return { text: 'D-DAY', tone: 'danger' }
-    if (days <= 2) return { text: `D-${days}`, tone: 'warn' }
-    return { text: `D-${days}`, tone: 'normal' }
+    if (!iso) return { text: '-', tone: 'normal' };
+    const target = new Date(iso).getTime();
+    const today = Date.now();
+    const days = Math.ceil((target - today) / 86_400_000);
+    if (days < 0) return { text: `D+${-days}`, tone: 'danger' };
+    if (days === 0) return { text: 'D-DAY', tone: 'danger' };
+    if (days <= 2) return { text: `D-${days}`, tone: 'warn' };
+    return { text: `D-${days}`, tone: 'normal' };
 }
 
 export default function ShipmentPage() {
-    const t = useT('shipment')
-    const [view, setView] = useState<'kanban' | 'table'>('kanban')
-    const [autoOpen, setAutoOpen] = useState(false)
-    const [brandFilter, setBrandFilter] = useState('')
-    const [modeFilter, setModeFilter] = useState('')
+    const t = useT('shipment');
+    const [view, setView] = useState<'kanban' | 'table'>('kanban');
+    const [autoOpen, setAutoOpen] = useState(false);
+    const [brandFilter, setBrandFilter] = useState('');
+    const [modeFilter, setModeFilter] = useState('');
 
-    const { data: rows = [], isLoading, refetch } = useQuery({
+    const {
+        data: rows = [],
+        isLoading,
+        refetch,
+    } = useQuery({
         queryKey: ['shipments', brandFilter, modeFilter],
         queryFn: async () => {
             const r = await getShipments({
                 brand: brandFilter || undefined,
                 ship_mode: modeFilter || undefined,
-            })
-            if (!r.success) throw new Error(r.error.message)
-            return r.data as unknown as ShipmentRow[]
+            });
+            if (!r.success) throw new Error(r.error.message);
+            return r.data as unknown as ShipmentRow[];
         },
-    })
+    });
 
     const counts = useMemo(() => {
-        const c: Record<string, number> = {}
-        for (const s of STAGES) c[s] = 0
+        const c: Record<string, number> = {};
+        for (const s of STAGES) c[s] = 0;
         for (const r of rows) {
-            if (r.status in c) c[r.status] = (c[r.status] ?? 0) + 1
+            if (r.status in c) c[r.status] = (c[r.status] ?? 0) + 1;
         }
-        return c
-    }, [rows])
+        return c;
+    }, [rows]);
 
     const columns: ErpColumnDef<ShipmentRow>[] = [
         {
@@ -115,7 +131,9 @@ export default function ShipmentPage() {
             accessorKey: 'status',
             header: t('col_status', 'Status'),
             cell: ({ getValue }) => (
-                <span className={`badge-status ${STATUS_COLORS[String(getValue())] ?? 'badge-gray'}`}>
+                <span
+                    className={`badge-status ${STATUS_COLORS[String(getValue())] ?? 'badge-gray'}`}
+                >
                     {String(getValue())}
                 </span>
             ),
@@ -126,12 +144,12 @@ export default function ShipmentPage() {
             accessorKey: 'brand',
             header: t('col_brand', 'Brand'),
             cell: ({ getValue }) => {
-                const v = getValue() as string | null
+                const v = getValue() as string | null;
                 return v ? (
                     <span className={`badge-status ${BRAND_COLORS[v] ?? 'badge-gray'}`}>{v}</span>
                 ) : (
                     <span className="text-muted-foreground">-</span>
-                )
+                );
             },
             meta: { label: 'Brand', align: 'center' },
         },
@@ -151,9 +169,7 @@ export default function ShipmentPage() {
             id: 'ship_mode',
             accessorKey: 'ship_mode',
             header: t('col_mode', 'Mode'),
-            cell: ({ getValue }) => (
-                <span className="text-xs font-mono">{String(getValue())}</span>
-            ),
+            cell: ({ getValue }) => <span className="text-xs font-mono">{String(getValue())}</span>,
             meta: { label: 'Mode', align: 'center' },
         },
         {
@@ -173,12 +189,10 @@ export default function ShipmentPage() {
             accessorKey: 'total_qty_m',
             header: t('col_qty', 'Qty (m)'),
             cell: ({ getValue }) => {
-                const v = getValue() as number | null
+                const v = getValue() as number | null;
                 return (
-                    <span className="cell-mono">
-                        {v != null ? formatNumber(Number(v)) : '-'}
-                    </span>
-                )
+                    <span className="cell-mono">{v != null ? formatNumber(Number(v)) : '-'}</span>
+                );
             },
             meta: { label: 'Qty', align: 'right' },
         },
@@ -187,9 +201,9 @@ export default function ShipmentPage() {
             accessorKey: 'etd',
             header: 'ETD',
             cell: ({ getValue }) => {
-                const v = getValue() as string | null
-                if (!v) return <span className="text-muted-foreground">-</span>
-                const d = dDay(v)
+                const v = getValue() as string | null;
+                if (!v) return <span className="text-muted-foreground">-</span>;
+                const d = dDay(v);
                 return (
                     <span className="text-xs">
                         <span className="font-mono">{formatDate(v)}</span>{' '}
@@ -205,7 +219,7 @@ export default function ShipmentPage() {
                             {d.text}
                         </span>
                     </span>
-                )
+                );
             },
             meta: { label: 'ETD' },
         },
@@ -214,12 +228,12 @@ export default function ShipmentPage() {
             accessorKey: 'eta',
             header: 'ETA',
             cell: ({ getValue }) => {
-                const v = getValue() as string | null
+                const v = getValue() as string | null;
                 return v ? (
                     <span className="text-xs font-mono">{formatDate(v)}</span>
                 ) : (
                     <span className="text-muted-foreground">-</span>
-                )
+                );
             },
             meta: { label: 'ETA' },
         },
@@ -228,16 +242,16 @@ export default function ShipmentPage() {
             accessorKey: 'bl_number',
             header: 'B/L',
             cell: ({ getValue }) => {
-                const v = getValue() as string | null
+                const v = getValue() as string | null;
                 return v ? (
                     <span className="font-mono text-xs">{v}</span>
                 ) : (
                     <span className="text-muted-foreground">-</span>
-                )
+                );
             },
             meta: { label: 'B/L' },
         },
-    ]
+    ];
 
     return (
         <div className="p-6 space-y-6">
@@ -323,11 +337,7 @@ export default function ShipmentPage() {
                     )}
                 />
             ) : view === 'table' ? (
-                <ErpDataTable
-                    data={rows}
-                    columns={columns}
-                    getRowId={(r) => r.shipment_id}
-                />
+                <ErpDataTable data={rows} columns={columns} getRowId={(r) => r.shipment_id} />
             ) : (
                 <KanbanBoard rows={rows} />
             )}
@@ -336,20 +346,20 @@ export default function ShipmentPage() {
                 open={autoOpen}
                 onClose={() => setAutoOpen(false)}
                 onCreated={() => {
-                    setAutoOpen(false)
-                    refetch()
+                    setAutoOpen(false);
+                    refetch();
                 }}
             />
         </div>
-    )
+    );
 }
 
 function KanbanBoard({ rows }: { rows: ShipmentRow[] }) {
-    const t = useT('shipment')
+    const t = useT('shipment');
     return (
         <div className="grid grid-cols-6 gap-3">
             {STAGES.map((stage) => {
-                const items = rows.filter((r) => r.status === stage)
+                const items = rows.filter((r) => r.status === stage);
                 return (
                     <div key={stage} className="space-y-2">
                         <div className="flex items-center justify-between px-1">
@@ -360,7 +370,7 @@ function KanbanBoard({ rows }: { rows: ShipmentRow[] }) {
                         </div>
                         <div className="space-y-2 min-h-[120px]">
                             {items.map((r) => {
-                                const d = dDay(r.etd)
+                                const d = dDay(r.etd);
                                 return (
                                     <Link
                                         key={r.shipment_id}
@@ -369,7 +379,9 @@ function KanbanBoard({ rows }: { rows: ShipmentRow[] }) {
                                     >
                                         <div className="flex items-center justify-between mb-1">
                                             <span className="text-xs font-medium truncate">
-                                                {r.sp?.kr_display_name ?? r.sp?.legal_name ?? r.sp_id}
+                                                {r.sp?.kr_display_name ??
+                                                    r.sp?.legal_name ??
+                                                    r.sp_id}
                                             </span>
                                             {r.brand && (
                                                 <span
@@ -401,7 +413,7 @@ function KanbanBoard({ rows }: { rows: ShipmentRow[] }) {
                                             </p>
                                         )}
                                     </Link>
-                                )
+                                );
                             })}
                             {items.length === 0 && (
                                 <div className="flex items-center justify-center h-20 text-xs text-muted-foreground border border-dashed rounded">
@@ -410,8 +422,8 @@ function KanbanBoard({ rows }: { rows: ShipmentRow[] }) {
                             )}
                         </div>
                     </div>
-                )
+                );
             })}
         </div>
-    )
+    );
 }

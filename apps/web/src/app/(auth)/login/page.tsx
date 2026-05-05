@@ -7,6 +7,7 @@ import { useT } from '@/i18n/use-t';
 import { createClient } from '@solto/supabase/client';
 import { LoaderCircle, LogIn } from 'lucide-react';
 import { LanguageSwitcher } from '@/components/language-switcher';
+import { isDevAuthBypassEnabled } from '@/lib/dev-auth';
 
 export default function LoginPage() {
     const router = useRouter();
@@ -18,6 +19,7 @@ export default function LoginPage() {
     const [password, setPassword] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
+    const devAuthBypass = isDevAuthBypassEnabled();
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -44,7 +46,7 @@ export default function LoginPage() {
             .eq('id', data.user.id)
             .single();
 
-        if (profile) {
+        if (profile && !devAuthBypass) {
             if (profile.approval_status === 'REJECTED') {
                 await supabase.auth.signOut();
                 setError(

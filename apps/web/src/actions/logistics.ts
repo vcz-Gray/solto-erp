@@ -884,14 +884,48 @@ export const issueCommercialInvoice = createAction(
 
       const { data: sl } = await supabase
         .from('shipment_lines')
-        .select('order_id')
+        .select('order_id, qty_m')
         .eq('shipment_id', inv.shipment_id)
-      const orderIds = Array.from(new Set((sl ?? []).map((r) => r.order_id)))
+      const shippedByOrder = new Map<string, number>()
+      for (const line of sl ?? []) {
+        shippedByOrder.set(
+          line.order_id,
+          (shippedByOrder.get(line.order_id) ?? 0) + Number(line.qty_m ?? 0),
+        )
+      }
+      const orderIds = Array.from(shippedByOrder.keys())
       if (orderIds.length > 0) {
-        await supabase
+        const { data: orders, error: orderError } = await supabase
           .from('sales_orders')
-          .update({ actual_ship_date: actual, invoice_number: inv.invoice_number })
+          .select('order_id, order_qty_m, shipped_qty_m')
           .in('order_id', orderIds)
+        if (orderError) throw orderError
+
+        for (const order of orders ?? []) {
+          const previousShipped = Number(order.shipped_qty_m ?? 0)
+          const newShipped = previousShipped + (shippedByOrder.get(order.order_id) ?? 0)
+          const totalQty = Number(order.order_qty_m ?? 0)
+          const status = totalQty > 0 && newShipped >= totalQty ? 'SHIPPED' : 'PARTIALLY_SHIPPED'
+
+          const { error: updateError } = await supabase
+            .from('sales_orders')
+            .update({
+              actual_ship_date: actual,
+              invoice_number: inv.invoice_number,
+              shipped_qty_m: newShipped,
+              status,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('order_id', order.order_id)
+          if (updateError) throw updateError
+
+          await (supabase as any).from('order_events').insert({
+            order_id: order.order_id,
+            event_type: status,
+            delta_detail: `${previousShipped}->${newShipped}`,
+            notes: `Invoice ${inv.invoice_number}`,
+          })
+        }
       }
     }
 

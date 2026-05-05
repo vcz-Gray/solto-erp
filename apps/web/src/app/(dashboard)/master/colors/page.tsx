@@ -1,5 +1,7 @@
 'use client'
 
+import { useMemo } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { MOCK_ITEM_DETAILS } from '@/lib/mock-data'
@@ -32,6 +34,19 @@ const ALL_COLORS: ColorRow[] = MOCK_ITEM_DETAILS.flatMap((item, i) =>
 
 export default function MasterColorsPage() {
   const t = useT('master_colors')
+  const searchParams = useSearchParams()
+  const initialQuery = searchParams.get('q')?.toLowerCase().trim() ?? ''
+  const itemId = searchParams.get('item_id')?.trim() ?? ''
+
+  const colors = useMemo(() => {
+    if (!initialQuery && !itemId) return ALL_COLORS
+    return ALL_COLORS.filter((color) => {
+      const matchesItem = itemId ? color.item_id === itemId : true
+      const haystack = `${color.color_name} ${color.color_code} ${color.item_id} ${color.item_name}`.toLowerCase()
+      const matchesQuery = initialQuery ? haystack.includes(initialQuery) : true
+      return matchesItem && matchesQuery
+    })
+  }, [initialQuery, itemId])
 
   const validityKey = (s: string | null | undefined) =>
     s === 'CONFIRMED' ? 'valid_confirmed' :
@@ -124,20 +139,20 @@ export default function MasterColorsPage() {
       <div className="grid gap-4 md:grid-cols-3">
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_total_variants', 'Total color variants')}</p>
-          <p className="text-2xl font-bold">{ALL_COLORS.length}</p>
+          <p className="text-2xl font-bold">{colors.length}</p>
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_unique', 'Unique color names')}</p>
-          <p className="text-2xl font-bold">{new Set(ALL_COLORS.map((c) => c.color_name)).size}</p>
+          <p className="text-2xl font-bold">{new Set(colors.map((c) => c.color_name)).size}</p>
         </div>
         <div className="card-elevated p-4">
           <p className="text-sm text-muted-foreground">{t('kpi_items', 'Linked items')}</p>
-          <p className="text-2xl font-bold">{new Set(ALL_COLORS.map((c) => c.item_id)).size}</p>
+          <p className="text-2xl font-bold">{new Set(colors.map((c) => c.item_id)).size}</p>
         </div>
       </div>
 
       <ErpDataTable
-        data={ALL_COLORS}
+        data={colors}
         columns={columns}
         getRowId={(c) => c.id}
         searchPlaceholder={t('search_placeholder', 'Search by name/code/item...')}

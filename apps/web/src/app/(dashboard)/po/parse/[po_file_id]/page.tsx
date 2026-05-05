@@ -88,9 +88,10 @@ export default function PoParsePage() {
         if (result?.header) {
             setHeader({
                 ...result.header,
+                sp_id: result.header.sp_id ?? file.sp_id ?? null,
                 po_number: result.header.po_number ?? null,
                 sp_name: result.header.sp_name ?? null,
-                brand: result.header.brand ?? null,
+                brand: result.header.brand ?? file.brand ?? null,
             });
         } else {
             setHeader({
@@ -125,7 +126,7 @@ export default function PoParsePage() {
 
     const confirmMutation = useMutation({
         mutationFn: async () => {
-            if (!header || !header.sp_id || !header.po_number || !header.brand) {
+            if (!header || (!header.sp_id && !header.sp_name?.trim()) || !header.po_number || !header.brand) {
                 throw new Error(t('missing_header', 'Header (SP / PO# / brand) is incomplete.'));
             }
             const valid = lines.filter(
@@ -147,6 +148,7 @@ export default function PoParsePage() {
             const r = await confirmPoToWeekly({
                 po_file_id: poFileId,
                 sp_id: header.sp_id,
+                sp_name: header.sp_name,
                 brand: header.brand,
                 po_number: header.po_number,
                 lines: payload,
@@ -163,7 +165,7 @@ export default function PoParsePage() {
 
     if (isLoading) {
         return (
-            <div className="flex items-center justify-center h-screen">
+            <div className="flex min-h-[50vh] items-center justify-center">
                 <Loader2 className="h-6 w-6 animate-spin" />
             </div>
         );
@@ -187,9 +189,9 @@ export default function PoParsePage() {
     const isConfirmed = file.status === 'CONFIRMED';
 
     return (
-        <div className="h-screen flex flex-col">
+        <div className="grid h-[calc(100dvh-3rem)] max-h-[calc(100dvh-3rem)] min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
             {/* 헤더 바 */}
-            <div className="flex items-center justify-between p-3 border-b bg-muted/20 overflow-x-hidden">
+            <div className="z-20 flex min-h-14 shrink-0 items-center justify-between border-b bg-background p-3 shadow-sm overflow-x-hidden">
                 <div className="flex items-center gap-2">
                     <Button variant="ghost" onClick={() => router.push('/po')}>
                         <ArrowLeft /> {t('back', 'Back')}
@@ -250,8 +252,8 @@ export default function PoParsePage() {
             </div>
 
             {/* 본문 — 좌/우 분할 */}
-            <div className="flex-1 grid grid-cols-2 overflow-hidden">
-                <div className="border-r">
+            <div className="grid min-h-0 grid-cols-2 overflow-hidden">
+                <div className="min-h-0 overflow-hidden border-r">
                     <PoViewer
                         storagePath={file.storage_path}
                         format={file.file_format}
@@ -259,7 +261,7 @@ export default function PoParsePage() {
                     />
                 </div>
 
-                <div className="overflow-y-auto p-4 space-y-4">
+                <div className="min-h-0 overflow-y-auto p-4 space-y-4">
                     {/* 헤더 정보 */}
                     <div className="card-elevated p-3">
                         <h3 className="text-sm font-semibold mb-2">{t('header_info', 'Header')}</h3>
@@ -268,12 +270,27 @@ export default function PoParsePage() {
                                 <label className="text-xs text-muted-foreground">
                                     {t('field_sp', 'SP')}
                                 </label>
-                                <p className="font-medium">
-                                    {header?.sp_name ?? '—'}
+                                <input
+                                    type="text"
+                                    value={header?.sp_name ?? ''}
+                                    onChange={(e) =>
+                                        setHeader((h) =>
+                                            h
+                                                ? {
+                                                      ...h,
+                                                      sp_name: e.target.value || null,
+                                                      sp_id: null,
+                                                      sp_confidence: 0,
+                                                  }
+                                                : h,
+                                        )
+                                    }
+                                    className="erp-select w-full text-xs font-medium"
+                                    placeholder={t('field_sp_placeholder', 'Customer / SP')}
+                                />
+                                <p className="mt-1 min-h-4 text-xs font-mono text-muted-foreground">
                                     {header?.sp_id && (
-                                        <span className="text-xs font-mono text-muted-foreground ml-1">
-                                            ({header.sp_id})
-                                        </span>
+                                        <span>{header.sp_id}</span>
                                     )}
                                 </p>
                             </div>

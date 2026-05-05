@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { createServerSupabaseClient } from '@solto/supabase/server'
 import type { Database } from '@solto/supabase/types'
 import { getT } from '@/i18n/use-t';
-import { ProfileTabs } from './tabs'
+import { ProfileTabs } from '@/app/(dashboard)/profile/tabs'
 
 type ProfileRow = Database['public']['Tables']['user_profiles']['Row']
 
