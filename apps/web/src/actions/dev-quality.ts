@@ -372,6 +372,8 @@ export const getColorStandards = createAction(
     item_id?: string
     color_id?: string
     search?: string
+    source_system?: string
+    carry_over_only?: boolean
   }) => {
     const supabase = await createServerSupabaseClient()
     let query = supabase
@@ -387,6 +389,8 @@ export const getColorStandards = createAction(
     if (input.season_suffix) query = query.eq('season_suffix', input.season_suffix)
     if (input.item_id) query = query.eq('item_id', input.item_id)
     if (input.color_id) query = query.eq('color_id', input.color_id)
+    if (input.source_system) query = (query as unknown as { eq: (c: string, v: string) => typeof query }).eq('source_system', input.source_system)
+    if (input.carry_over_only) query = query.eq('status', 'CARRY_OVER')
     if (input.expiring_only) {
       const fourYearsAgo = new Date()
       fourYearsAgo.setFullYear(fourYearsAgo.getFullYear() - 4)

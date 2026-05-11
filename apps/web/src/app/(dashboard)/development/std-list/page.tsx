@@ -45,8 +45,29 @@ interface StdRow {
     current_trial_note: string | null
     approval_code: string | null
     submit_date: string | null
+    // S1 D04f 5계통 통합
+    source_system: string | null
+    lab_dip_round: number | null
+    internal_approver: string | null
+    internal_approval_date: string | null
+    bulk_adoption_status: string | null
+    cross_approval_cm_codes: unknown
     items?: { common_name: string | null } | null
     color_variants?: { color_name_en: string | null; pantone_code: string | null } | null
+}
+
+const SOURCE_BADGE: Record<string, { label: string; cls: string }> = {
+    MK_KR: { label: 'MK-KR', cls: 'badge-blue' },
+    VN_COACH_INTERNAL: { label: 'VN-Coach', cls: 'badge-orange' },
+    VN_MK: { label: 'VN-MK', cls: 'badge-purple' },
+    STD_CARD: { label: 'STD-Card', cls: 'badge-green' },
+    COLOR_APPROVAL_RECORD: { label: 'CAR', cls: 'badge-yellow' },
+}
+
+const BULK_ADOPTION_BADGE: Record<string, string> = {
+    APPROVED: 'badge-green',
+    PENDING: 'badge-yellow',
+    RESUBMIT_REQUIRED: 'badge-red',
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -78,7 +99,8 @@ function isExpired(approvalDate: string | null): boolean {
 export default function StdListPage() {
     const t = useT('std_list')
     const qc = useQueryClient()
-    const [tab, setTab] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'expiring'>('all')
+    const [tab, setTab] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'expiring' | 'carry_over'>('all')
+    const [sourceFilter, setSourceFilter] = useState<string>('all')
     const [editing, setEditing] = useState<StdRow | null>(null)
     const [editOpen, setEditOpen] = useState(false)
     const [dispatchTarget, setDispatchTarget] = useState<StdRow | null>(null)
@@ -87,14 +109,16 @@ export default function StdListPage() {
         tab === 'pending' ? 'PENDING' : tab === 'approved' ? 'APPROVED' : tab === 'rejected' ? 'REJECTED' : undefined
 
     const { data: rows = [], isLoading } = useQuery({
-        queryKey: ['color-standards', tab],
+        queryKey: ['color-standards', tab, sourceFilter],
         queryFn: async () => {
             const r = await getColorStandards({
                 status: statusFilter,
                 expiring_only: tab === 'expiring' ? true : undefined,
+                carry_over_only: tab === 'carry_over' ? true : undefined,
+                source_system: sourceFilter !== 'all' ? sourceFilter : undefined,
             })
             if (!r.success) throw new Error(r.error.message)
-            return r.data as StdRow[]
+            return r.data as unknown as StdRow[]
         },
     })
 
@@ -104,6 +128,8 @@ export default function StdListPage() {
             approved: rows.filter((r) => r.status === 'APPROVED').length,
             pending: rows.filter((r) => r.status === 'PENDING' || r.status === 'SUBMITTED').length,
             expiring: rows.filter((r) => r.status === 'APPROVED' && isExpiringSoon(r.approval_date)).length,
+            tooOld: rows.filter((r) => r.status === 'APPROVED' && isExpired(r.approval_date)).length,
+            carryOver: rows.filter((r) => r.status === 'CARRY_OVER').length,
         }
     }, [rows])
 
@@ -121,6 +147,22 @@ export default function StdListPage() {
     })
 
     const columns: ErpColumnDef<StdRow>[] = [
+        {
+            id: 'source_system',
+            accessorKey: 'source_system',
+            header: t('col_source', 'Source'),
+            cell: ({ getValue }) => {
+                const v = getValue() as string | null
+                if (!v) return <span className="text-muted-foreground text-xs">-</span>
+                const b = SOURCE_BADGE[v]
+                return (
+                    <span className={`badge-status ${b?.cls ?? 'badge-gray'} text-[10px]`}>
+                        {b?.label ?? v}
+                    </span>
+                )
+            },
+            meta: { label: 'Source', width: '80px', align: 'center' },
+        },
         {
             id: 'std_id',
             accessorKey: 'std_id',
@@ -277,6 +319,60 @@ export default function StdListPage() {
             meta: { label: 'Approved' },
         },
         {
+            id: 'lab_dip',
+            header: t('col_ldip', 'L/DIP'),
+            cell: ({ row }) => {
+                const r = row.original.lab_dip_round
+                const a = row.original.internal_approver
+                if (!r && !a) return <span className="text-muted-foreground text-xs">-</span>
+                return (
+                    <div className="text-xs">
+                        {r ? (
+                            <p>{r === 1 ? '1st' : r === 2 ? '2nd' : r === 3 ? '3rd' : `${r}th`} L/DIP</p>
+                        ) : null}
+                        {a ? (
+                            <p className={`text-[10px] ${a.toLowerCase().includes('jay') ? 'text-blue-700 font-semibold' : 'text-muted-foreground'}`}>
+                                by {a}
+                            </p>
+                        ) : null}
+                    </div>
+                )
+            },
+            meta: { label: 'L/DIP', width: '100px' },
+        },
+        {
+            id: 'bulk_adoption',
+            accessorKey: 'bulk_adoption_status',
+            header: t('col_bulk', 'Bulk'),
+            cell: ({ getValue }) => {
+                const v = getValue() as string | null
+                if (!v) return <span className="text-muted-foreground text-xs">-</span>
+                return (
+                    <span className={`badge-status ${BULK_ADOPTION_BADGE[v] ?? 'badge-gray'} text-[10px]`}>
+                        {v}
+                    </span>
+                )
+            },
+            meta: { label: 'Bulk Adoption', width: '110px', align: 'center' },
+        },
+        {
+            id: 'cross_app',
+            header: t('col_cross', 'Cross app'),
+            cell: ({ row }) => {
+                const v = row.original.cross_approval_cm_codes
+                if (!v) return <span className="text-muted-foreground text-xs">-</span>
+                const list = Array.isArray(v) ? (v as unknown[]).map(String) : Object.keys(v as Record<string, unknown>)
+                if (list.length === 0) return <span className="text-muted-foreground text-xs">-</span>
+                return (
+                    <span className="text-[10px] font-mono" title={list.join(', ')}>
+                        {list.slice(0, 2).join(', ')}
+                        {list.length > 2 ? ` +${list.length - 2}` : ''}
+                    </span>
+                )
+            },
+            meta: { label: 'Cross app', width: '110px' },
+        },
+        {
             id: 'mill',
             accessorKey: 'mill',
             header: t('col_mill', 'Mill'),
@@ -358,7 +454,7 @@ export default function StdListPage() {
                 }
             />
 
-            <div className="grid grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                 <KpiCard label={t('kpi_total', 'Total')} value={counts.total} />
                 <KpiCard label={t('kpi_approved', 'Approved')} value={counts.approved} tone="success" />
                 <KpiCard label={t('kpi_pending', 'Pending / Submitted')} value={counts.pending} tone="warning" />
@@ -366,32 +462,58 @@ export default function StdListPage() {
                     label={t('kpi_expiring', 'Expiring soon (D-90)')}
                     value={counts.expiring}
                     tone="danger"
-                    hint={
-                        counts.expiring > 0
-                            ? t('expiring_hint', 'Plan resubmission')
-                            : undefined
-                    }
+                    hint={counts.expiring > 0 ? t('expiring_hint', 'Plan resubmission') : undefined}
+                />
+                <KpiCard
+                    label={t('kpi_too_old', '4yr 초과 (재승인 필요)')}
+                    value={counts.tooOld}
+                    tone="danger"
                 />
             </div>
 
-            <ErpTabs
-                value={tab}
-                onChange={(v) => setTab(v as typeof tab)}
-                items={[
-                    { key: 'all', label: t('tab_all', 'All') },
-                    { key: 'pending', label: t('tab_pending', 'Pending') },
-                    { key: 'approved', label: t('tab_approved', 'Approved') },
-                    { key: 'rejected', label: t('tab_rejected', 'Rejected') },
-                    {
-                        key: 'expiring',
-                        label: (
-                            <span className="inline-flex items-center gap-1 text-warning">
-                                <AlertTriangle className="h-3 w-3" /> {t('tab_expiring', '4yr expiring')}
-                            </span>
-                        ),
-                    },
-                ]}
-            />
+            <div className="flex items-center gap-3 flex-wrap">
+                <ErpTabs
+                    value={tab}
+                    onChange={(v) => setTab(v as typeof tab)}
+                    items={[
+                        { key: 'all', label: t('tab_all', 'All') },
+                        { key: 'pending', label: t('tab_pending', 'Pending') },
+                        { key: 'approved', label: t('tab_approved', 'Approved') },
+                        { key: 'rejected', label: t('tab_rejected', 'Rejected') },
+                        {
+                            key: 'expiring',
+                            label: (
+                                <span className="inline-flex items-center gap-1 text-warning">
+                                    <AlertTriangle className="h-3 w-3" /> {t('tab_expiring', '4yr expiring')}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: 'carry_over',
+                            label: (
+                                <span className="inline-flex items-center gap-1">
+                                    🔄 {t('tab_carry_over', 'Carry-Over')} ({counts.carryOver})
+                                </span>
+                            ),
+                        },
+                    ]}
+                />
+                <label className="text-xs flex items-center gap-1 ml-auto">
+                    <span className="text-muted-foreground">Source:</span>
+                    <select
+                        value={sourceFilter}
+                        onChange={(e) => setSourceFilter(e.target.value)}
+                        className="erp-select"
+                    >
+                        <option value="all">{t('all', 'All')}</option>
+                        {Object.entries(SOURCE_BADGE).map(([key, b]) => (
+                            <option key={key} value={key}>
+                                {b.label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            </div>
 
             {isLoading ? (
                 <p className="text-sm text-muted-foreground p-6">{t('loading', 'Loading...')}</p>
