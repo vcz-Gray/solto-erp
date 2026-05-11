@@ -12,6 +12,8 @@ import { ErpDataTable, type ErpColumnDef, KpiCard } from '@solto/ui'
 import { useT } from '@/i18n/use-t'
 import { formatDate } from '@solto/shared'
 import { getCoachSamples, getCoachSampleKpi } from '@/actions/coach-samples'
+import { SampleCalendarView } from '@/components/dev-chart/sample-calendar-view'
+import { CalendarDays, Table as TableIcon } from 'lucide-react'
 
 interface SampleRow {
   sample_id: number
@@ -46,6 +48,7 @@ const STAGE_BADGE: Record<string, string> = {
 
 export function CoachSamplesPanel() {
   const t = useT('coach_samples')
+  const [mode, setMode] = useState<'table' | 'calendar'>('table')
   const [season, setSeason] = useState('FA FY27')
   const [stage, setStage] = useState('all')
   const [alloc, setAlloc] = useState('all')
@@ -163,6 +166,31 @@ export function CoachSamplesPanel() {
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center gap-1 border rounded p-0.5 w-fit">
+        <button
+          type="button"
+          onClick={() => setMode('table')}
+          className={`px-3 py-1 text-xs rounded inline-flex items-center gap-1 ${
+            mode === 'table' ? 'bg-primary text-primary-foreground' : 'hover:bg-accent'
+          }`}
+        >
+          <TableIcon className="size-3" /> {t('mode_table', '테이블')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode('calendar')}
+          className={`px-3 py-1 text-xs rounded inline-flex items-center gap-1 ${
+            mode === 'calendar' ? 'bg-primary text-primary-foreground' : 'hover:bg-accent'
+          }`}
+        >
+          <CalendarDays className="size-3" /> {t('mode_calendar', '캘린더')}
+        </button>
+      </div>
+
+      {mode === 'calendar' ? (
+        <SampleCalendarView />
+      ) : (
+      <>
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
         <KpiCard label={t('kpi_total', '전체')} value={kpi?.total ?? 0} />
         <KpiCard label={t('kpi_sr', 'SR Stock')} value={`${(kpi?.srStockSum ?? 0).toFixed(1)} m`} />
@@ -232,6 +260,8 @@ export function CoachSamplesPanel() {
           enableExcelExport
           excelFilename="coach-samples"
         />
+      )}
+      </>
       )}
     </div>
   )
