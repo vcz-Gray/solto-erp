@@ -18,6 +18,8 @@ export const getColorTrials = createAction(
     season?: string
     division?: string
     status_color?: string
+    dev_stage?: string
+    approver?: string
     item_id?: string
     color_id?: string
   }) => {
@@ -35,6 +37,8 @@ export const getColorTrials = createAction(
     if (input.season) query = query.eq('season', input.season)
     if (input.division) query = query.eq('division', input.division)
     if (input.status_color) query = query.eq('status_color', input.status_color)
+    if (input.dev_stage) query = query.eq('dev_stage', input.dev_stage)
+    if (input.approver) query = query.ilike('approver', `%${input.approver}%`)
     if (input.item_id) query = query.eq('item_id', input.item_id)
     if (input.color_id) query = query.eq('color_id', input.color_id)
 
@@ -51,7 +55,7 @@ export const getTrialKpi = createAction(
     const supabase = await createServerSupabaseClient()
     let query = supabase
       .from('color_trials')
-      .select('status_color, division')
+      .select('status_color, division, dev_stage, trial_number, approver')
       .eq('season', input.season)
       .is('deleted_at', null)
     if (input.brand) query = query.eq('brand', input.brand)
@@ -60,15 +64,24 @@ export const getTrialKpi = createAction(
 
     const byStatus = { DROP_HOLD: 0, PENDING_TRIAL: 0, SENT_OUT: 0, APPROVED: 0 } as Record<string, number>
     const byDivision = { OUTLET: 0, MAINLINE: 0, AW: 0, CDLOD: 0 } as Record<string, number>
+    const byDevStage = { PROTO: 0, LINE_OPENING: 0, DP2: 0, MW: 0 } as Record<string, number>
+    const byLabDipRound = { 1: 0, 2: 0, 3: 0, 4: 0 } as Record<number, number>
+    const byApprover: Record<string, number> = {}
     let total = 0
     for (const r of data ?? []) {
       const s = (r.status_color ?? '').toUpperCase()
       if (s in byStatus) byStatus[s] = (byStatus[s] ?? 0) + 1
       const d = (r.division ?? '').toUpperCase()
       if (d in byDivision) byDivision[d] = (byDivision[d] ?? 0) + 1
+      const ds = (r.dev_stage ?? '').toUpperCase()
+      if (ds in byDevStage) byDevStage[ds] = (byDevStage[ds] ?? 0) + 1
+      const tn = r.trial_number ?? 0
+      if (tn >= 1 && tn <= 4) byLabDipRound[tn] = (byLabDipRound[tn] ?? 0) + 1
+      const ap = (r.approver ?? '').trim()
+      if (ap) byApprover[ap] = (byApprover[ap] ?? 0) + 1
       total += 1
     }
-    return { byStatus, byDivision, total }
+    return { byStatus, byDivision, byDevStage, byLabDipRound, byApprover, total }
   }
 )
 

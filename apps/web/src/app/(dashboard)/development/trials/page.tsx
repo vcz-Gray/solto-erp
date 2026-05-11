@@ -24,6 +24,7 @@ interface TrialRow {
   color_id: string | null
   trial_number: number | null
   trial_type: string | null
+  dev_stage: string | null
   requester: string | null
   approver: string | null
   status: string | null
@@ -39,6 +40,14 @@ interface TrialRow {
   created_at: string | null
   items?: { common_name: string | null } | null
   color_variants?: { color_name_en: string | null; pantone_code: string | null; base_color: string | null } | null
+}
+
+const COACH_STAGES = ['PROTO', 'LINE_OPENING', 'DP2', 'MW'] as const
+const COACH_STAGE_LABELS: Record<string, string> = {
+  PROTO: 'Proto',
+  LINE_OPENING: 'LO',
+  DP2: 'DP2',
+  MW: 'MW',
 }
 
 const STATUS_BADGE: Record<string, string> = {
@@ -57,16 +66,20 @@ export default function TrialsPage() {
   const [brand, setBrand] = useQueryState('brand', parseAsString.withDefault('all'))
   const [statusColor, setStatusColor] = useQueryState('status_color', parseAsString.withDefault('all'))
   const [division, setDivision] = useQueryState('division', parseAsString.withDefault('all'))
+  const [devStage, setDevStage] = useQueryState('dev_stage', parseAsString.withDefault('all'))
+  const [approver, setApprover] = useQueryState('approver', parseAsString.withDefault(''))
   const [selected, setSelected] = useState<TrialRow | null>(null)
 
   const trialsQ = useQuery({
-    queryKey: ['color-trials', season, brand, statusColor, division],
+    queryKey: ['color-trials', season, brand, statusColor, division, devStage, approver],
     queryFn: async () => {
       const res = await getColorTrials({
         season: season ?? undefined,
         brand: brand !== 'all' ? brand! : undefined,
         status_color: statusColor !== 'all' ? statusColor! : undefined,
         division: division !== 'all' ? division! : undefined,
+        dev_stage: devStage !== 'all' ? devStage! : undefined,
+        approver: approver?.trim() ? approver.trim() : undefined,
       })
       return Array.isArray(res) ? (res as unknown as TrialRow[]) : []
     },
@@ -79,7 +92,14 @@ export default function TrialsPage() {
         season: season ?? 'FA26',
         brand: brand !== 'all' ? brand! : undefined,
       })
-      return res as unknown as { byStatus: Record<string, number>; byDivision: Record<string, number>; total: number }
+      return res as unknown as {
+        byStatus: Record<string, number>
+        byDivision: Record<string, number>
+        byDevStage?: Record<string, number>
+        byLabDipRound?: Record<number, number>
+        byApprover?: Record<string, number>
+        total: number
+      }
     },
   })
 
@@ -169,6 +189,47 @@ export default function TrialsPage() {
         meta: { label: t('col_status', 'Status'), width: '120px', align: 'center' },
       },
       {
+        id: 'dev_stage',
+        accessorKey: 'dev_stage',
+        header: t('col_dev_stage', 'Stage'),
+        cell: ({ row }) => {
+          const s = row.original.dev_stage
+          const tn = row.original.trial_number
+          if (!s && !tn) return <span className="text-xs text-muted-foreground">-</span>
+          return (
+            <div className="text-xs">
+              {s && (
+                <span className="badge-status badge-blue text-[10px]">
+                  {COACH_STAGE_LABELS[s] ?? s}
+                </span>
+              )}
+              {tn ? (
+                <p className="text-[10px] text-muted-foreground mt-0.5">
+                  {tn === 1 ? '1st' : tn === 2 ? '2nd' : tn === 3 ? '3rd' : `${tn}th`} L/DIP
+                </p>
+              ) : null}
+            </div>
+          )
+        },
+        meta: { label: t('col_dev_stage', 'Stage'), width: '100px', align: 'center' },
+      },
+      {
+        id: 'approver',
+        accessorKey: 'approver',
+        header: t('col_approver', 'Approver'),
+        cell: ({ getValue }) => {
+          const v = getValue() as string | null
+          if (!v) return <span className="text-xs text-muted-foreground">-</span>
+          const isJay = v.toLowerCase().includes('jay')
+          return (
+            <span className={`text-xs ${isJay ? 'font-semibold text-blue-700' : ''}`}>
+              {v}
+            </span>
+          )
+        },
+        meta: { label: t('col_approver', 'Approver'), width: '100px' },
+      },
+      {
         id: 'division',
         accessorKey: 'division',
         header: t('col_division', 'Div'),
@@ -236,8 +297,12 @@ export default function TrialsPage() {
           <TrialKpiCard
             byStatus={kpiQ.data?.byStatus ?? {}}
             byDivision={kpiQ.data?.byDivision ?? {}}
+            byDevStage={kpiQ.data?.byDevStage}
+            byLabDipRound={kpiQ.data?.byLabDipRound}
+            byApprover={kpiQ.data?.byApprover}
             total={kpiQ.data?.total ?? 0}
             season={season ?? 'FA26'}
+            brand={brand !== 'all' ? (brand ?? undefined) : undefined}
           />
 
           <div className="rounded-lg border bg-card p-3 space-y-2">
@@ -289,6 +354,29 @@ export default function TrialsPage() {
                   <option key={d} value={d}>{d}</option>
                 ))}
               </select>
+            </label>
+            <label className="text-xs font-medium block">
+              {t('filter_dev_stage', 'Stage (Coach)')}
+              <select
+                value={devStage ?? 'all'}
+                onChange={(e) => setDevStage(e.target.value)}
+                className="erp-select w-full mt-1"
+              >
+                <option value="all">{t('all', 'All')}</option>
+                {COACH_STAGES.map((s) => (
+                  <option key={s} value={s}>{COACH_STAGE_LABELS[s]}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-medium block">
+              {t('filter_approver', 'Approver')}
+              <input
+                type="text"
+                value={approver ?? ''}
+                onChange={(e) => setApprover(e.target.value || null)}
+                placeholder="Jay / Tiffany"
+                className="erp-input w-full mt-1"
+              />
             </label>
           </div>
         </div>
