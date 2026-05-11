@@ -5,6 +5,7 @@ import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { MOCK_LABELS, MOCK_ITEM_DETAILS, MOCK_BUSINESS_PARTNERS } from '@/lib/mock-data'
 import { formatDate, formatCurrency } from '@solto/shared'
+import { generateLabelPdf, type LabelInput } from '@/actions/labels'
 
 type Label = (typeof MOCK_LABELS)[number]
 
@@ -12,11 +13,49 @@ export default function LabelsPage() {
   const t = useT('labels')
 
   const [showCreateForm, setShowCreateForm] = useState(false)
-  const [formBrand, setFormBrand] = useState('COACH')
+  const [formBrand, setFormBrand] = useState<'COACH' | 'MK' | 'KS'>('COACH')
   const [formItemId, setFormItemId] = useState('')
   const [formColorCode, setFormColorCode] = useState('')
   const [formSeason, setFormSeason] = useState('FA FY27')
   const [formSp, setFormSp] = useState('')
+  const [formDivision, setFormDivision] = useState('')
+  const [formComment, setFormComment] = useState('')
+  const [genBusy, setGenBusy] = useState<string | null>(null)
+  const [genError, setGenError] = useState<string | null>(null)
+
+  const generate = async (template: LabelInput['template'], busyKey: string) => {
+    if (!formItemId) {
+      setGenError('아이템을 선택하세요.')
+      return
+    }
+    setGenError(null)
+    setGenBusy(busyKey)
+    try {
+      const res = await generateLabelPdf({
+        template,
+        item_id: formItemId,
+        color_id: formColorCode || null,
+        season: formSeason,
+        division: formDivision || null,
+        comment: formComment || null,
+      })
+      if (!res.success) throw new Error(res.error.message)
+      const bin = atob(res.data.base64)
+      const bytes = new Uint8Array(bin.length)
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+      const blob = new Blob([bytes], { type: res.data.mime })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = res.data.filename
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      setGenError((err as Error).message)
+    } finally {
+      setGenBusy(null)
+    }
+  }
 
   const selectedItem = MOCK_ITEM_DETAILS.find((i) => i.item_id === formItemId)
   const availableColors = selectedItem?.colors ?? []
@@ -149,7 +188,7 @@ export default function LabelsPage() {
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             <div>
               <label className="text-xs text-muted-foreground block mb-1">{t('field_brand', 'Brand')}</label>
-              <select value={formBrand} onChange={(e) => { setFormBrand(e.target.value); setFormItemId(''); setFormColorCode('') }} className="h-8 w-full rounded border bg-background px-2 text-sm">
+              <select value={formBrand} onChange={(e) => { setFormBrand(e.target.value as 'COACH' | 'MK' | 'KS'); setFormItemId(''); setFormColorCode('') }} className="h-8 w-full rounded border bg-background px-2 text-sm">
                 <option value="COACH">Coach</option>
                 <option value="MK">MK</option>
                 <option value="KS">KS</option>
@@ -193,11 +232,43 @@ export default function LabelsPage() {
             </div>
           </div>
 
-          <div className="flex gap-2">
-            <button className="h-8 px-4 rounded border text-xs hover:bg-muted">{t('preview_btn', 'Preview')}</button>
-            <button className="h-8 px-4 rounded bg-primary text-primary-foreground text-xs">{t('generate_pdf', 'Generate PDF')}</button>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            <div>
+              <label className="text-xs text-muted-foreground block mb-1">Division</label>
+              <input
+                value={formDivision}
+                onChange={(e) => setFormDivision(e.target.value)}
+                placeholder="OUTLET/WOMEN/TEAM 30"
+                className="h-8 w-full rounded border bg-background px-2 text-sm"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="text-xs text-muted-foreground block mb-1">Comment</label>
+              <input
+                value={formComment}
+                onChange={(e) => setFormComment(e.target.value)}
+                placeholder="Market Sample Reference for ..."
+                className="h-8 w-full rounded border bg-background px-2 text-sm"
+              />
+            </div>
+          </div>
+          {genError && <p className="text-xs text-red-600">{genError}</p>}
+          <div className="flex gap-2 flex-wrap">
+            <button
+              onClick={() => generate(formBrand, 'main')}
+              disabled={!!genBusy}
+              className="h-8 px-4 rounded bg-primary text-primary-foreground text-xs disabled:opacity-50"
+            >
+              {genBusy === 'main' ? '생성 중…' : `${t('generate_pdf', 'Generate PDF')} (${formBrand})`}
+            </button>
             {formBrand === 'COACH' && (
-              <button className="h-8 px-4 rounded bg-blue-600 text-white text-xs">{t('label_submission_set', 'Label + Submission set')}</button>
+              <button
+                onClick={() => generate('COACH_SUBMISSION', 'sub')}
+                disabled={!!genBusy}
+                className="h-8 px-4 rounded bg-blue-600 text-white text-xs disabled:opacity-50"
+              >
+                {genBusy === 'sub' ? '생성 중…' : t('label_submission_set', 'Submission Form')}
+              </button>
             )}
           </div>
         </div>

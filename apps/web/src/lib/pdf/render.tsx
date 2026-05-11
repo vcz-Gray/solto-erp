@@ -7,6 +7,7 @@ import { BsPdfDocument, type BsPdfData } from '@/lib/pdf/bs-template';
 import { PiPdfDocument, type PiPdfData } from '@/lib/pdf/pi-template';
 import { StpoPdfDocument, type StpoPdfData } from '@/lib/pdf/stpo-template';
 import { InvoicePdfDocument, type InvoicePdfData } from '@/lib/pdf/invoice-template';
+import { getLabelDocument, type LabelData } from '@/lib/pdf/label-templates';
 
 let fontsRegistered = false;
 function ensureFontsRegistered() {
@@ -51,4 +52,12 @@ export async function renderPackingListPdf(data: PackingPdfData): Promise<Buffer
 export async function renderBsPdf(data: BsPdfData): Promise<Buffer> {
     ensureFontsRegistered();
     return renderToBuffer(<BsPdfDocument data={data} />);
+}
+
+export async function renderLabelPdf(
+    template: 'MK' | 'COACH' | 'KS' | 'COACH_SUBMISSION',
+    data: LabelData,
+): Promise<Buffer> {
+    ensureFontsRegistered();
+    return renderToBuffer(getLabelDocument(template, data));
 }
