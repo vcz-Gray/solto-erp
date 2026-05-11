@@ -16,6 +16,7 @@ import {
 import { Plus } from 'lucide-react'
 import { formatDate } from '@solto/shared'
 import { getDevCharts, getDevTrials, upsertDevChart, addTrial } from '@/actions/dev-quality'
+import { CoachSamplesPanel } from '@/components/dev-chart/coach-samples-panel'
 
 interface DevChartRow {
     dev_id: number
@@ -56,6 +57,7 @@ const STATUS_COLORS: Record<string, string> = {
 export default function DevChartPage() {
     const t = useT('dev_chart')
     const qc = useQueryClient()
+    const [view, setView] = useState<'charts' | 'coach_samples'>('charts')
     const [season, setSeason] = useState('FA26')
     const [brand, setBrand] = useState('MK')
     const [editOpen, setEditOpen] = useState(false)
@@ -176,17 +178,47 @@ export default function DevChartPage() {
                     'Track development progress by season. Review 1st, 2nd and 3rd trial results in one timeline.',
                 )}
                 actions={
-                    <Button
-                        onClick={() => {
-                            setEditing(null)
-                            setEditOpen(true)
-                        }}
-                    >
-                        <Plus /> {t('new', 'New chart entry')}
-                    </Button>
+                    view === 'charts' ? (
+                        <Button
+                            onClick={() => {
+                                setEditing(null)
+                                setEditOpen(true)
+                            }}
+                        >
+                            <Plus /> {t('new', 'New chart entry')}
+                        </Button>
+                    ) : null
                 }
             />
 
+            <div className="border-b flex items-center gap-1">
+                <button
+                    type="button"
+                    onClick={() => setView('charts')}
+                    className={`px-4 py-2 text-sm border-b-2 -mb-px transition ${
+                        view === 'charts'
+                            ? 'border-primary text-primary font-medium'
+                            : 'border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                    {t('view_charts', 'Dev Charts')}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setView('coach_samples')}
+                    className={`px-4 py-2 text-sm border-b-2 -mb-px transition ${
+                        view === 'coach_samples'
+                            ? 'border-primary text-primary font-medium'
+                            : 'border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                    {t('view_coach_samples', 'Coach 샘플 PO')}
+                </button>
+            </div>
+
+            {view === 'coach_samples' && <CoachSamplesPanel />}
+
+            {view === 'charts' && (<>
             <div className="flex items-center gap-3 text-sm">
                 <label>{t('filter_season', 'Season')}</label>
                 <input
@@ -223,6 +255,7 @@ export default function DevChartPage() {
                     getRowId={(r) => String(r.dev_id)}
                 />
             )}
+            </>)}
 
             <DevEditModal
                 open={editOpen}
