@@ -726,3 +726,81 @@ export const getPdtLogs = createAction(
     return data ?? []
   }
 )
+
+// ============================================================
+// Dossier (MKD-014): 아이템 통합 조회
+// 사이드바 항목 없음 — std-list/trials 행 클릭으로만 진입.
+// ============================================================
+const DOSSIER_READ = ['admin', 'executive', 'mk_order', 'coach_order', 'development', 'vn_pdt_mk']
+
+export const getItemDossier = createAction(
+  { requiredRoles: DOSSIER_READ },
+  async (input: { item_id: string }) => {
+    const supabase = await createServerSupabaseClient()
+
+    const [itemR, stdR, trialR, testR, fdsR, ordR, cardR] = await Promise.all([
+      supabase.from('items').select('*').eq('item_id', input.item_id).maybeSingle(),
+      supabase
+        .from('color_standards')
+        .select(`*, color_variants:color_id ( color_name_en, pantone_code )`)
+        .eq('item_id', input.item_id)
+        .is('deleted_at', null)
+        .order('registered_date', { ascending: false, nullsFirst: false }),
+      supabase
+        .from('color_trials')
+        .select(`*, color_variants:color_id ( color_name_en, pantone_code )`)
+        .eq('item_id', input.item_id)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('test_results')
+        .select('*')
+        .eq('item_id', input.item_id)
+        .order('test_date', { ascending: false, nullsFirst: false }),
+      supabase
+        .from('fabric_detail_sheets')
+        .select('*')
+        .eq('item_id', input.item_id)
+        .order('fds_id', { ascending: false }),
+      supabase
+        .from('sales_orders')
+        .select('order_id, brand, po_number, color_id, order_qty_m, status, order_date, business_partners:sp_id(kr_display_name, legal_name)')
+        .eq('item_id', input.item_id)
+        .is('deleted_at', null)
+        .order('order_date', { ascending: false, nullsFirst: false })
+        .limit(50),
+      (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+        .from('std_card_distributions')
+        .select('*')
+        .ilike('description', `%${input.item_id}%`)
+        .is('deleted_at', null)
+        .order('date_sent', { ascending: false, nullsFirst: false })
+        .limit(30),
+    ])
+
+    const standards = stdR.data ?? []
+    const trials = trialR.data ?? []
+    const tests = testR.data ?? []
+    const fds = fdsR.data ?? []
+    const orders = ordR.data ?? []
+    const std_cards = cardR.data ?? []
+
+    return {
+      item: itemR.data,
+      standards,
+      trials,
+      tests,
+      fds,
+      orders,
+      std_cards,
+      counts: {
+        standards: standards.length,
+        trials: trials.length,
+        tests: tests.length,
+        fds: fds.length,
+        orders: orders.length,
+        std_cards: std_cards.length,
+      },
+    }
+  },
+)

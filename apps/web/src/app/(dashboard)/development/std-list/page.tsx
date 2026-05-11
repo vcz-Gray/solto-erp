@@ -226,12 +226,16 @@ export default function StdListPage() {
             accessorKey: 'item_id',
             header: t('col_item', 'Item'),
             cell: ({ row }) => (
-                <div className="text-xs">
+                <a
+                    href={`/development/items/${encodeURIComponent(row.original.item_id)}/dossier`}
+                    className="text-xs block hover:underline"
+                    title="Dossier 통합 조회"
+                >
                     <p className="font-medium truncate">
                         {row.original.item_name_full ?? row.original.items?.common_name ?? row.original.item_id}
                     </p>
                     <p className="text-muted-foreground font-mono text-[10px]">{row.original.item_id}</p>
-                </div>
+                </a>
             ),
             meta: { label: 'Item', width: '220px' },
         },
