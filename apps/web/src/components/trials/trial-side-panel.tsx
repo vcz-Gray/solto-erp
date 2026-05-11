@@ -19,6 +19,7 @@ import {
   resolveComment,
 } from '@/actions/dev-quality'
 import { Heart, CheckCircle2, X } from 'lucide-react'
+import { MkCommentAiSection } from '@/components/trials/mk-comment-ai'
 
 interface Trial {
   trial_id: number
@@ -139,6 +140,9 @@ export function TrialSidePanel({ trial, onClose }: Props) {
       </header>
 
       <div className="flex-1 overflow-y-auto">
+        {/* MK Comment AI — INT-005 #2 */}
+        <MkCommentAiSection trialId={trial.trial_id} />
+
         {/* 타임라인 */}
         <section className="p-4 border-b">
           <h4 className="text-xs font-semibold mb-3">
