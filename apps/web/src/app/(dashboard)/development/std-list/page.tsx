@@ -53,6 +53,11 @@ interface StdRow {
     internal_approval_date: string | null
     bulk_adoption_status: string | null
     cross_approval_cm_codes: unknown
+    // F3 (2026-05-12) MKD-006 §8a 운영 4컬럼
+    factory_delivery_log: string | null
+    extra_cutting_history: unknown
+    additional_approval_comment: string | null
+    std_storage_code: string | null
     items?: { common_name: string | null } | null
     color_variants?: { color_name_en: string | null; pantone_code: string | null } | null
 }
@@ -420,6 +425,63 @@ export default function StdListPage() {
                     </button>
                 ),
             meta: { label: 'Dispatched', align: 'center' },
+        },
+        // ─── F3 (2026-05-12) MKD-006 §8a 운영 4컬럼 ───
+        {
+            id: 'factory_delivery_log',
+            accessorKey: 'factory_delivery_log',
+            header: t('col_factory_delivery', '공장전달'),
+            cell: ({ getValue }) => {
+                const v = getValue() as string | null
+                if (!v) return <span className="text-muted-foreground text-xs">-</span>
+                return (
+                    <span className="text-xs whitespace-pre-line truncate block max-w-[220px]" title={v}>
+                        {v}
+                    </span>
+                )
+            },
+            meta: { label: '공장전달', width: '220px' },
+        },
+        {
+            id: 'extra_cutting',
+            accessorKey: 'extra_cutting_history',
+            header: t('col_extra_cutting', 'Extra cutting'),
+            cell: ({ getValue }) => {
+                const v = getValue()
+                if (!v || !Array.isArray(v) || v.length === 0)
+                    return <span className="text-muted-foreground text-xs">-</span>
+                const last = v[v.length - 1] as { date?: string; recipient?: string; items?: Array<{ cat?: string; qty?: number }> }
+                const items = (last.items ?? []).map((it) => `${it.cat ?? '-'}(${it.qty ?? '?'})`).join('+')
+                return (
+                    <span className="text-xs" title={JSON.stringify(v, null, 2)}>
+                        {last.date} {last.recipient ?? ''}({items})
+                        {v.length > 1 && <span className="text-muted-foreground"> +{v.length - 1}</span>}
+                    </span>
+                )
+            },
+            meta: { label: 'Extra cutting', width: '160px' },
+        },
+        {
+            id: 'additional_comment',
+            accessorKey: 'additional_approval_comment',
+            header: t('col_addl_comment', '추가 코멘트'),
+            cell: ({ getValue }) => {
+                const v = getValue() as string | null
+                if (!v) return <span className="text-muted-foreground text-xs">-</span>
+                return <span className="text-xs">{v}</span>
+            },
+            meta: { label: '추가 코멘트', width: '120px' },
+        },
+        {
+            id: 'std_storage_code',
+            accessorKey: 'std_storage_code',
+            header: t('col_storage', 'STD 위치'),
+            cell: ({ getValue }) => {
+                const v = getValue() as string | null
+                if (!v) return <span className="text-muted-foreground text-xs">-</span>
+                return <span className="font-mono text-xs">{v}</span>
+            },
+            meta: { label: 'STD 위치', width: '110px' },
         },
         {
             id: 'actions',
