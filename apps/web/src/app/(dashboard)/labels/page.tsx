@@ -5,7 +5,7 @@ import { useT } from '@/i18n/use-t';
 import { ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { MOCK_LABELS, MOCK_ITEM_DETAILS, MOCK_BUSINESS_PARTNERS } from '@/lib/mock-data'
 import { formatDate, formatCurrency } from '@solto/shared'
-import { generateLabelPdf, type LabelInput } from '@/actions/labels'
+import { generateLabelPdf, validateLabelData, type LabelInput, type LabelValidationWarning } from '@/actions/labels'
 
 type Label = (typeof MOCK_LABELS)[number]
 
@@ -22,6 +22,29 @@ export default function LabelsPage() {
   const [formComment, setFormComment] = useState('')
   const [genBusy, setGenBusy] = useState<string | null>(null)
   const [genError, setGenError] = useState<string | null>(null)
+  const [warnings, setWarnings] = useState<LabelValidationWarning[]>([])
+  const [validating, setValidating] = useState(false)
+
+  const validate = async (template: LabelInput['template']) => {
+    if (!formItemId) {
+      setWarnings([{ field: 'item', level: 'error', message: '아이템을 선택하세요.' }])
+      return
+    }
+    setValidating(true)
+    try {
+      const res = await validateLabelData({
+        template,
+        item_id: formItemId,
+        color_id: formColorCode || null,
+        season: formSeason,
+        division: formDivision || null,
+        comment: formComment || null,
+      })
+      if (res.success) setWarnings(res.data as unknown as LabelValidationWarning[])
+    } finally {
+      setValidating(false)
+    }
+  }
 
   const generate = async (template: LabelInput['template'], busyKey: string) => {
     if (!formItemId) {
@@ -31,6 +54,25 @@ export default function LabelsPage() {
     setGenError(null)
     setGenBusy(busyKey)
     try {
+      // F4: 발행 전 검증 (에러 레벨 경고 있으면 중단)
+      const valRes = await validateLabelData({
+        template,
+        item_id: formItemId,
+        color_id: formColorCode || null,
+        season: formSeason,
+        division: formDivision || null,
+        comment: formComment || null,
+      })
+      if (valRes.success) {
+        const w = valRes.data as unknown as LabelValidationWarning[]
+        setWarnings(w)
+        const hasError = w.some((x) => x.level === 'error')
+        if (hasError) {
+          setGenError('검증 오류가 있어 발행을 중단했습니다. 경고 목록을 확인하세요.')
+          setGenBusy(null)
+          return
+        }
+      }
       const res = await generateLabelPdf({
         template,
         item_id: formItemId,
@@ -253,7 +295,36 @@ export default function LabelsPage() {
             </div>
           </div>
           {genError && <p className="text-xs text-red-600">{genError}</p>}
+
+          {/* F4: 검증 결과 패널 (MKD-010 §개선 요청 #2) */}
+          {warnings.length > 0 && (
+            <div className="rounded border p-3 bg-card space-y-1">
+              <p className="text-xs font-semibold">{t('validation_results', '검증 결과')}</p>
+              {warnings.map((w, i) => (
+                <p
+                  key={i}
+                  className={`text-xs ${
+                    w.level === 'error'
+                      ? 'text-red-700'
+                      : w.level === 'warn'
+                        ? 'text-amber-700'
+                        : 'text-blue-700'
+                  }`}
+                >
+                  [{w.level.toUpperCase()}] {w.field}: {w.message}
+                  {w.actual && <span className="text-muted-foreground"> (현재: {w.actual})</span>}
+                </p>
+              ))}
+            </div>
+          )}
           <div className="flex gap-2 flex-wrap">
+            <button
+              onClick={() => validate(formBrand)}
+              disabled={validating || !!genBusy}
+              className="h-8 px-4 rounded border text-xs hover:bg-muted disabled:opacity-50"
+            >
+              {validating ? '검증 중…' : `🔍 ${t('validate_btn', '검증')}`}
+            </button>
             <button
               onClick={() => generate(formBrand, 'main')}
               disabled={!!genBusy}
