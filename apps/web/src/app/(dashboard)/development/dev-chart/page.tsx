@@ -27,6 +27,7 @@ interface DevChartRow {
     category: string | null
     item_id: string | null
     item_name_raw: string | null
+    quality: string | null
     color_name: string | null
     working_factory: string | null
     requester: string | null
@@ -55,10 +56,19 @@ const STATUS_COLORS: Record<string, string> = {
     APPROVED: 'badge-green',
 }
 
+// F6 (2026-05-12) — MKD-012 PDF 4단계 행 배경색 (D09 Screen 26)
+const STATUS_ROW_CLASS: Record<string, string> = {
+    DROP: 'bg-red-50 hover:bg-red-100 dark:bg-red-950/30',
+    HOLD: 'bg-red-50 hover:bg-red-100 dark:bg-red-950/30',
+    PENDING_TRIAL: 'bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/30',
+    SENT_OUT: 'bg-yellow-50 hover:bg-yellow-100 dark:bg-yellow-950/30',
+    APPROVED: 'bg-green-50 hover:bg-green-100 dark:bg-green-950/30',
+}
+
 export default function DevChartPage() {
     const t = useT('dev_chart')
     const qc = useQueryClient()
-    const [view, setView] = useState<'charts' | 'coach_samples'>('charts')
+    const [view, setView] = useState<'charts' | 'inbox' | 'coach_samples'>('charts')
     const [season, setSeason] = useState('FA26')
     const [brand, setBrand] = useState('MK')
     const [editOpen, setEditOpen] = useState(false)
@@ -206,6 +216,17 @@ export default function DevChartPage() {
                 </button>
                 <button
                     type="button"
+                    onClick={() => setView('inbox')}
+                    className={`px-4 py-2 text-sm border-b-2 -mb-px transition ${
+                        view === 'inbox'
+                            ? 'border-primary text-primary font-medium'
+                            : 'border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                    📥 {t('view_inbox', 'MK Comment Inbox')}
+                </button>
+                <button
+                    type="button"
                     onClick={() => setView('coach_samples')}
                     className={`px-4 py-2 text-sm border-b-2 -mb-px transition ${
                         view === 'coach_samples'
@@ -218,6 +239,18 @@ export default function DevChartPage() {
             </div>
 
             {view === 'coach_samples' && <CoachSamplesPanel />}
+
+            {view === 'inbox' && (
+                <div className="rounded border bg-card p-6 text-center text-sm text-muted-foreground space-y-2">
+                    <p className="text-2xl">📥</p>
+                    <p className="font-semibold">MK Comment Inbox (Phase 2 예정)</p>
+                    <p className="text-xs max-w-md mx-auto">
+                        Gmail 자동 인입 → AI 파싱 → 개발차트 자동 매칭/반영. 현 단계는 폴백 paste 흐름만
+                        사용 가능 — Dev Charts 탭에서 행 클릭 후 사이드 패널의 "MK Comment AI 분석"
+                        섹션에 영문 코멘트를 붙여넣으세요. (D06 §3.5 / S06 §6a.3)
+                    </p>
+                </div>
+            )}
 
             {view === 'charts' && (<>
             <div className="flex items-center gap-3 text-sm">
@@ -237,6 +270,22 @@ export default function DevChartPage() {
                     <option value="COACH">COACH</option>
                     <option value="KS">KS</option>
                 </select>
+
+                {/* F6 KPI 박스 (MKD-012 우측 상단 박스) */}
+                <div className="ml-auto flex items-center gap-2 text-xs">
+                    {(['DROP', 'HOLD', 'PENDING_TRIAL', 'SENT_OUT', 'APPROVED'] as const).map((s) => {
+                        const n = rows.filter((r) => r.status === s).length
+                        return (
+                            <span key={s} className={`px-2 py-1 rounded ${STATUS_ROW_CLASS[s] ?? ''}`}>
+                                <span className="font-medium">{s}</span>{' '}
+                                <span className="font-mono">{n}</span>
+                            </span>
+                        )
+                    })}
+                    <span className="px-2 py-1 rounded bg-muted">
+                        <span className="font-medium">TOTAL</span> <span className="font-mono">{rows.length}</span>
+                    </span>
+                </div>
             </div>
 
             {isLoading ? (
@@ -250,10 +299,10 @@ export default function DevChartPage() {
                     )}
                 />
             ) : (
-                <ErpDataTable
-                    data={rows}
-                    columns={columns}
-                    getRowId={(r) => String(r.dev_id)}
+                <DevChartGrouped
+                    rows={rows}
+                    onRowClick={(devId) => setOpenDevId(devId)}
+                    t={t}
                 />
             )}
             </>)}
@@ -275,6 +324,84 @@ export default function DevChartPage() {
                 onClose={() => setOpenDevId(null)}
                 row={rows.find((r) => r.dev_id === openDevId) ?? null}
             />
+        </div>
+    )
+}
+
+// ─── F6 (2026-05-12) 카테고리별 그룹 렌더링 + 4단계 색상 행 (D09 Screen 26, MKD-012) ───
+function DevChartGrouped({
+    rows,
+    onRowClick,
+    t,
+}: {
+    rows: DevChartRow[]
+    onRowClick: (devId: number) => void
+    t: ReturnType<typeof useT>
+}) {
+    // category별 그룹핑 (null/빈 카테고리는 "기타" 그룹)
+    const groups = rows.reduce<Record<string, DevChartRow[]>>((acc, r) => {
+        const key = r.category?.trim() || t('cat_uncategorized', '기타')
+        ;(acc[key] ??= []).push(r)
+        return acc
+    }, {})
+
+    const groupKeys = Object.keys(groups).sort()
+
+    return (
+        <div className="space-y-6">
+            {groupKeys.map((cat) => (
+                <section key={cat}>
+                    <h3 className="text-sm font-semibold mb-2 pb-1 border-b">
+                        ─── {cat} ─── ({groups[cat]?.length ?? 0})
+                    </h3>
+                    <table className="w-full text-xs">
+                        <thead className="text-left text-muted-foreground">
+                            <tr className="border-b">
+                                <th className="p-2 w-20">DEV</th>
+                                <th className="p-2 w-24">요청일</th>
+                                <th className="p-2 w-24">Requester</th>
+                                <th className="p-2">ITEM NAME</th>
+                                <th className="p-2 w-32">QUALITY</th>
+                                <th className="p-2 w-32">COLOR NAME</th>
+                                <th className="p-2 w-20">공장</th>
+                                <th className="p-2 w-16 text-center">Trial</th>
+                                <th className="p-2 w-32">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {(groups[cat] ?? []).map((r) => (
+                                <tr
+                                    key={r.dev_id}
+                                    onClick={() => onRowClick(r.dev_id)}
+                                    className={`border-b cursor-pointer ${STATUS_ROW_CLASS[r.status] ?? ''}`}
+                                >
+                                    <td className="p-2 font-mono">D-{String(r.dev_id).padStart(4, '0')}</td>
+                                    <td className="p-2 font-mono text-[10px]">
+                                        {formatDate(r.request_date)}
+                                    </td>
+                                    <td className="p-2">{r.requester ?? '-'}</td>
+                                    <td className="p-2 truncate max-w-[260px]" title={r.item_name_raw ?? r.item_id ?? ''}>
+                                        {r.item_name_raw ?? r.item_id ?? '-'}
+                                    </td>
+                                    <td className="p-2 text-[11px]">{r.quality ?? '-'}</td>
+                                    <td className="p-2">{r.color_name ?? '-'}</td>
+                                    <td className="p-2 text-[11px]">{r.working_factory ?? '-'}</td>
+                                    <td className="p-2 text-center font-mono">
+                                        {r.latest_trial_no ?? 0}
+                                    </td>
+                                    <td className="p-2">
+                                        <span
+                                            className={`badge-status ${STATUS_COLORS[r.status] ?? 'badge-gray'} text-[10px]`}
+                                        >
+                                            {r.status}
+                                        </span>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </section>
+            ))}
         </div>
     )
 }
