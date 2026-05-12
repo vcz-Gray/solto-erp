@@ -7,7 +7,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useT } from '@/i18n/use-t'
 import { PageHeader, KpiCard, Button, EmptyState } from '@solto/ui'
 import { formatDate } from '@solto/shared'
@@ -48,7 +48,10 @@ export default function ItemDossierPage() {
   const t = useT('dossier')
   const router = useRouter()
   const params = useParams<{ item_id: string }>()
+  const search = useSearchParams()
   const itemId = decodeURIComponent(params.item_id)
+  const colorFilter = search.get('color_id')          // MKD-014: 컬러로도 필터 가능
+  const colorNameFilter = search.get('color_name')    // 컬러명 자유 텍스트 (color_id 미매핑 시)
   const [tab, setTab] = useState<TabKey>('standards')
 
   const { data, isLoading, error } = useQuery({
@@ -87,6 +90,26 @@ export default function ItemDossierPage() {
     composition: string | null
   }
 
+  // MKD-014: 컬러로도 필터 — color_id 또는 color_name(자유 텍스트) 매칭
+  const colorMatch = (r: Record<string, unknown>): boolean => {
+    if (!colorFilter && !colorNameFilter) return true
+    const cid = r.color_id as string | null | undefined
+    const cv = r.color_variants as { color_name_en?: string | null } | null
+    const cname = ((r.color_name_full as string | undefined) ?? cv?.color_name_en ?? (r.color_name as string | undefined) ?? (r.color as string | undefined) ?? '').toLowerCase()
+    if (colorFilter && cid && cid === colorFilter) return true
+    if (colorNameFilter && cname.includes(colorNameFilter.toLowerCase())) return true
+    return false
+  }
+
+  const filtered = {
+    standards: data.standards.filter((r) => colorMatch(r as Record<string, unknown>)),
+    trials: data.trials.filter((r) => colorMatch(r as Record<string, unknown>)),
+    tests: data.tests.filter((r) => colorMatch(r as Record<string, unknown>)),
+    fds: data.fds,
+    orders: data.orders.filter((r) => colorMatch(r as Record<string, unknown>)),
+    std_cards: (data.std_cards as unknown as Array<Record<string, unknown>>).filter((r) => colorMatch(r)),
+  }
+
   return (
     <div className="p-6 space-y-4">
       <Button variant="outline" size="sm" onClick={() => router.back()}>
@@ -101,6 +124,18 @@ export default function ItemDossierPage() {
             {item.thickness_mm ? ` · ${item.thickness_mm}mm` : ''}
             {item.weight_gsm ? ` · ${item.weight_gsm}g` : ''}
             {item.backing_type ? ` · ${item.backing_type}` : ''}
+            {(colorFilter || colorNameFilter) && (
+              <span className="ml-2 px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
+                color: {colorFilter ?? colorNameFilter}
+                <button
+                  type="button"
+                  onClick={() => router.push(`/development/items/${encodeURIComponent(itemId)}/dossier`)}
+                  className="ml-1 hover:underline"
+                >
+                  ×
+                </button>
+              </span>
+            )}
           </span>
         }
       />
@@ -108,7 +143,7 @@ export default function ItemDossierPage() {
       <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
         {TABS.map((T) => {
           const Icon = T.icon
-          const n = data.counts[T.key]
+          const n = (filtered as Record<string, unknown[]>)[T.key]?.length ?? 0
           const active = tab === T.key
           return (
             <button
@@ -143,7 +178,7 @@ export default function ItemDossierPage() {
               </tr>
             </thead>
             <tbody>
-              {data.standards.map((s) => {
+              {filtered.standards.map((s) => {
                 const r = s as Record<string, unknown>
                 const cv = r.color_variants as { color_name_en: string | null } | null
                 return (
@@ -180,7 +215,7 @@ export default function ItemDossierPage() {
               </tr>
             </thead>
             <tbody>
-              {data.trials.map((tr) => {
+              {filtered.trials.map((tr) => {
                 const r = tr as Record<string, unknown>
                 const cv = r.color_variants as { color_name_en: string | null } | null
                 return (
@@ -215,7 +250,7 @@ export default function ItemDossierPage() {
               </tr>
             </thead>
             <tbody>
-              {data.tests.map((tt) => {
+              {filtered.tests.map((tt) => {
                 const r = tt as Record<string, unknown>
                 return (
                   <tr key={String(r.test_id)} className="border-b last:border-0">
@@ -242,7 +277,7 @@ export default function ItemDossierPage() {
               </tr>
             </thead>
             <tbody>
-              {data.fds.map((f) => {
+              {filtered.fds.map((f) => {
                 const r = f as Record<string, unknown>
                 return (
                   <tr key={String(r.fds_id)} className="border-b last:border-0">
@@ -270,7 +305,7 @@ export default function ItemDossierPage() {
               </tr>
             </thead>
             <tbody>
-              {data.orders.map((o) => {
+              {filtered.orders.map((o) => {
                 const r = o as Record<string, unknown>
                 const bp = r.business_partners as { kr_display_name: string | null; legal_name: string | null } | null
                 return (
@@ -301,7 +336,7 @@ export default function ItemDossierPage() {
               </tr>
             </thead>
             <tbody>
-              {(data.std_cards as unknown as unknown[]).map((c) => {
+              {filtered.std_cards.map((c) => {
                 const r = c as Record<string, unknown>
                 return (
                   <tr key={String(r.dist_id)} className="border-b last:border-0">
@@ -322,7 +357,7 @@ export default function ItemDossierPage() {
           </table>
         )}
 
-        {data.counts[tab] === 0 && (
+        {(filtered as Record<string, unknown[]>)[tab]?.length === 0 && (
           <p className="text-center text-muted-foreground text-sm py-10">
             {t('empty', '데이터 없음')}
           </p>

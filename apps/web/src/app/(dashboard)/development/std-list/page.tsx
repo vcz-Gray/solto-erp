@@ -230,18 +230,22 @@ export default function StdListPage() {
             id: 'item_id',
             accessorKey: 'item_id',
             header: t('col_item', 'Item'),
-            cell: ({ row }) => (
-                <a
-                    href={`/development/items/${encodeURIComponent(row.original.item_id)}/dossier`}
-                    className="text-xs block hover:underline"
-                    title="Dossier 통합 조회"
-                >
-                    <p className="font-medium truncate">
-                        {row.original.item_name_full ?? row.original.items?.common_name ?? row.original.item_id}
-                    </p>
-                    <p className="text-muted-foreground font-mono text-[10px]">{row.original.item_id}</p>
-                </a>
-            ),
+            cell: ({ row }) => {
+                // MKD-014 F5: 행 클릭 시 item + color 둘 다 dossier로 전달
+                const qs = new URLSearchParams()
+                if (row.original.color_id) qs.set('color_id', row.original.color_id)
+                else if (row.original.color_name_full || row.original.raw_color_name)
+                    qs.set('color_name', row.original.color_name_full ?? row.original.raw_color_name ?? '')
+                const href = `/development/items/${encodeURIComponent(row.original.item_id)}/dossier${qs.toString() ? `?${qs.toString()}` : ''}`
+                return (
+                    <a href={href} className="text-xs block hover:underline" title="Dossier 통합 조회 (아이템+컬러)">
+                        <p className="font-medium truncate">
+                            {row.original.item_name_full ?? row.original.items?.common_name ?? row.original.item_id}
+                        </p>
+                        <p className="text-muted-foreground font-mono text-[10px]">{row.original.item_id}</p>
+                    </a>
+                )
+            },
             meta: { label: 'Item', width: '220px' },
         },
         {
