@@ -204,9 +204,23 @@ export default function PiCreatePage() {
                           : '-'}
                       </td>
                       <td className="p-2">
-                        {o.warning_pending ? (
-                          <span className="text-warning text-xs" title="PENDING / STD">⚠</span>
-                        ) : null}
+                        {o.warning_expired ? (
+                          <span
+                            className="badge-status badge-red text-[10px]"
+                            title={`STD 승인일 4년 초과 (재승인 필요) — ${o.std_approval_date ?? ''}`}
+                          >
+                            STD 만료
+                          </span>
+                        ) : o.warning_pending ? (
+                          <span
+                            className="badge-status badge-yellow text-[10px]"
+                            title="STD APPROVED 없음 — 개발 PENDING"
+                          >
+                            STD 미컨펌
+                          </span>
+                        ) : (
+                          <span className="text-success text-xs" title="STD APPROVED">✓</span>
+                        )}
                       </td>
                     </tr>
                   )

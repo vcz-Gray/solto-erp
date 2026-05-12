@@ -1,6 +1,7 @@
 'use server'
 
 import * as XLSX from 'xlsx'
+import { detectPoTemplate, matchMkItem, normalizeColor } from '@/lib/po-templates'
 import { createAction } from '@/lib/action-wrapper'
 import { createServerSupabaseClient } from '@solto/supabase/server'
 
@@ -17,8 +18,11 @@ type ParsedPOLine = {
   division: string | null
   destination: string | null
   delivery_date: string | null
-  match_status: 'auto' | 'suggest' | 'review'
+  match_status: 'auto' | 'suggest' | 'review' | 'manual'
   warnings: string[]
+  suggestions?: Array<{ name: string; reason: string; score: number }>
+  extracted_backing?: string | null
+  extracted_thickness?: string | null
 }
 
 export type ParsedPOResult = {
@@ -27,7 +31,7 @@ export type ParsedPOResult = {
   po_number: string | null
   sp_name: string | null
   brand: string | null
-  parse_method: 'XLSX' | 'OPENAI'
+  parse_method: 'XLSX' | 'OPENAI' | 'TEMPLATE'
   parse_confidence: number
   model: string
   lines: ParsedPOLine[]
@@ -94,15 +98,30 @@ async function parseSpreadsheet(file: File): Promise<ParsedPOResult> {
     fileText.match(poNumberPattern)?.[1]?.trim() ??
     file.name.replace(/\.[^.]+$/, '')
 
+  // P1: SP 템플릿 자동 감지 (라이브러리 = PO-001~030 / 20+ SP)
+  const detected = detectPoTemplate(fileText, file.name, poNumber)
+  const tpl = detected.template
+
+  // 컬럼 인덱스: 템플릿 정의 우선, 미매칭이면 휴리스틱 폴백
+  const colsDesc = tpl?.xlsx_columns?.description ?? [4, 5, 0, 1]
+  const colsColor = tpl?.xlsx_columns?.color ?? [11, 7, 6, 2]
+  const colsQty = tpl?.xlsx_columns?.qty ?? [12, 10, 7, 3]
+  const colsPrice = tpl?.xlsx_columns?.unit_price ?? [13, 8, 4]
+  const colsDest = tpl?.xlsx_columns?.destination ?? [14, 9]
+  const headerRow = tpl?.xlsx_columns?.header_row ?? 0
+
   let currentDescription = ''
   const lines: ParsedPOLine[] = []
+  const tplWarnings: string[] = []
+  if (tpl) tplWarnings.push(`SP_TEMPLATE_${tpl.sp_key}`)
 
-  rows.forEach((row) => {
+  rows.forEach((row, idx) => {
+    if (idx < headerRow) return
     const cells = row as unknown[]
-    const description = extractString(cells, [4, 5, 0, 1])
-    const color = extractString(cells, [11, 7, 6, 2])
-    const qty = parseNumber(cells[12] ?? cells[10] ?? cells[7] ?? cells[3])
-    const unitPrice = parseNumber(cells[13] ?? cells[8] ?? cells[4])
+    const description = extractString(cells, colsDesc)
+    const color = extractString(cells, colsColor)
+    const qty = parseNumber(cells[colsQty[0] ?? 0] ?? cells[colsQty[1] ?? 0] ?? cells[colsQty[2] ?? 0])
+    const unitPrice = parseNumber(cells[colsPrice[0] ?? 0] ?? cells[colsPrice[1] ?? 0])
 
     if (description && !color && qty === 0) {
       currentDescription = description
@@ -111,35 +130,73 @@ async function parseSpreadsheet(file: File): Promise<ParsedPOResult> {
 
     if ((description || currentDescription) && color && qty > 0) {
       const rawDescription = currentDescription || description
-      const normalized = normalizeDescription(rawDescription)
+      const itemMatch = matchMkItem(rawDescription)
+      const colorMatch = normalizeColor(color)
+      const warnings = [...itemMatch.warnings, ...colorMatch.warnings, ...tplWarnings]
+
+      // 추천 후보 (정규화 결과의 변형) — D09 §2.6 suggestions
+      const suggestions: Array<{ name: string; reason: string; score: number }> = []
+      if (itemMatch.base_construction) {
+        suggestions.push({
+          name: itemMatch.normalized,
+          reason: itemMatch.size_class
+            ? `${itemMatch.base_construction} + ${itemMatch.size_class}`
+            : itemMatch.base_construction,
+          score: itemMatch.confidence,
+        })
+        if (itemMatch.sub_line) {
+          suggestions.push({
+            name: `${itemMatch.base_construction} ${itemMatch.size_class ?? ''} (${itemMatch.sub_line})`.trim(),
+            reason: `Sub-line ${itemMatch.sub_line}`,
+            score: itemMatch.confidence - 0.05,
+          })
+        }
+        if (itemMatch.backing) {
+          suggestions.push({
+            name: `${itemMatch.base_construction} ${itemMatch.size_class ?? ''} w/ ${itemMatch.backing}`.trim(),
+            reason: `Backing ${itemMatch.backing}`,
+            score: itemMatch.confidence - 0.1,
+          })
+        }
+      }
+
       lines.push({
         line_number: lines.length + 1,
         raw_description: rawDescription,
-        normalized_description: normalized.normalized,
-        normalized_confidence: normalized.confidence,
+        normalized_description: itemMatch.normalized,
+        normalized_confidence: itemMatch.confidence,
         raw_color: color,
-        normalized_color: color.toUpperCase(),
+        normalized_color: colorMatch.normalized,
         qty,
         unit_price: unitPrice,
         unit: 'M',
-        division: /OUTLET/i.test(fileText) ? 'OUTLET' : /MAIN/i.test(fileText) ? 'MAINLINE' : null,
-        destination: extractString(cells, [14, 9]) || null,
+        division: /OUTLET/i.test(fileText) ? 'OUTLET' : /MAIN/i.test(fileText) ? 'MAINLINE' : itemMatch.sub_line,
+        destination: extractString(cells, colsDest) || null,
         delivery_date: null,
-        match_status: normalized.confidence >= 0.85 ? 'auto' : 'review',
-        warnings: normalized.warnings,
+        match_status: itemMatch.confidence >= 0.85 ? 'auto' : itemMatch.confidence >= 0.7 ? 'review' : 'manual',
+        warnings,
+        suggestions,
+        extracted_backing: itemMatch.backing,
+        extracted_thickness: null,
       })
     }
   })
+
+  const brand = tpl?.sp_key.includes('COACH') || fileText.toUpperCase().includes('COACH') ? 'COACH' : 'MK'
 
   return {
     filename: file.name,
     file_format: guessFileFormat(file),
     po_number: poNumber,
-    sp_name: null,
-    brand: fileText.toUpperCase().includes('COACH') ? 'COACH' : 'MK',
-    parse_method: 'XLSX',
-    parse_confidence: lines.length > 0 ? 0.82 : 0.2,
-    model: 'xlsx-local',
+    sp_name: tpl?.sp_name ?? null,
+    brand,
+    parse_method: tpl ? 'TEMPLATE' : 'XLSX',
+    parse_confidence: tpl
+      ? Math.max(detected.confidence, lines.length > 0 ? 0.88 : 0.4)
+      : lines.length > 0
+        ? 0.72
+        : 0.2,
+    model: tpl ? `template:${tpl.sp_key}` : 'xlsx-heuristic',
     lines,
   }
 }
@@ -220,22 +277,39 @@ async function parseWithOpenAI(file: File): Promise<ParsedPOResult> {
     parse_confidence: Number(parsed.parse_confidence) || (lines.length > 0 ? 0.75 : 0),
     model,
     lines: lines.map((line: any, index: number) => {
-      const normalized = normalizeDescription(String(line.raw_description ?? line.description ?? ''))
+      const rawDesc = String(line.raw_description ?? line.description ?? '')
+      const rawColor = String(line.raw_color ?? line.color ?? '')
+      const itemMatch = matchMkItem(rawDesc)
+      const colorMatch = normalizeColor(rawColor)
+      const suggestions: Array<{ name: string; reason: string; score: number }> = []
+      if (itemMatch.base_construction) {
+        suggestions.push({
+          name: itemMatch.normalized,
+          reason: itemMatch.size_class
+            ? `${itemMatch.base_construction} + ${itemMatch.size_class}`
+            : itemMatch.base_construction,
+          score: itemMatch.confidence,
+        })
+      }
       return {
         line_number: Number(line.line_number) || index + 1,
-        raw_description: String(line.raw_description ?? line.description ?? ''),
-        normalized_description: normalized.normalized,
-        normalized_confidence: normalized.confidence,
-        raw_color: String(line.raw_color ?? line.color ?? ''),
-        normalized_color: line.raw_color ? String(line.raw_color).toUpperCase() : null,
+        raw_description: rawDesc,
+        normalized_description: itemMatch.normalized,
+        normalized_confidence: itemMatch.confidence,
+        raw_color: rawColor,
+        normalized_color: rawColor ? colorMatch.normalized : null,
         qty: Number(line.qty ?? line.quantity) || 0,
         unit_price: Number(line.unit_price) || 0,
         unit: String(line.unit ?? 'M'),
-        division: line.division ?? null,
+        division: line.division ?? itemMatch.sub_line ?? null,
         destination: line.destination ?? null,
         delivery_date: line.delivery_date ?? null,
-        match_status: normalized.confidence >= 0.85 ? 'auto' : 'review',
-        warnings: normalized.warnings,
+        match_status:
+          itemMatch.confidence >= 0.85 ? 'auto' : itemMatch.confidence >= 0.7 ? 'review' : 'manual',
+        warnings: [...itemMatch.warnings, ...colorMatch.warnings],
+        suggestions,
+        extracted_backing: itemMatch.backing,
+        extracted_thickness: null,
       } satisfies ParsedPOLine
     }),
   }

@@ -34,6 +34,7 @@ import {
     type WeeklyOrderRow,
 } from '@/actions/orders';
 import { createClient as createBrowserSupabaseClient } from '@solto/supabase/client';
+import { WeeklyColumnConfig, WEEKLY_COLUMNS } from '@/components/weekly/weekly-column-config';
 
 const STATUS_ICONS: Record<string, string> = {
     DRAFT: '⚪',
@@ -86,6 +87,10 @@ export default function WeeklyPage() {
         parseAsString.withDefault('all'),
     );
     const [spFilter, setSpFilter] = useQueryState('sp', parseAsString.withDefault('all'));
+
+    // P2: 사용자 컬럼 가시성 (프리셋/컬럼 설정으로 변경)
+    const defaultVisible = WEEKLY_COLUMNS.filter((c) => c.alwaysVisible || ['po_number','division','order_qty_m','shipped_qty_m','open_qty_m','selling_price','buying_price','confirmed_xmill','sp_request_date','factory_name','ship_to_destination','ship_mode','pi_issued'].includes(c.id)).map((c) => c.id)
+    const [visibleColumns, setVisibleColumns] = useState<string[]>(defaultVisible);
 
     const [historyOrder, setHistoryOrder] = useState<WeeklyOrderRow | null>(null);
     const [historyEvents, setHistoryEvents] = useState<HistoryEvent[] | null>(null);
@@ -217,6 +222,7 @@ export default function WeeklyPage() {
                     label: t('col_status', 'Status'),
                     width: '60px',
                     align: 'center',
+                    sticky: 'left',
                 },
             },
             {
@@ -230,7 +236,7 @@ export default function WeeklyPage() {
                         {row.original.brand}
                     </span>
                 ),
-                meta: { label: t('col_brand', 'Brand'), width: '90px' },
+                meta: { label: t('col_brand', 'Brand'), width: '90px', sticky: 'left' },
             },
             {
                 id: 'sp_name',
@@ -246,7 +252,7 @@ export default function WeeklyPage() {
                         </p>
                     </div>
                 ),
-                meta: { label: t('col_sp', 'SP'), width: '160px' },
+                meta: { label: t('col_sp', 'SP'), width: '160px', sticky: 'left' },
             },
             {
                 id: 'item_name',
@@ -262,7 +268,7 @@ export default function WeeklyPage() {
                         </p>
                     </div>
                 ),
-                meta: { label: t('col_item', 'Item'), width: '180px' },
+                meta: { label: t('col_item', 'Item'), width: '180px', sticky: 'left' },
             },
             {
                 id: 'color_name',
@@ -273,7 +279,7 @@ export default function WeeklyPage() {
                         {row.original.color_name ?? row.original.color_id}
                     </span>
                 ),
-                meta: { label: t('col_color', 'Color'), width: '120px' },
+                meta: { label: t('col_color', 'Color'), width: '120px', sticky: 'left' },
             },
 
             // ─── 기본 표시 13컬럼 (3.6a) ───
@@ -963,7 +969,14 @@ export default function WeeklyPage() {
 
             <ErpDataTable
                 data={orders}
-                columns={columns}
+                columns={columns.filter((c) => {
+                    const id = c.id ?? (c as { accessorKey?: string }).accessorKey
+                    if (!id) return true
+                    const def = WEEKLY_COLUMNS.find((w) => w.id === id)
+                    if (def?.alwaysVisible) return true
+                    if (!def) return true // 정의 안 된 컬럼은 그냥 표시
+                    return visibleColumns.includes(id)
+                })}
                 getRowId={(o) => o.order_id}
                 getRowClassName={getRowClassName}
                 pagination="virtual"
@@ -1033,6 +1046,23 @@ export default function WeeklyPage() {
                                 </option>
                             ))}
                         </select>
+                        {/* P2: 컬럼 설정 + 프리셋 */}
+                        <WeeklyColumnConfig
+                            visibleColumns={visibleColumns}
+                            onChange={setVisibleColumns}
+                            onPresetFilter={(filters) => {
+                                if (filters.brand) {
+                                    // brand preset → 뷰 탭 변경
+                                    if (filters.brand === 'MK') router.replace('/weekly?view=MK')
+                                    else if (filters.brand === 'COACH') router.replace('/weekly?view=COACH')
+                                    else if (filters.brand === 'KS') router.replace('/weekly?view=KS')
+                                }
+                                if (filters.status) setStatusFilter(filters.status)
+                                if (filters.season) setSeasonFilter(filters.season)
+                                if (filters.factory_id) setFactoryFilter(filters.factory_id)
+                                if (filters.sp_id) setSpFilter(filters.sp_id)
+                            }}
+                        />
                     </>
                 }
                 searchPlaceholder={t('search_placeholder', 'Search PO# / item / SP...')}

@@ -13,7 +13,7 @@ import { Loader2, ArrowLeft, FileDown, Mail, Trash2 } from 'lucide-react'
 import { Modal, Button } from '@solto/ui'
 import { useT } from '@/i18n/use-t'
 import { formatCurrency, formatDateTime } from '@solto/shared'
-import { getPi, getPiPdfUrl, renderPiPdfAndUpload, sendPiEmail, cancelPi } from '@/actions/invoices'
+import { getPi, getPiPdfUrl, renderPiPdfAndUpload, sendPiEmail, cancelPi, exportPiExcel } from '@/actions/invoices'
 
 export default function PiDetailPage() {
   const t = useT('pi')
@@ -132,6 +132,28 @@ export default function PiDetailPage() {
               </a>
             </Button>
           )}
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              const r = await exportPiExcel({ invoice_id: pi.invoice_id })
+              if (!r.success) {
+                toast.error(r.error.message)
+                return
+              }
+              const bin = atob(r.data.base64)
+              const bytes = new Uint8Array(bin.length)
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+              const blob = new Blob([bytes], { type: r.data.mime })
+              const url = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = url
+              a.download = r.data.filename
+              a.click()
+              URL.revokeObjectURL(url)
+            }}
+          >
+            <FileDown /> Excel
+          </Button>
           <Button onClick={() => setEmailOpen(true)}>
             <Mail /> {isSent ? t('resend', 'Resend') : t('send', 'Send')}
           </Button>

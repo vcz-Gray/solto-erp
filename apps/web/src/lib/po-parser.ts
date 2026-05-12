@@ -1,6 +1,7 @@
 import 'server-only'
 
 import * as XLSX from 'xlsx'
+import { detectPoTemplate, matchMkItem, normalizeColor, PO_TEMPLATES } from '@/lib/po-templates'
 import { createServiceRoleClient } from '@solto/supabase/admin'
 
 const STORAGE_BUCKET = 'po-files'
@@ -139,14 +140,22 @@ function textFromBytes(bytes: Uint8Array, filename: string): string {
   return `[FILE: ${filename}]\n${text}`
 }
 
-function buildPrompt(filename: string) {
+function buildPrompt(filename: string, hint?: { sp_name?: string; sp_key?: string; reason?: string }) {
+  const hintBlock = hint?.sp_name
+    ? `\n\nSP CONTEXT HINT (auto-detected, may be wrong):
+- sp_name: ${hint.sp_name}
+- sp_key: ${hint.sp_key ?? ''}
+- reason: ${hint.reason ?? ''}
+Use this as a strong hint for sp_name and brand. Verify against PO content.\n\nKnown SP catalogue (20+):\n${PO_TEMPLATES.map((t) => `- ${t.sp_key}: ${t.sp_name} (${t.identifiers.slice(0, 3).join(', ')})`).join('\n')}`
+    : `\n\nKnown SP catalogue (try to match sp_name to one of these):\n${PO_TEMPLATES.map((t) => `- ${t.sp_name} (${t.identifiers.slice(0, 3).join(', ')})`).join('\n')}`
+
   return `You are a Purchase Order parser for Solto ERP, a synthetic leather fabric trading company.
 The PO may be in English, Chinese, Korean, or Vietnamese.
 
 Important:
 - "sp_name" means the buyer/customer that issued the PO or owns the order.
 - Do not use SOLTO, SOLTO INDUSTRIES, supplier, vendor, seller, shipper, or manufacturer names as sp_name.
-- In JS/MMK style order sheets, JS CORPORATION is the customer and SOLTO INDUSTRIES is the supplier.
+- In JS/MMK style order sheets, JS CORPORATION is the customer and SOLTO INDUSTRIES is the supplier.${hintBlock}
 
 Extract a single JSON object with this exact schema. Return JSON only, no markdown:
 {
@@ -178,18 +187,25 @@ Be conservative. Do not invent missing quantities, prices, colors, or delivery d
 File name: ${filename}`
 }
 
-async function callOpenAI(input: { filename: string; mimeType: string; bytes: Uint8Array; text?: string }) {
+async function callOpenAI(input: {
+  filename: string
+  mimeType: string
+  bytes: Uint8Array
+  text?: string
+  templateHint?: { sp_name?: string; sp_key?: string; reason?: string }
+}) {
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) throw new Error('OPENAI_API_KEY is not configured')
 
+  const prompt = buildPrompt(input.filename, input.templateHint)
   const content =
     input.text != null
       ? [
-          { type: 'input_text', text: buildPrompt(input.filename) },
+          { type: 'input_text', text: prompt },
           { type: 'input_text', text: input.text },
         ]
       : [
-          { type: 'input_text', text: buildPrompt(input.filename) },
+          { type: 'input_text', text: prompt },
           {
             type: 'input_file',
             filename: input.filename,
@@ -340,6 +356,27 @@ async function normalize(supabase: SupabaseAdmin, raw: RawParseResult) {
       warnings.push({ type: 'LOW_CONFIDENCE', message: `Item match ${(matchConfidence * 100).toFixed(0)}%` })
     }
 
+    // P1: 정규화 패턴 30+ (MK 변형) — 매칭 안 됐을 때 추가 suggestion
+    const itemMatch = matchMkItem(rawDescription)
+    if (!matchedItemId && itemMatch.confidence >= 0.7) {
+      suggestions.unshift({
+        item_id: `__pattern:${itemMatch.normalized}`,
+        item_name: itemMatch.normalized,
+        similarity: itemMatch.confidence,
+        match_reason: `Pattern: ${itemMatch.base_construction ?? '?'} / ${itemMatch.size_class ?? '?'}${itemMatch.sub_line ? ' / ' + itemMatch.sub_line : ''}`,
+      })
+      if (itemMatch.warnings.includes('CHINESE_DETECTED')) {
+        warnings.push({ type: 'CHINESE_DETECTED', message: '중국어 감지 — 컬러/아이템명 확인 필요' })
+      }
+    }
+    // P1: 컬러 다국어 정규화
+    if (rawColor) {
+      const cn = normalizeColor(rawColor)
+      if (cn.warnings.includes('CHINESE_DETECTED')) {
+        warnings.push({ type: 'CHINESE_DETECTED', message: `컬러 자동 번역: "${rawColor}" → "${cn.normalized}"` })
+      }
+    }
+
     lines.push({
       line_number: Number(line.line_number) || lines.length + 1,
       raw_description: rawDescription,
@@ -423,7 +460,29 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
           ? textFromBytes(bytes, filename)
           : undefined
 
-    const { raw, usage } = await callOpenAI({ filename, mimeType, bytes, text })
+    // P1: 템플릿 자동 감지 — LLM에 hint 주입
+    const previewText = text ?? new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 4096))
+    const detected = detectPoTemplate(previewText, filename, undefined)
+    if (detected.template) {
+      await appendLog(supabase, poFileId, 'TEMPLATE_DETECT', 'info', `SP 템플릿 감지: ${detected.template.sp_name}`, {
+        sp_key: detected.template.sp_key,
+        confidence: detected.confidence,
+        reason: detected.reason,
+      })
+    }
+    const { raw, usage } = await callOpenAI({
+      filename,
+      mimeType,
+      bytes,
+      text,
+      templateHint: detected.template
+        ? {
+            sp_name: detected.template.sp_name,
+            sp_key: detected.template.sp_key,
+            reason: detected.reason,
+          }
+        : undefined,
+    })
 
     await appendLog(supabase, poFileId, 'NORMALIZE', 'info', 'Normalizing parsed lines...')
     const { header, lines } = await normalize(supabase, raw)

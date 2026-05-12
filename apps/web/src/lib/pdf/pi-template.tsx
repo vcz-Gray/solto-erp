@@ -37,13 +37,20 @@ export interface PiPdfData {
         amount: number;
         currency: string; // 'USD' / 'KRW'
     };
-    // 9개 조건
+    // 9개 조건 (INT-008 #66~68 / INT__pi-format.md)
     terms: {
-        location?: string; // 'KOREA' / 'VIETNAM'
-        payment_terms?: string; // 'T/T 30 DAYS'
-        shipment_term?: string; // 'FOB BUSAN'
-        validity?: string; // 'Valid for 30 days'
-        bank?: string;
+        price_term?: string;            // 1. Price term — 'FOB'
+        time_of_shipment?: string;      // 2. Time of Shipment — 'May 2026' / X-MILL 기반 자동
+        payment_terms?: string;         // 3. Terms of Payment — 'T/T after shipment within 60 days'
+        validity?: string;              // 4. Terms of validity — 'Good until THE END OF 2026'
+        inspection?: string;            // 5. Inspection — 'In factory before shipment by buyer'
+        packing?: string;               // 6. Packing — 'Standard export packing (Loose packing)'
+        manufacturer?: string;          // 7. Manufacturer — 'SOLTO INDUSTRIES CO., LTD.'
+        other?: string;                 // 8. Other
+        additional_conditions?: string; // 9. Additional Conditions — '+2% tolerance acceptable'
+        location?: string;              // 라인 location (Korea/Vietnam) — 별도
+        shipment_term?: string;         // legacy alias for price_term
+        bank?: string;                  // 은행 정보 (별도 출력)
         note?: string;
     };
 }
@@ -255,35 +262,49 @@ export function PiPdfDocument({ data }: { data: PiPdfData }): ReactElement {
                     </View>
                 </View>
 
-                {/* 조건 */}
+                {/* TERMS & CONDITIONS — INT-008 9개 조건 */}
                 <View style={styles.termsBlock}>
                     <Text style={styles.termsTitle}>TERMS &amp; CONDITIONS</Text>
-                    {data.terms.location && (
+                    <View style={styles.termRow}>
+                        <Text style={styles.termLabel}>1. Price term</Text>
+                        <Text style={styles.termValue}>{data.terms.price_term ?? data.terms.shipment_term ?? 'FOB'}</Text>
+                    </View>
+                    <View style={styles.termRow}>
+                        <Text style={styles.termLabel}>2. Time of Shipment</Text>
+                        <Text style={styles.termValue}>{data.terms.time_of_shipment ?? '-'}</Text>
+                    </View>
+                    <View style={styles.termRow}>
+                        <Text style={styles.termLabel}>3. Terms of Payment</Text>
+                        <Text style={styles.termValue}>{data.terms.payment_terms ?? 'T/T after shipment within 60 days'}</Text>
+                    </View>
+                    <View style={styles.termRow}>
+                        <Text style={styles.termLabel}>4. Terms of validity</Text>
+                        <Text style={styles.termValue}>{data.terms.validity ?? `Good until THE END OF ${new Date().getFullYear()}`}</Text>
+                    </View>
+                    <View style={styles.termRow}>
+                        <Text style={styles.termLabel}>5. Inspection</Text>
+                        <Text style={styles.termValue}>{data.terms.inspection ?? 'In factory before shipment by buyer'}</Text>
+                    </View>
+                    <View style={styles.termRow}>
+                        <Text style={styles.termLabel}>6. Packing</Text>
+                        <Text style={styles.termValue}>{data.terms.packing ?? 'Standard export packing (Loose packing)'}</Text>
+                    </View>
+                    <View style={styles.termRow}>
+                        <Text style={styles.termLabel}>7. Manufacturer</Text>
+                        <Text style={styles.termValue}>{data.terms.manufacturer ?? data.entity.name}</Text>
+                    </View>
+                    {data.terms.other && (
                         <View style={styles.termRow}>
-                            <Text style={styles.termLabel}>Location</Text>
-                            <Text style={styles.termValue}>{data.terms.location}</Text>
+                            <Text style={styles.termLabel}>8. Other</Text>
+                            <Text style={styles.termValue}>{data.terms.other}</Text>
                         </View>
                     )}
-                    {data.terms.payment_terms && (
-                        <View style={styles.termRow}>
-                            <Text style={styles.termLabel}>Payment Terms</Text>
-                            <Text style={styles.termValue}>{data.terms.payment_terms}</Text>
-                        </View>
-                    )}
-                    {data.terms.shipment_term && (
-                        <View style={styles.termRow}>
-                            <Text style={styles.termLabel}>Shipment Term</Text>
-                            <Text style={styles.termValue}>{data.terms.shipment_term}</Text>
-                        </View>
-                    )}
-                    {data.terms.validity && (
-                        <View style={styles.termRow}>
-                            <Text style={styles.termLabel}>Validity</Text>
-                            <Text style={styles.termValue}>{data.terms.validity}</Text>
-                        </View>
-                    )}
+                    <View style={styles.termRow}>
+                        <Text style={styles.termLabel}>9. Additional Conditions</Text>
+                        <Text style={styles.termValue}>{data.terms.additional_conditions ?? 'Shipment tolerance for quantity & amount is +2% acceptable'}</Text>
+                    </View>
                     {data.terms.bank && (
-                        <View style={styles.termRow}>
+                        <View style={[styles.termRow, { marginTop: 6 }]}>
                             <Text style={styles.termLabel}>Bank</Text>
                             <Text style={styles.termValue}>{data.terms.bank}</Text>
                         </View>

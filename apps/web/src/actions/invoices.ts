@@ -47,11 +47,56 @@ export const getUnissuedOrders = createAction(
     if (error) throw error
 
     type Row = NonNullable<typeof data>[number]
-    return (data ?? []).map((r: Row) => {
+    const rows = (data ?? []) as Row[]
+
+    // P4 (2026-05-13): PENDING/STD 차트 실제 검증 (INT-005 #39)
+    // sales_orders.development_status 문자열에만 의존하던 것을
+    // color_standards 테이블에서 (item_id × color_id × status='APPROVED' × not too-old) 실제 조회로 전환.
+    const pairs = Array.from(
+      new Set(
+        rows
+          .filter((r) => r.item_id && r.color_id)
+          .map((r) => `${r.item_id}::${r.color_id}`),
+      ),
+    ).map((k) => {
+      const [item_id, color_id] = k.split('::')
+      return { item_id, color_id }
+    })
+
+    const fourYearsAgo = new Date()
+    fourYearsAgo.setFullYear(fourYearsAgo.getFullYear() - 4)
+    const fourYearsAgoStr = fourYearsAgo.toISOString().slice(0, 10)
+
+    type StdRow = { item_id: string; color_id: string; status: string; approval_date: string | null }
+    const stdMap = new Map<string, StdRow>()
+    if (pairs.length > 0) {
+      const itemIds = Array.from(new Set(pairs.map((p) => p.item_id).filter((v): v is string => !!v)))
+      const colorIds = Array.from(new Set(pairs.map((p) => p.color_id).filter((v): v is string => !!v)))
+      const { data: stds } = await supabase
+        .from('color_standards')
+        .select('item_id, color_id, status, approval_date')
+        .in('item_id', itemIds)
+        .in('color_id', colorIds)
+        .is('deleted_at', null)
+        .order('approval_date', { ascending: false, nullsFirst: false })
+      for (const s of (stds ?? []) as unknown as StdRow[]) {
+        const key = `${s.item_id}::${s.color_id}`
+        if (!stdMap.has(key)) stdMap.set(key, s) // 최신 1건만
+      }
+    }
+
+    return rows.map((r) => {
       const bp = r.business_partners as { kr_display_name?: string; legal_name?: string; contact_name?: string; contact_email?: string; payment_terms?: string } | null
       const item = r.items as { common_name?: string } | null
       const cv = r.color_variants as { color_name_en?: string } | null
-      const isPending = r.development_status === 'PENDING' || r.development_status === 'STD'
+
+      const std = r.item_id && r.color_id ? stdMap.get(`${r.item_id}::${r.color_id}`) : undefined
+      const stdApproved = std?.status === 'APPROVED'
+      const stdExpired =
+        stdApproved && std?.approval_date != null && std.approval_date < fourYearsAgoStr
+      const warningPending = !stdApproved
+      const warningExpired = stdExpired
+
       const daysSinceCreated = r.created_at
         ? Math.floor((Date.now() - new Date(r.created_at).getTime()) / 86400_000)
         : 0
@@ -63,7 +108,10 @@ export const getUnissuedOrders = createAction(
         payment_terms: bp?.payment_terms ?? null,
         item_name: item?.common_name ?? null,
         color_name: cv?.color_name_en ?? null,
-        warning_pending: isPending,
+        warning_pending: warningPending,
+        warning_expired: warningExpired,
+        std_status: std?.status ?? null,
+        std_approval_date: std?.approval_date ?? null,
         days_since_created: daysSinceCreated,
       }
     })
@@ -119,7 +167,11 @@ export const getPi = createAction(
 
     const { data: lines, error: lErr } = await supabase
       .from('invoice_lines')
-      .select(`*, items:item_id ( common_name ), color_variants:color_id ( color_name_en )`)
+      .select(
+        `*, items:item_id ( common_name ),
+            color_variants:color_id ( color_name_en ),
+            sales_orders:order_id ( po_number, confirmed_xmill, brand )`,
+      )
       .eq('invoice_id', input.invoice_id)
       .order('line_id')
     if (lErr) throw lErr
@@ -353,12 +405,48 @@ export const renderPiPdfAndUpload = createAction(
     const bp = pi.business_partners as { legal_name?: string; address?: string; contact_name?: string; contact_email?: string; payment_terms?: string } | null
 
     // dynamic import — node 환경 전용
+    // 라인 location + X-MILL 추출 (sales_orders 조인)
+    type LineExt = (typeof lines)[number] & {
+      sales_orders?: { confirmed_xmill?: string | null; brand?: string | null } | null
+    }
+    const linesExt = lines as unknown as LineExt[]
+
+    // X-MILL 최소/최대 → "Time of Shipment" 자동
+    const xmillDates = linesExt
+      .map((l) => l.sales_orders?.confirmed_xmill)
+      .filter((d): d is string => !!d)
+      .sort()
+    const timeOfShipment =
+      xmillDates.length > 0
+        ? xmillDates.length === 1
+          ? xmillDates[0]
+          : `${xmillDates[0]} ~ ${xmillDates[xmillDates.length - 1]}`
+        : undefined
+
+    // 브랜드 분기 — MK 60일 / Coach·KS 90일 (BP 설정 우선)
+    const brand =
+      (linesExt.find((l) => l.sales_orders?.brand)?.sales_orders?.brand as string | undefined) ??
+      (pi as { brand?: string }).brand
+    const defaultPaymentTerms =
+      brand === 'COACH' || brand === 'KS'
+        ? 'T/T after shipment within 90 days'
+        : 'T/T after shipment within 60 days'
+
+    // Location 분기 — solto_entities 코드 K/V/G
+    const entityCode = (pi.solto_entities as { code?: string } | null)?.code as
+      | 'K'
+      | 'V'
+      | 'G'
+      | undefined
+    const location =
+      entityCode === 'V' ? 'VIETNAM' : entityCode === 'G' ? 'KOREA (Domestic)' : 'KOREA'
+
     const { renderPiPdf } = await import('@/lib/pdf/render')
     const buffer = await renderPiPdf({
       pi_number: pi.invoice_number,
       issue_date: pi.invoice_date as string,
       entity: {
-        name: ent?.legal_name ?? 'SOLTO INDUSTRIES',
+        name: ent?.legal_name ?? 'SOLTO INDUSTRIES CO., LTD.',
         address: ent?.address ?? '',
         tel: '',
         business_no: ent?.tax_id ?? undefined,
@@ -370,26 +458,38 @@ export const renderPiPdfAndUpload = createAction(
         attention: bp?.contact_name ?? undefined,
         contact_email: bp?.contact_email ?? undefined,
       },
-      lines: lines.map((l, i) => {
+      lines: linesExt.map((l, i) => {
         const item = l.items as { common_name?: string } | null
         const cv = l.color_variants as { color_name_en?: string } | null
         return {
           no: i + 1,
+          location,
           description: item?.common_name ?? (l.item_id as string),
           color: cv?.color_name_en ?? (l.color_id as string) ?? undefined,
           qty: Number(l.qty_m ?? 0),
           unit: 'm',
           unit_price: Number(l.unit_price ?? 0),
           amount: Number(l.total_amount ?? 0),
+          x_mill_date: l.sales_orders?.confirmed_xmill ?? undefined,
         }
       }),
       total: {
-        qty: lines.reduce((s, l) => s + Number(l.qty_m ?? 0), 0),
+        qty: linesExt.reduce((s, l) => s + Number(l.qty_m ?? 0), 0),
         amount: Number(pi.total_amount ?? 0),
         currency: pi.currency ?? 'USD',
       },
+      // INT-008 #66~68 — 9개 조건 자동 채움
       terms: {
-        payment_terms: bp?.payment_terms ?? undefined,
+        location,
+        price_term: 'FOB',
+        time_of_shipment: timeOfShipment,
+        payment_terms: bp?.payment_terms ?? defaultPaymentTerms,
+        validity: `Good until THE END OF ${new Date().getFullYear()}`,
+        inspection: 'In factory before shipment by buyer',
+        packing: 'Standard export packing (Loose packing)',
+        manufacturer: ent?.legal_name ?? 'SOLTO INDUSTRIES CO., LTD.',
+        additional_conditions: 'Shipment tolerance for quantity & amount is +2% acceptable',
+        bank: ent?.bank_account ?? undefined,
       },
     })
 
@@ -419,6 +519,95 @@ export const getPiPdfUrl = createAction(
       .createSignedUrl(pi.pdf_storage_path, 3600)
     if (error) throw error
     return { url: data.signedUrl }
+  },
+)
+
+// ─────────────────────────────────────────────────
+// Excel 다운로드 — PI 라인 (INT-005 MK오더팀 #2)
+// ─────────────────────────────────────────────────
+
+export const exportPiExcel = createAction(
+  { requiredRoles: PI_ROLES },
+  async (input: { invoice_id: string }) => {
+    const r = await getPi({ invoice_id: input.invoice_id })
+    if (!r.success) throw new Error(r.error.message)
+    const { pi, lines } = r.data
+    const XLSX = await import('xlsx')
+
+    const ent = pi.solto_entities as { legal_name?: string; address?: string; bank_account?: string } | null
+    const bp = pi.business_partners as { legal_name?: string; contact_name?: string; payment_terms?: string } | null
+    type LineExt = (typeof lines)[number] & {
+      sales_orders?: { confirmed_xmill?: string | null; po_number?: string | null; brand?: string | null } | null
+    }
+    const linesExt = lines as unknown as LineExt[]
+
+    const brand = (linesExt.find((l) => l.sales_orders?.brand)?.sales_orders?.brand as string | undefined) ?? 'MK'
+    const defaultPaymentTerms =
+      brand === 'COACH' || brand === 'KS'
+        ? 'T/T after shipment within 90 days'
+        : 'T/T after shipment within 60 days'
+
+    const headerRows: (string | number)[][] = [
+      ['SOLTO INDUSTRIES CO., LTD.'],
+      [ent?.legal_name ?? ''],
+      [],
+      ['PROFORMA INVOICE'],
+      ['PI #', pi.invoice_number, 'Date', String(pi.invoice_date ?? '')],
+      ['TO', bp?.legal_name ?? '', 'ATTN', bp?.contact_name ?? ''],
+      [],
+      ['No', 'Location', 'PO #', 'Description', 'Color', 'Qty (m)', 'Unit', 'U/Price', 'Amount', 'X-MILL Date'],
+    ]
+    const dataRows = linesExt.map((l, i) => {
+      const item = l.items as { common_name?: string } | null
+      const cv = l.color_variants as { color_name_en?: string } | null
+      return [
+        i + 1,
+        'Korea',
+        l.sales_orders?.po_number ?? '',
+        item?.common_name ?? '',
+        cv?.color_name_en ?? '',
+        Number(l.qty_m ?? 0),
+        'm',
+        Number(l.unit_price ?? 0),
+        Number(l.total_amount ?? 0),
+        l.sales_orders?.confirmed_xmill ?? '',
+      ]
+    })
+    const totalRow = [
+      '', '', '', 'TOTAL', '',
+      linesExt.reduce((s, l) => s + Number(l.qty_m ?? 0), 0),
+      'm', '',
+      Number(pi.total_amount ?? 0),
+      pi.currency ?? 'USD',
+    ]
+    const termsRows: (string | number)[][] = [
+      [],
+      ['TERMS & CONDITIONS'],
+      ['1. Price term', 'FOB'],
+      ['2. Time of Shipment', linesExt.map((l) => l.sales_orders?.confirmed_xmill).filter(Boolean).sort().join(' ~ ')],
+      ['3. Terms of Payment', bp?.payment_terms ?? defaultPaymentTerms],
+      ['4. Terms of validity', `Good until THE END OF ${new Date().getFullYear()}`],
+      ['5. Inspection', 'In factory before shipment by buyer'],
+      ['6. Packing', 'Standard export packing (Loose packing)'],
+      ['7. Manufacturer', ent?.legal_name ?? 'SOLTO INDUSTRIES CO., LTD.'],
+      ['9. Additional Conditions', 'Shipment tolerance for quantity & amount is +2% acceptable'],
+      [],
+      ['Bank Info', ent?.bank_account ?? ''],
+    ]
+
+    const ws = XLSX.utils.aoa_to_sheet([...headerRows, ...dataRows, totalRow, ...termsRows])
+    ws['!cols'] = [
+      { wch: 5 }, { wch: 10 }, { wch: 18 }, { wch: 36 }, { wch: 18 },
+      { wch: 10 }, { wch: 5 }, { wch: 10 }, { wch: 14 }, { wch: 14 },
+    ]
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'PI')
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
+    return {
+      filename: `${pi.invoice_number}.xlsx`,
+      base64: Buffer.from(new Uint8Array(buf)).toString('base64'),
+      mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    }
   },
 )
 
