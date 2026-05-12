@@ -280,29 +280,79 @@ AI: "리컬러 가능(FULIN 확인 완료) ML 재고 5건:
 
 ### 3.5 ④ MK Comment 자동 요약 (상세)
 
-```
-[입력] MK NY 이메일 코멘트 (영어):
-"Base: OK with comments - slightly more yellow than standard.
- Tonal Dots: Approved.
- Optic White: Reject - too warm, needs to be cooler. 
- Please resubmit with corrected optic white."
+> ★★★ **2026-05-12 정정**: 본 기능의 정답 target 테이블은 `development_trials` + `development_charts` (시스템 A = MK 개발차트 정통).
+> `color_trials.ai_summary_kr` 단독 갱신은 **안티패턴** (시스템 B = Coach 중심) — S06 §6a 참조.
 
-[AI 처리]
-→ 분류: APPROVED_WITH_COMMENTS (Base+Tonal OK, Optic Reject)
-→ 한국어 요약:
-  "베이스: 조건부 승인 (스탠다드보다 약간 노란색)
-   톤도트: 승인
-   옵틱화이트: 리젝 (너무 따뜻한 톤 → 쿨톤으로 수정 필요)
-   → 옵틱화이트 수정 후 재제출 필요"
+#### 진짜 흐름 (Gmail 인입 → AI → 자동 반영)
 
-[자동 반영]
-→ color_trials.status = 'APPROVED_WITH_COMMENTS'
-→ color_trials.comment_base = 'OK with comments - slightly more yellow'
-→ color_trials.comment_tonal = 'Approved'
-→ color_trials.comment_optic = 'Reject - too warm, needs cooler'
-→ color_trials.ai_summary_kr = (한국어 요약)
-→ 알림: R03(James), R10(Jamie) → "MK 코멘트 도착: 옵틱화이트 수정 재제출 필요"
 ```
+[1] Gmail inbox 모니터링 (cron 5분 간격 또는 webhook)
+     발신인 화이트리스트: Tiffany, Amanda, Sophia, Chart, Skylar (MKD-009/VNP-015)
+
+[2] /development/dev-chart Inbox sub-view에 미처리 메일 큐 표시
+     본문 + 첨부 미리보기 (MKD-009 손글씨 시트 이미지 포함)
+
+[3] AI 자동 파싱 + 매칭
+     ├ 메일 본문/첨부 → BASE / TONAL DOTS / OPTIC WHITE DOTS 3요소 구조화
+     ├ item/color/season 추출 → development_charts FK 결정 (신뢰도 임계 0.85)
+     └ 분류: APPROVED / APPROVED_WITH_COMMENTS / REJECTED / DROP / PENDING
+
+[4] 자동 반영 (단일 트랜잭션)
+     INSERT development_trials (
+       dev_id              = matched_dev_id,
+       trial_no            = development_charts.latest_trial_no + 1,
+       submit_date         = email_received_date,
+       comment_en          = AI 추출 EN (Base/Tonal/Optic 합본 또는 raw),
+       comment_ko          = AI 한국어 요약,
+       result              = APPROVED | APPROVED_WITH_COMMENTS | REJECTED | DROP | PENDING,
+       rejection_reason    = (REJECTED 시 사유)
+     )
+
+     UPDATE development_charts SET
+       latest_trial_no = NEW.trial_no,
+       latest_etd      = NEW.submit_date,
+       trial_count     = trial_count + 1,
+       status          = APPROVED → 'APPROVED',
+                         REJECTED → 'PENDING_TRIAL' (다음 차수 대기),
+                         DROP → 'DROP'
+     WHERE dev_id = matched_dev_id
+
+     UPDATE color_standards SET
+       mk_ny_comment     = email_body,
+       mk_ny_comment_ko  = AI 한국어 요약,
+       status            = APPROVED → 'APPROVED'
+     WHERE item_id = matched_item AND color_id = matched_color
+
+     -- 다음 차수 슬롯 자동 생성 (REJECTED 시, MKD-009 §ERP #3)
+     IF result = 'REJECTED' THEN
+       INSERT development_trials (dev_id, trial_no = NEW.trial_no + 1, status = 'PENDING')
+
+[5] notifications insert → R03(James), R10(Jamie)
+     "MK 코멘트 도착: <item> / <color> / <trial_no>차 / <result>"
+     (카카오톡 알림 옵션 — D03 §7)
+
+폴백 트리:
+  [1-2] Gmail 인입 실패  → /development/dev-chart 의 trial 추가 폼 paste box
+  [3]   AI 파싱 실패      → 수기 입력 (BASE/TONAL/OPTIC + result)
+  [3]   신뢰도 < 0.7      → AI 결과 + 수동 검토 동시 노출 → 사용자 확정 후 [4]
+```
+
+#### color_trials vs development_trials — 어느 시스템?
+
+| 브랜드 | 사용 시스템 | 비고 |
+|---|---|---|
+| **MK** | **시스템 A** (development_charts + development_trials) | 본 §3.5 흐름 |
+| Coach | 시스템 B (color_trials) | FULIN Jay L/DIP 1~3차, D04e §5.2 |
+| KS | 시스템 B | Coach와 동일 채널 |
+
+#### ❌ 안티패턴 (절대 금지)
+
+- ❌ MK 코멘트를 `color_trials.ai_summary_kr`에만 쓰고 끝 — 개발차트 화면에 표시 안 됨
+- ❌ `development_charts.status` 미갱신 — 4단계 색상이 멈춤
+- ❌ paste UI를 메인 흐름으로 설계 — 폴백을 메인으로 만들면 자동화 의미 상실
+- ❌ feature_flag `ai_comment_summary` 게이트 누락 (D10 §25.1)
+- ❌ 다음 차수 trial 슬롯 자동 생성 누락 (REJECTED 시)
+- ❌ `color_standards.mk_ny_comment_ko` 미갱신 (D04c §1.1 명시)
 
 ### 3.6 ⑤ 이상 감지 + 예측 (상세)
 

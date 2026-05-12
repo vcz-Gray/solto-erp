@@ -59,6 +59,12 @@ CREATE TABLE color_standards (
   std_location        VARCHAR(100), -- "9/6유성", "본사 STD실", "FULIN VN" 등
   extra_cuttings_qty  INT,
 
+  -- ★★★ 2026-05-12 추가 — MKD-006 §8a 운영 4컬럼 (이전 D04c/D04e 분석 누락)
+  factory_delivery_log         TEXT,        -- "2/6 YS전달 오경배 차장님 경동" 형식 자유 메모
+  extra_cutting_history        JSONB,        -- [{date, recipient:'MK', items:[{cat:'HB',qty:30},{cat:'FTW',qty:12}]}]
+  additional_approval_comment  TEXT,        -- "IVY AS DULLEST", "AS BLUEST"
+  std_storage_code             VARCHAR(50),  -- "MK SIG STD 6 - 40" / "SOLID 1 - 23"
+
   created_at          TIMESTAMPTZ DEFAULT now(),
   updated_at          TIMESTAMPTZ DEFAULT now(),
   deleted_at          TIMESTAMPTZ
@@ -67,7 +73,10 @@ CREATE TABLE color_standards (
 CREATE INDEX idx_color_std_item_color ON color_standards(item_id, color_id, status);
 CREATE INDEX idx_color_std_status_date ON color_standards(status, approval_date DESC);
 CREATE INDEX idx_color_std_too_old ON color_standards(is_too_old) WHERE is_too_old = TRUE;
+CREATE INDEX idx_color_std_storage ON color_standards(std_storage_code);  -- 2026-05-12
 ```
+
+**2026-05-12 컬럼 추가 근거**: MKD-006 §8a 운영 스크린샷 정밀 분석 — Sheet1 실제는 14컬럼이며 PDF 풀스캔조차 4개 누락. 이 컬럼들이 없으면 운영팀이 STD 보관 위치 / Extra cutting 발송 / 추가 코멘트 추적이 불가능 → 엑셀로 회귀.
 
 **비즈니스 규칙**:
 - PI 발행 시: `(item_id, color_id, status='APPROVED', is_too_old=false)` 검색 → 없으면 **PENDING/STD 경고**

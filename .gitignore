@@ -138,7 +138,7 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
-documents/raw/*
+documents/00_raw/*
 
 # Turborepo
 .turbo

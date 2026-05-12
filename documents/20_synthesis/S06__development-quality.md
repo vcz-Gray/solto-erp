@@ -335,6 +335,122 @@ xlsx의 메모가 아니라 작성자 프로필 + 답글 트리 + Like 반응 + 
 
 ---
 
+## 6a. ★★★ 2026-05-12 재정정 — STD list/개발차트 dual-system 명확화
+
+### 6a.1 두 개의 평행 시스템 (혼동 주의)
+
+코드베이스에는 개발 관련 평행 테이블 두 셋이 존재. **잘못된 시스템에 데이터를 쓰면 화면이 깨짐**.
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│ 시스템 A: MK 개발차트 정통 (MKD-008/012, D04c §1.2, 00017)     │
+├─────────────────────────────────────────────────────────────────┤
+│ development_charts (헤더 1행 = 1개발건)                          │
+│   ├ DATE / Season / category / requester                         │
+│   ├ ITEM NAME (raw) / color_name / color_std_pantone             │
+│   ├ working_factory / quality / projection                       │
+│   ├ status: DROP/HOLD/PENDING_TRIAL/SENT_OUT/APPROVED ←★ 4단계   │
+│   ├ latest_trial_no / latest_etd / trial_count                   │
+│   └ comments / internal_comment                                   │
+│         ↓ 1:N (dev_id FK)                                         │
+│ development_trials (각 trial 행)                                  │
+│   ├ dev_id (FK)                                                   │
+│   ├ trial_no / submit_date                                        │
+│   └ comment_en / comment_ko ← ★ AI 번역 결과 저장 위치 / result  │
+│         ↓ result='APPROVED' 시                                    │
+│ color_standards (STD list 등록)                                   │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│ 시스템 B: color_trials (D04e §5.2, 00008/00024, Coach 중심)     │
+├─────────────────────────────────────────────────────────────────┤
+│ color_trials (개별 trial)                                         │
+│   ├ item_id / color_id (직접) ※ dev_id FK 없음!                  │
+│   ├ dev_stage (Coach 4단계 PROTO/LO/DP2/MW) / trial_number       │
+│   ├ comment_base/tonal/optic / ai_summary_kr                     │
+│   └ swatch_image_url / proto/mkt_factory                         │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 6a.2 어느 시스템을 쓰는가
+
+| 사용 케이스 | 정답 시스템 | 이유 |
+|---|---|---|
+| MK NY → 솔토 KR 개발팀 (MK SIG/Saffiano/Heritage 등 MK 라인) | **시스템 A** | MKD-008/012 개발차트 = development_charts 직접 매핑 |
+| Coach NY → FULIN VN → 솔토 내부 승인 (Jay L/DIP) | 시스템 B | D04e Coach Internal Approval 보강이 시스템 B |
+| KS (Coach 동일 채널) | 시스템 B | Coach와 동일 처리 |
+
+### 6a.3 MK Comment AI 자동 정리 — 진짜 흐름 (정정)
+
+INT-005 MK개발팀 #2 + MKD-007 + MKD-009 + D06 §3.5 통합:
+
+```
+[1] Gmail 자동 수신
+     │  ── 발신인 필터: Tiffany, Amanda, Sophia, Chart 등 (MKD-009/VNP-015)
+     │  ── 첨부 이미지(MKD-009 손글씨 코멘트 시트) 포함
+     ▼
+[2] 메일 리스트 UI (개발팀 검토용)
+     │  ── 미처리 코멘트 메일 큐 + 본문/첨부 미리보기
+     ▼
+[3] AI 자동 파싱 + 매칭
+     │  ── 메일 본문/첨부 → BASE/TONAL DOTS/OPTIC WHITE DOTS 구조화 (MKD-009 3요소)
+     │  ── item/color/season 자동 매칭 → development_charts FK 결정
+     │  ── Approved/Approved w/Comments/Rejected/Drop 분류
+     │  ── 한국어 핵심 요약 + 액션 아이템
+     ▼
+[4] 자동 반영 (트랜잭션)
+     │  ── development_trials INSERT (dev_id FK + 다음 trial_no + comment_en/ko + result)
+     │  ── development_charts UPDATE (latest_trial_no / latest_etd / trial_count / status)
+     │  ── color_standards UPDATE (mk_ny_comment_ko 갱신 — D04c §1.1)
+     │  ── result='REJECTED' 시: 다음 차수 trial 슬롯 자동 생성 (MKD-009 §ERP #3)
+     ▼
+[5] 알림 발송 → R03 James, R10 Jamie (D06 §3.5) + 카카오톡 옵션
+
+폴백 트리:
+  [1-2 실패] → /development/dev-chart 의 trial 추가 폼에서 수동 paste box 노출
+  [3 실패] → 사용자가 수기로 BASE/TONAL/OPTIC + 판정 직접 입력
+  [3 신뢰도 < 0.7] → AI 결과 + 수동 검토 동시 표시 → 사용자 확정 후 [4] 진행
+```
+
+### 6a.4 ❌ 안티패턴 (절대 금지)
+
+- ❌ MK 코멘트를 `color_trials.ai_summary_kr`에만 쓰고 끝내기 — Coach 시스템에 데이터 고립
+- ❌ `development_trials.comment_ko` 미갱신 — 개발차트 화면에 표시 안 됨
+- ❌ `development_charts.status` 자동 갱신 누락 — 4단계 색상이 PENDING_TRIAL에 멈춤
+- ❌ paste UI를 메인 흐름으로 설계 — 폴백이 메인이 되면 자동화 의미 상실
+
+### 6a.5 STD list 컬럼 보강 필요 (MKD-006 §8a)
+
+`color_standards`에 누락된 4개 컬럼 반영 필수:
+- `factory_delivery_log` TEXT (스탠다드 공장전달)
+- `extra_cutting_history` JSONB (Extra cutting 발송현황)
+- `additional_approval_comment` TEXT (추가컨펌 코멘트)
+- `std_storage_code` VARCHAR(50) (STD 위치)
+
+### 6a.6 개발차트 카테고리 그룹핑 (UI)
+
+스크린샷에서 확인: SP'27 개발차트는 **카테고리별 섹션 헤더** + 우측 상단 KPI 박스 구조.
+```
+SPRING'27 MK development chart - HANDBAG
+  ├── PRINTED 섹션 (n행)
+  ├── MK SIG CENTER STRIPE GRADIENT 섹션 (n행)
+  └── JET SET GIRLS TEA TRIP _ FTW 섹션 (n행)
+```
+→ `development_charts.category` 기반 그룹 렌더링 필수. 현 `/development/dev-chart`는 flat 테이블 → 운영 누락.
+
+### 6a.7 도안의뢰/REMARK 컬럼 (스크린샷 5)
+
+screenshot 5에서 발견된 컬럼:
+- **요청업체** (SIMONE/TW/HQ/EVA 등) — 외부 디자인 회사 또는 MK NY 디자이너
+- **패턴 / SMPL** (PROTO/MKT)
+- **FILM 진행/LAYOUT**
+- **REMARK** (타임스탬프 로그: "9/18/2025 : 업체에 LAYOUT 전달 (DTP, FILM)")
+- **도안의뢰** ("9/17 CNS 배열의뢰 / 9/15 일신 의뢰")
+
+→ `development_charts`에 `requesting_company / smpl_type / film_layout_progress / artwork_request_log` 필드 추가 검토.
+
+---
+
 ## 7. 3차 D04로 전달된 보강 항목
 
 위 §6의 모든 시사점은 **`D04c__supplement-v2.md`**(2026-04-28 작성) + **`migration 00017_d04c_supplement.sql`**(라이브 적용 완료)로 반영됨:

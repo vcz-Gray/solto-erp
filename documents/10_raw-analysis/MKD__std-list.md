@@ -288,11 +288,30 @@ NATIONAL AD
 - 시즌 코드 + sub_line(suffix) 조합 가능한 구조
 - 또는 SEASON_BASE + SEASON_SUFFIX 두 컬럼
 
+### 8a) ★★★ 2026-05-12 재정정 — Sheet1 실제 14컬럼 (PDF분석 10컬럼도 누락 4개)
+
+운영 스크린샷 풀스캔으로 본 분석조차 누락한 4개 컬럼 발견. **녹색 헤더(메인) 10컬럼 우측에 추가 운영 컬럼 4개 존재**:
+
+| # | 컬럼 | 예시값 | 의미 | ERP 매핑 |
+|---|------|--------|------|---------|
+| 11 | **스탠다드 공장전달** | "2/6 YS전달 오경배 차장님 경동" | 발송 일자 + 공장 코드 + 담당자(이름·직급) + 운송수단(경동/택배 등) | `color_standards.factory_delivery_log` TEXT (자유 메모) — 또는 정형화: `delivery_date + delivery_factory_code + recipient_name + recipient_title + courier_method` |
+| 12 | **Extra cutting 발송현황** | "2/25 MK발송(HB(30)+FTW(12))", "2/27 MK발송(M(10))" | 발송일 + 수신처(MK) + 카테고리별 수량 (HB=Handbag, M=Metallic, FTW=Footwear) | `color_standards.extra_cutting_history` JSONB `[{date, recipient, items:[{cat, qty}]}]` |
+| 13 | **추가컨펌 코멘트** | "IVY AS DULLEST", "AS BLUEST" | 메인 Trial# 코멘트와 분리된 추가 컨펌 시 코멘트 | `color_standards.additional_approval_comment` TEXT |
+| 14 | **STD 위치** | "MK SIG STD 6 - 40", "SOLID 1 - 23", "BIAGIO STD 1 - 21" | 실물 STD 보관 위치 (보관함 코드 - 슬롯 번호) | `color_standards.std_storage_code` VARCHAR(50) — 정형화: `storage_cabinet + slot_number` |
+
+→ Trial# 자유 메모는 "1st trial"뿐 아니라 **"1st trial for carry-over"**, **"2nd trial for carry-over"** 같이 `for carry-over` suffix 빈번. §10 `color_std_trials.trial_type`에 `CARRY_OVER_TRIAL` 추가 필요.
+
+**운영 시사점**:
+- `extra_cutting_history`: MK 본사 발송 이력(샘플 수량 단위). VNP-006 Extra 20과 연관.
+- `std_storage_code`: R12(Luffy, VN STD 보관) 또는 KR STD실 관리자 사용. 물리 위치 검색용.
+- **위 4개 컬럼이 누락되면 운영팀이 화면에서 STD 보관 위치/Extra cutting 추적 불가 → 엑셀로 회귀.**
+- D04c §1.1/D04e §5.1 모두 본 4개 컬럼을 누락. 마이그레이션 추가 필수.
+
 ### 9) 신규 발견 디테일 — 매우 중요
 
 | # | 항목 | 기존 분석 | PDF 재분석 |
 |---|------|---------|-----------|
-| 1 | **Sheet1 컬럼 수** | **3컬럼** | **10컬럼** ← 분석 자체가 잘못됨 |
+| 1 | **Sheet1 컬럼 수** | **3컬럼** | **10컬럼** ← 분석 자체가 잘못됨 (2026-05-12 추가: **실제는 14컬럼**) |
 | 2 | **Sheet1 행 수** | 80행 | **142페이지 × 약 50행/페이지 = 약 7,000행 STD 이력** |
 | 3 | DATE 컬럼 | 미언급 | YY-M-D 형식 (예: 17-12-26) |
 | 4 | SEASON 컬럼 | 미언급 | 16+ 시즌 코드 |

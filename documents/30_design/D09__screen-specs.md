@@ -3840,50 +3840,112 @@ D08/D09에 정의된 25개 화면 + 인증 6개 + 관리자 3개 + 프로필 3�
 **연동**: `getActivePrice()` 1순위 → FDS final_cnf, 2순위 → master/prices
 
 ### Screen 25 (신규): `/development/std-list` — 컬러 STD 통합 뷰
-**역할**: 개발팀(R03), MK 오더팀(R01 읽기) | **출처**: MKD-006 (15시트 9000+ rows)
+**역할**: 개발팀(R03), MK 오더팀(R01 읽기) | **출처**: MKD-006 (15시트 9000+ rows, **2026-05-12 14컬럼 정정**)
 
 ```
 ┌── MK STD List ──────────────────────────────────────────────────┐
-│  탭: [전체] [PENDING] [APPROVED] [REJECTED] [⚠️ 4년 만료 임박]   │
-│  필터: [시즌 ▼] [Mill ▼] [Variant ▼]                            │
+│  탭: [전체] [PENDING] [APPROVED] [REJECTED] [⚠️ 4년 만료] [Carry-Over]│
+│  필터: [시즌 ▼] [Mill ▼] [Variant ▼] [Source 5계통 ▼]            │
 │                                                                  │
-│  std_id│아이템      │컬러   │trial│승인일   │만료    │공장발송│  │
-│  S-001 │MK SIG SM   │BROWN  │ 2nd │2024-03  │2028-03 │✅ EMS │  │
-│  S-002 │MK SIG MD   │BLACK  │ 1st │2021-11🔴│2025-11 │✅ DHL │  │
-│  S-003 │CANVAS BACK │RED    │ 3rd │2025-08  │2029-08 │❌     │  │
+│  Date│SEASON│ITEM NAME       │COLOR     │Submit│APV   │Trial#       │APV scan│APV swatch│MILL│★공장전달│★Extra cutting│★추가코멘트│★STD 위치│
+│  2/6 │FA'26 │MK SIG MD       │MAROON/LT │ 2/3 │ 2/6 │1st trial    │       │   o     │ YS │2/6 YS전달 오경배 차장님 경동│2/25 MK발송(M(10))│           │MK SIG STD 6-40│
+│  2/10│FA'26 │SOLID PEBBLE PVC│DENIM     │ 2/6 │ 2/10│2nd carry-over│      │   o     │ C1 │2/10 C1전달 홍성일 이사님 경동│2/25 MK발송(M(10))│           │SOLID 1-23     │
 └──────────────────────────────────────────────────────────────────┘
-인라인 편집: 공장발송 체크 → factory_dispatch_method/date 입력
-4년 만료 알림: approval_date < now() - interval '4 years' 인 행 빨강
+4년 만료(too_old): approval_date < now() - interval '4 years' 인 행 회색 + ⚠️
+Carry-Over: status='CARRY_OVER' 또는 trial# 에 "for carry-over" 포함
 Variant 그룹: same_face_as 필드로 base ↔ variant 1:N 표시
 ```
 
-**API**: `getColorStandards(filters)`, `upsertColorStd`, `markFactoryDispatched`, `getExpiringStdsCount`
-**테이블**: `color_standards`(D04c)
+**★ 2026-05-12 14컬럼 정정** (MKD-006 §8a):
+1. DATE / 2. SEASON / 3. ITEM NAME / 4. COLOR / 5. Submit date / 6. Approval date /
+7. Trial # / 8. Approval Code / 9. Approval Swatch / 10. MILL /
+**11. 스탠다드 공장전달** (`factory_delivery_log`) /
+**12. Extra cutting 발송현황** (`extra_cutting_history` JSONB) /
+**13. 추가컨펌 코멘트** (`additional_approval_comment`) /
+**14. STD 위치** (`std_storage_code`)
+
+**API**: `getColorStandards(filters)`, `upsertColorStd`, `markFactoryDispatched`, `getExpiringStdsCount`, `appendExtraCutting`, `setStdStorageCode`
+**테이블**: `color_standards`(D04c — 4컬럼 추가 보강)
 **알림**: 만료 임박(D-90) 시 `notifications` insert (개발팀 + 해당 SP 담당)
+**STD Card 배포 (VNP-012)**: 본 화면이 아니라 **Screen 11(/development/trials) 내 Coach 전용 STD 상태 sub-view**에 위치 (D09 §3217)
 
 ### Screen 26 (신규): `/development/dev-chart` — 시즌별 개발차트
-**역할**: 개발팀(R03) | **출처**: MKD-008/009 (15컬럼 + 다중 trial)
+**역할**: 개발팀(R03) | **출처**: MKD-008/009/012, S06 §6a (2026-05-12 재정정)
+
+> ★★★ **2026-05-12 보강**: 본 화면은 **MK 개발 워크플로우의 메인 진입점**. 카테고리 그룹핑 / 4단계 색상 행 / MK Comment AI Inbox sub-view 추가.
 
 ```
-┌── 개발차트 — FA26 ──────────────────────────────────────────────┐
-│  [+ 신규]  [시즌 ▼ FA26] [브랜드 ▼ MK] [상태 ▼]                  │
+┌── 개발차트 — SP'27 MK HANDBAG ──────────────────────────────────┐
+│  [+ 신규] [시즌 ▼ SP27] [브랜드 ▼ MK] [상태 ▼]                   │
+│  [📥 MK Comment Inbox (3건 미처리)]    ← ★ 신규 sub-view 진입     │
 │                                                                  │
-│  dev_id│요청일   │아이템      │컬러   │공장 │트라이얼│상태       │
-│  D-001 │02-15    │MK SIG SM   │BROWN  │xx   │ 2nd   │PENDING    │
-│  D-002 │02-20    │MK SAFFIANO │NAVY   │yy   │ 1st   │SENT_OUT   │
+│  📊 KPI 박스: OUTLET 0 / MAINLINE 8 / AW 0 / CDLOD 0 / DROP 1   │
+│                                                                  │
+│  ─── PRINTED ─── (카테고리 섹션 헤더)                            │
+│  dev_id│요청일│Requester│ITEM NAME      │COLOR     │COMMENTS    │
+│  D-001 │1/23 │Christii │PRIDE MK SIG PVC│PRIDE MULTI│2ND : 3/6  │  🟡SENT
+│  D-005 │1/26 │Christii │PRINTED MK...   │NATURAL    │1ST : 2/6  │  🟢APV
+│                                                                  │
+│  ─── MK SIG CENTER STRIPE GRADIENT ─── (다음 섹션)               │
+│  D-010 │2/2  │TW       │MK SIG STRIPE.. │BROWN      │PROTO      │  🟣PEND
+│                                                                  │
+│  ─── JET SET GIRLS TEA TRIP _ FTW ───                            │
+│  D-015 │1/29 │HQ(EVA)  │JET SET GIRLS.. │VANILLA    │MKT        │  🟢APV
 └──────────────────────────────────────────────────────────────────┘
+Row 색상 = 4단계 status:
+  🔴 DROP/HOLD  🟣 PENDING_TRIAL  🟡 SENT_OUT  🟢 APPROVED
+
 [Side panel — Dev 상세]
-  Header: requester / FDS link / projection / quality
+  Header: requester / FDS link / projection / quality / 도안의뢰 로그
+  COLOR STD 다중행 표시 (Pantone refs)
+  ARTWORK: "2/24/2026 : CAD sent - APVD 2/25"
+  REMARK 타임라인 (스크린샷 5 참조)
   Trials timeline (development_trials):
     1ST [2026-02-25] APPROVED   coach: "Color slightly off, redo"
                                 코멘트(KO): "컬러 약간 어긋남, 재작업"  ← AI 자동 번역
-    2ND [2026-03-10] PENDING    coach: (대기 중)
+    2ND [2026-03-10] PENDING_TRIAL
+  내부코멘트 스레드 (color_trial_comments)
   [+ 새 트라이얼 등록]  [→ STD 등록]
 ```
 
-**API**: `getDevCharts(season, brand)`, `upsertDevChart`, `addTrial`, `translateCommentKo`, `promoteToColorStd`
-**테이블**: `development_charts`, `development_trials`(D04c)
-**AI**: trial.comment_en 등록 시 OpenRouter 호출 → comment_ko 자동 채움(INT-005 #6)
+#### Sub-view: 📥 MK Comment Inbox (★ 2026-05-12 추가)
+
+```
+┌── MK Comment Inbox ─────────────────────────────────────────────┐
+│  [전체] [미매칭] [매칭됨] [처리완료]   [Gmail 동기화 ▼]           │
+│                                                                  │
+│  📧 From: Tiffany R. <...@mk.com>      Received: 2026-05-12 14:23│
+│  Subject: SP'27 PRIDE MK SIG - 2nd trial review                 │
+│  AI 매칭: D-001 (PRIDE MK SIG PVC / PRIDE MULTI) 신뢰도 0.92    │
+│  분류: APPROVED_WITH_COMMENTS                                    │
+│  ┌────────────────────────────────────────────┐                 │
+│  │ Base = OK, Tonal Dots = too dark, needs    │                 │
+│  │ to be lighter. Optic White = OK.           │                 │
+│  └────────────────────────────────────────────┘                 │
+│  한국어 요약: "베이스/옵틱화이트 승인. 톤도트 너무 어두움 → 밝게 │
+│  수정 필요"                                                       │
+│  [✓ 자동 반영] [수정] [매칭 변경]                                 │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+**API**:
+- `getDevCharts(season, brand, category)` — category 그룹핑 지원
+- `upsertDevChart`, `addTrial`, `promoteToColorStd`
+- `getMkCommentInbox(filter)` — Gmail 동기화된 메일 큐
+- `parseMkCommentEmail(email_id)` — AI 파싱
+- `applyMkCommentToTrial(email_id, dev_id, override_fields?)` — 트랜잭션 자동 반영
+
+**테이블**: `development_charts`, `development_trials`, `color_standards`, `mk_comment_inbox`(신규)
+
+**AI**: D06 §3.5 흐름 (Gmail 인입 → 자동 파싱 → development_trials 자동 INSERT + development_charts.status 갱신 + color_standards.mk_ny_comment_ko 갱신 + 다음 차수 자동 슬롯 + 알림)
+
+**렌더링 요구**:
+- 카테고리 섹션 헤더 (`category` 컬럼 기준 그룹핑) — MKD-012/스크린샷 4
+- 4단계 색상 행 (`status` 매핑)
+- 우측 상단 KPI 박스 (OUTLET/MAINLINE/AW/CDLOD/DROP 카운트) — MKD-012 PDF 풀스캔
+- 도안의뢰 / REMARK / FILM 진행 컬럼 (스크린샷 5)
+
+**알림**: trial 등록 시 R03(James), R10(Jamie)에 발송 (D06 §3.5)
 
 ### Screen 27 (신규): `/quality/pdt-following` — VN PDT 추적
 **역할**: VN PDT팀(R09~11), VN Design(R13) | **출처**: VNP-008 (16,346 컬럼 엑셀 한계)

@@ -204,39 +204,46 @@
 ### 4.1 문서 체계
 
 ```
-documents/
-├── raw/                      ← 원본 엑셀/PDF 204개 (읽기만)
-├── raw-analysis/             ← 1차: 파일별 개별 분석 204개
-│   ├── synthesis/            ← 2차: 주제별 종합 S01~S08 + _GAPS.md(402건)
-│   └── _PROGRESS.md          ← ★ 세션 재개 시 가장 먼저 읽을 것
-├── erp-design/               ← 3차: ERP 설계 D01~D10
-│   ├── D01 도메인 모델        (7 도메인, 25+ 엔티티, 4 Cross-cutting)
-│   ├── D02 프로세스 흐름도    (27 이벤트, 7 경로, 브랜드 분기/합류)
-│   ├── D03 역할×기능          (18 역할, CRUD, 화면, 권한, 알림)
-│   ├── D04 논리 스키마        (45 테이블 DDL)
-│   ├── D04a 코드 마스터       (ENUM→code_master 1개 통합)
-│   ├── D05 자동화 로드맵      (Phase 0~4, CEO 대시보드, KPI)
-│   ├── D06 AI 심화            (정규화, PO파싱, MCP 어시스턴트, Comment 요약, 이상감지)
-│   ├── D07 필드 매핑          (위클리 컬럼↔DB 필드, PO→PI→B&S 흐름)
-│   ├── D08 통합 위클리        (MK32+Coach34→통합38필드, 역할별 뷰)
-│   ├── D09 화면 스펙          (25개 화면, ~38 API, Screen 01~20 + N1~N5)
-│   └── D10 내부 로직          (39개 공통 항목: 인프라/데이터/API/UX/유틸)
-└── analysis/                 ← 기존 분석 + 구현계획서/통합보고서/CEO보고서
+documents/                                ★ 진입점: 25_overview/README.md
+├── 00_raw/                  ← 원본 엑셀/PDF (data source)
+├── 00_raw_pdf/              ← 원본 PDF 렌더링본
+├── 10_raw-analysis/         ← 1차: 파일별 개별 분석 212개
+│   ├── _INDEX.md            카테고리별 파일 리스트
+│   ├── _PROGRESS.md         ★ 세션 재개 시 가장 먼저 읽을 것
+│   └── _TEMPLATES.md
+├── 20_synthesis/            ← 2차: 주제별 종합 S01~S08 + _GAPS.md(402건)
+├── 25_overview/             ← 별도 시각의 ERP 전체 개요 (README.md = 포털)
+├── 30_design/               ← 3차: ERP 설계 D01~D11
+│   ├── D01 도메인 모델        (7 도메인, 25+ 엔티티)
+│   ├── D02 프로세스 흐름도
+│   ├── D03 역할×기능          (18 역할)
+│   ├── D04~D04e 논리 스키마   (45 테이블 + 4단 보강)
+│   ├── D05 자동화 로드맵
+│   ├── D06 AI 심화            ★ Comment AI 정답 흐름 (§3.5)
+│   ├── D07 필드 매핑
+│   ├── D08(+e) 통합 위클리
+│   ├── D09(+e) 화면 스펙      (Screen 01~29)
+│   ├── D10 내부 로직          (feature_flags §25)
+│   └── D11 결재 시스템
+├── 40_implementation/       ← 4차: 구현 검증/계획 (IMPL01~IMPL08)
+└── 90_archive/              ← 과거 분석/요구사항 (참조용 보관)
 ```
+
+**문서 포털**: `documents/25_overview/README.md` — 전체 진입점, 폴더 맵, 핵심 1차 원천, 진행 중 이슈 추적
 
 ### 4.2 핵심 1차 문서 (구현 시 자주 참조)
 
 | 문서 | 경로 | 내용 | 참조 시점 |
 |------|------|------|---------|
-| **INT-001** | raw-analysis/INT__interview1.md | CEO 원칙, 인보이스 K/V/G, 법인/개인 | 전체 UI 설계 |
-| **INT-005** | raw-analysis/INT__ai-needs.md | **6개 팀 33개 AI/자동화 요구** | 모든 화면 완료 후 역검증 |
-| **MKO-001** | raw-analysis/MKO__weekly.md | **MK 위클리 32컬럼 상세** | /weekly 구현 |
-| **COO-001** | raw-analysis/COO__weekly-main.md | **Coach 위클리 34컬럼 상세** | /weekly 구현 |
-| **SHP-002** | raw-analysis/SHP__bs-format.md | B&S 양식 | /finance/bs 구현 |
-| **SHP-003** | raw-analysis/SHP__a1-spec.md | **B&S 8필드 매핑** | /finance/bs 자동화 |
-| **VNS-017** | raw-analysis/VNS__cutoff-details.md | **25포워더 CUT OFF** | /shipment 구현 |
-| **VNP-016** | raw-analysis/VNP__mk-stock.md | **ML 규칙** | /inventory/ml 구현 |
-| **COD-016** | raw-analysis/COD__test-chart.md | **테스트 5항목** | /quality/tests 구현 |
+| **INT-001** | 10_raw-analysis/INT__interview1.md | CEO 원칙, 인보이스 K/V/G, 법인/개인 | 전체 UI 설계 |
+| **INT-005** | 10_raw-analysis/INT__ai-needs.md | **6개 팀 33개 AI/자동화 요구** | 모든 화면 완료 후 역검증 |
+| **MKO-001** | 10_raw-analysis/MKO__weekly.md | **MK 위클리 32컬럼 상세** | /weekly 구현 |
+| **COO-001** | 10_raw-analysis/COO__weekly-main.md | **Coach 위클리 34컬럼 상세** | /weekly 구현 |
+| **SHP-002** | 10_raw-analysis/SHP__bs-format.md | B&S 양식 | /finance/bs 구현 |
+| **SHP-003** | 10_raw-analysis/SHP__a1-spec.md | **B&S 8필드 매핑** | /finance/bs 자동화 |
+| **VNS-017** | 10_raw-analysis/VNS__cutoff-details.md | **25포워더 CUT OFF** | /shipment 구현 |
+| **VNP-016** | 10_raw-analysis/VNP__mk-stock.md | **ML 규칙** | /inventory/ml 구현 |
+| **COD-016** | 10_raw-analysis/COD__test-chart.md | **테스트 5항목** | /quality/tests 구현 |
 
 ---
 
@@ -325,4 +332,4 @@ documents/
 - **퍼블리싱**: 25개 화면 목업 데이터 기반 구현 (빌드 통과)
 - **★ 현업 검증**: INT-005 33개 요구 중 33% 반영, 51% 미반영 → **보완 진행 중**
 
-**상세 진행**: `documents/raw-analysis/_PROGRESS.md` 참조
+**상세 진행**: `documents/10_raw-analysis/_PROGRESS.md` 참조
