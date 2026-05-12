@@ -384,13 +384,14 @@ export interface ItemMatchResult {
 }
 
 const MK_ITEM_PATTERNS: Array<{ regex: RegExp; result: Partial<ItemMatchResult> }> = [
-  // Base construction
-  { regex: /COATED\s*TWILL/i, result: { base_construction: 'COATED TWILL', confidence: 0.9 } },
-  { regex: /HERITAGE\s*COATED\s*CANVAS/i, result: { base_construction: 'HERITAGE CANVAS', confidence: 0.88 } },
-  { regex: /GLOSSY\s*COATED\s*TWILL/i, result: { base_construction: 'GLOSSY COATED TWILL', sub_line: 'OBSOLETE', confidence: 0.85, warnings: ['SP_OBSOLETE_LINE'] } },
-  { regex: /SAFFIANO/i, result: { base_construction: 'SAFFIANO', confidence: 0.88 } },
-  { regex: /SEMI\s*LUX/i, result: { base_construction: 'SEMI LUX', confidence: 0.86 } },
-  { regex: /BIAGIO/i, result: { base_construction: 'BIAGIO PEBBLE PVC', confidence: 0.84 } },
+  // Base construction — 더 구체적인 패턴 먼저 (이름이 길수록 우선)
+  { regex: /BIAGIO[^.]*PEBBLE\s*PVC/i, result: { base_construction: 'BIAGIO PEBBLE PVC', confidence: 0.92 } },
+  { regex: /BIAGIO/i, result: { base_construction: 'BIAGIO PEBBLE PVC', confidence: 0.88 } },
+  { regex: /HERITAGE\s*COATED\s*CANVAS/i, result: { base_construction: 'HERITAGE CANVAS', confidence: 0.9 } },
+  { regex: /GLOSSY\s*COATED\s*TWILL/i, result: { base_construction: 'GLOSSY COATED TWILL', sub_line: 'OBSOLETE', confidence: 0.88, warnings: ['SP_OBSOLETE_LINE'] } },
+  { regex: /COATED\s*TWILL/i, result: { base_construction: 'COATED TWILL', confidence: 0.88 } },
+  { regex: /SAFFIANO/i, result: { base_construction: 'SAFFIANO', confidence: 0.86 } },
+  { regex: /SEMI\s*LUX/i, result: { base_construction: 'SEMI LUX', confidence: 0.84 } },
   { regex: /PEBBLE\s*PVC/i, result: { base_construction: 'PEBBLE PVC', confidence: 0.82 } },
   { regex: /SIG\s+SM/i, result: { base_construction: 'MK SIG SM', confidence: 0.9 } },
   { regex: /SIG\s+MD/i, result: { base_construction: 'MK SIG MD', confidence: 0.9 } },
@@ -415,6 +416,19 @@ const MK_ITEM_PATTERNS: Array<{ regex: RegExp; result: Partial<ItemMatchResult> 
   { regex: /T-?\d{4,5}-?\d{0,2}/i, result: { base_construction: 'COACH T-CODE', confidence: 0.95 } },
 ]
 
+// 더 구체적인 base 매칭이 일반 SIG SM/MD/XS를 덮어쓰지 않도록 우선순위
+const SPECIFIC_BASES = new Set([
+  'COATED TWILL',
+  'HERITAGE CANVAS',
+  'GLOSSY COATED TWILL',
+  'SAFFIANO',
+  'SEMI LUX',
+  'BIAGIO PEBBLE PVC',
+  'PEBBLE PVC',
+  'RUBBER TEXTURE',
+  'COACH T-CODE',
+])
+
 export function matchMkItem(rawDescription: string): ItemMatchResult {
   const result: ItemMatchResult = {
     base_construction: null,
@@ -427,16 +441,46 @@ export function matchMkItem(rawDescription: string): ItemMatchResult {
     warnings: [],
   }
   let bestConf = 0
+  // Fallback: 비접속 "MK SIG ... SM" — sub_line이 사이에 들어간 케이스 (SOFT UNLINED / ULTRA THIN / NEW LOGO / etc.)
+  if (/MK\s+SIG\b/i.test(rawDescription)) {
+    const sizeMatch = rawDescription.match(/\b(SM|MD|XS|EM)\b/i)
+    if (sizeMatch) {
+      result.base_construction = `MK SIG ${sizeMatch[1]!.toUpperCase()}`
+      result.size_class = sizeMatch[1]!.toUpperCase()
+      bestConf = 0.85
+    }
+  }
   for (const { regex, result: r } of MK_ITEM_PATTERNS) {
     const m = rawDescription.match(regex)
     if (m) {
-      if (r.base_construction) result.base_construction = r.base_construction
+      // base_construction 우선순위:
+      //  - 더 긴 / 더 구체적 매칭 보존 ("BIAGIO PEBBLE PVC" > "PEBBLE PVC")
+      //  - SPECIFIC_BASES가 비특이(일반 MK SIG SM 등)를 덮어씀
+      if (r.base_construction) {
+        const incoming = r.base_construction
+        const current = result.base_construction
+        const isIncomingSpecific = SPECIFIC_BASES.has(incoming)
+        const isCurrentSpecific = current ? SPECIFIC_BASES.has(current) : false
+        const currentContainsIncoming = !!current && current.toUpperCase().includes(incoming.toUpperCase())
+        const incomingContainsCurrent = !!current && incoming.toUpperCase().includes(current.toUpperCase())
+        if (!current) {
+          result.base_construction = incoming
+        } else if (isIncomingSpecific && !isCurrentSpecific) {
+          result.base_construction = incoming
+        } else if (currentContainsIncoming) {
+          // 현재가 더 구체적/긴 표현 → 유지
+        } else if (incomingContainsCurrent) {
+          result.base_construction = incoming
+        }
+      }
       if (r.size_class) result.size_class = m[1]?.toUpperCase() ?? r.size_class
-      if (r.backing) result.backing = r.backing
-      if (r.sub_line) result.sub_line = r.sub_line
-      if (r.special_feature) result.special_feature = r.special_feature
+      // 한 번 설정되면 덮어쓰지 않음 (먼저 매칭된 패턴이 더 특이하다고 가정)
+      if (r.backing && !result.backing) result.backing = r.backing
+      if (r.sub_line && !result.sub_line) result.sub_line = r.sub_line
+      if (r.special_feature && !result.special_feature) result.special_feature = r.special_feature
       if (r.warnings) result.warnings.push(...r.warnings)
-      if ((r.confidence ?? 0) > bestConf) bestConf = r.confidence ?? 0
+      const conf = r.confidence ?? (r.special_feature || r.sub_line || r.backing ? 0.55 : 0)
+      if (conf > bestConf) bestConf = conf
     }
   }
   result.confidence = bestConf

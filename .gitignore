@@ -144,3 +144,7 @@ vite.config.ts.timestamp-*
 # Raw data sources (large binaries)
 documents/00_raw/*
 documents/00_raw_pdf/*
+e2e/.auth/
+test-results/
+playwright-report/
+apps/web/e2e/.auth/
