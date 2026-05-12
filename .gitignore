@@ -138,7 +138,9 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
-documents/00_raw/*
-
 # Turborepo
 .turbo
+
+# Raw data sources (large binaries)
+documents/00_raw/*
+documents/00_raw_pdf/*

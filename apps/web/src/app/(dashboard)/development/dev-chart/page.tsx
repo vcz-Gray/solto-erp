@@ -17,6 +17,7 @@ import { Plus } from 'lucide-react'
 import { formatDate } from '@solto/shared'
 import { getDevCharts, getDevTrials, upsertDevChart, addTrial } from '@/actions/dev-quality'
 import { CoachSamplesPanel } from '@/components/dev-chart/coach-samples-panel'
+import { MkCommentAiSection } from '@/components/dev-chart/mk-comment-ai'
 
 interface DevChartRow {
     dev_id: number
@@ -499,6 +500,14 @@ function DevDetailPanel({
                         </span>
                     )}
                 </div>
+
+                {/* MK Comment AI — D06 §3.5 정합 (2026-05-12) */}
+                {devId !== null && (
+                    <MkCommentAiSection
+                        currentDevId={devId}
+                        onApplied={() => qc.invalidateQueries({ queryKey: ['dev-trials', devId] })}
+                    />
+                )}
 
                 <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold">{t('trials_timeline', 'Trials timeline')}</h3>

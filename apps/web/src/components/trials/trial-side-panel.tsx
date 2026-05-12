@@ -19,7 +19,8 @@ import {
   resolveComment,
 } from '@/actions/dev-quality'
 import { Heart, CheckCircle2, X } from 'lucide-react'
-import { MkCommentAiSection } from '@/components/trials/mk-comment-ai'
+// MK Comment AI는 development_charts 시스템(시스템 A) — TrialSidePanel(시스템 B Coach 중심)에서 제거 (2026-05-12)
+// → /development/dev-chart 의 DevDetailPanel 로 이전됨
 
 interface Trial {
   trial_id: number
@@ -140,9 +141,6 @@ export function TrialSidePanel({ trial, onClose }: Props) {
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        {/* MK Comment AI — INT-005 #2 */}
-        <MkCommentAiSection trialId={trial.trial_id} />
-
         {/* 타임라인 */}
         <section className="p-4 border-b">
           <h4 className="text-xs font-semibold mb-3">
