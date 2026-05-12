@@ -15,6 +15,7 @@ import { formatDate } from '@solto/shared'
 import { getColorTrials, getTrialKpi } from '@/actions/dev-quality'
 import { TrialKpiCard } from '@/components/trials/trial-kpi-card'
 import { TrialSidePanel } from '@/components/trials/trial-side-panel'
+import { StdCardsPanel } from '@/components/trials/std-cards-panel'
 
 interface TrialRow {
   trial_id: number
@@ -62,6 +63,7 @@ const STATUS_COLORS = ['DROP_HOLD', 'PENDING_TRIAL', 'SENT_OUT', 'APPROVED'] as 
 
 export default function TrialsPage() {
   const t = useT('trials')
+  const [view, setView] = useState<'trials' | 'std_cards'>('trials')
   const [season, setSeason] = useQueryState('season', parseAsString.withDefault('FA26'))
   const [brand, setBrand] = useQueryState('brand', parseAsString.withDefault('all'))
   const [statusColor, setStatusColor] = useQueryState('status_color', parseAsString.withDefault('all'))
@@ -292,6 +294,34 @@ export default function TrialsPage() {
         subtitle={t('description', '4단계 상태 + 사업부별 KPI + 코멘트 스레드')}
       />
 
+      <div className="border-b flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => setView('trials')}
+          className={`px-4 py-2 text-sm border-b-2 -mb-px transition ${
+            view === 'trials'
+              ? 'border-primary text-primary font-medium'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          {t('view_trials', '컬러 트라이얼')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('std_cards')}
+          className={`px-4 py-2 text-sm border-b-2 -mb-px transition ${
+            view === 'std_cards'
+              ? 'border-primary text-primary font-medium'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          {t('view_std_cards', 'STD Card 배포 (HENRY · VNP-012)')}
+        </button>
+      </div>
+
+      {view === 'std_cards' && <StdCardsPanel />}
+
+      {view === 'trials' && (
       <div className="grid grid-cols-1 lg:grid-cols-[280px,1fr] gap-4">
         <div className="space-y-3">
           <TrialKpiCard
@@ -395,6 +425,7 @@ export default function TrialsPage() {
           />
         </div>
       </div>
+      )}
 
       <TrialSidePanel trial={selected} onClose={() => setSelected(null)} />
     </div>

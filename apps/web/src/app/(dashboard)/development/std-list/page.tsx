@@ -17,7 +17,7 @@ import {
 import { Plus, Send, AlertTriangle } from 'lucide-react'
 import { formatDate } from '@solto/shared'
 import { getColorStandards, upsertColorStd, markFactoryDispatched } from '@/actions/dev-quality'
-import { StdCardsPanel } from '@/components/std/std-cards-panel'
+// STD Card 배포는 D09 §3217 정합 — Screen 11(/development/trials)에서 처리 (2026-05-12 F1)
 
 interface StdRow {
     std_id: number
@@ -105,7 +105,7 @@ function isExpired(approvalDate: string | null): boolean {
 export default function StdListPage() {
     const t = useT('std_list')
     const qc = useQueryClient()
-    const [view, setView] = useState<'standards' | 'cards'>('standards')
+    // STD Card 뷰는 D09 §3217 정합으로 /development/trials 로 이동됨 (2026-05-12 F1)
     const [tab, setTab] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'expiring' | 'carry_over'>('all')
     const [sourceFilter, setSourceFilter] = useState<string>('all')
     const [editing, setEditing] = useState<StdRow | null>(null)
@@ -511,46 +511,18 @@ export default function StdListPage() {
                     'Color standard registration, approval and factory dispatch. Standards must be renewed every 4 years.',
                 )}
                 actions={
-                    view === 'standards' ? (
-                        <Button
-                            onClick={() => {
-                                setEditing(null)
-                                setEditOpen(true)
-                            }}
-                        >
-                            <Plus /> {t('new', 'New STD')}
-                        </Button>
-                    ) : null
+                    <Button
+                        onClick={() => {
+                            setEditing(null)
+                            setEditOpen(true)
+                        }}
+                    >
+                        <Plus /> {t('new', 'New STD')}
+                    </Button>
                 }
             />
 
-            <div className="border-b flex items-center gap-1">
-                <button
-                    type="button"
-                    onClick={() => setView('standards')}
-                    className={`px-4 py-2 text-sm border-b-2 -mb-px transition ${
-                        view === 'standards'
-                            ? 'border-primary text-primary font-medium'
-                            : 'border-transparent text-muted-foreground hover:text-foreground'
-                    }`}
-                >
-                    {t('view_standards', 'STD Standards')}
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setView('cards')}
-                    className={`px-4 py-2 text-sm border-b-2 -mb-px transition ${
-                        view === 'cards'
-                            ? 'border-primary text-primary font-medium'
-                            : 'border-transparent text-muted-foreground hover:text-foreground'
-                    }`}
-                >
-                    {t('view_cards', 'STD Card 배포 (HENRY)')}
-                </button>
-            </div>
-
-            {view === 'cards' && <StdCardsPanel />}
-            {view === 'standards' && (<>
+            <>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                 <KpiCard label={t('kpi_total', 'Total')} value={counts.total} />
                 <KpiCard label={t('kpi_approved', 'Approved')} value={counts.approved} tone="success" />
@@ -640,7 +612,7 @@ export default function StdListPage() {
                     excelFilename="std-list"
                 />
             )}
-            </>)}
+            </>
 
             <StdEditModal
                 open={editOpen}
