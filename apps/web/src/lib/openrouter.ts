@@ -185,13 +185,13 @@ export const MODELS = {
   /** PO 파싱 1차 — 정확도/비용 균형 (vision + JSON mode + 1M ctx) */
   PARSE_FAST: 'openai/gpt-5.4',
   /** PO 파싱 fallback — 신뢰도 부족 시 / 복잡한 SP 양식 / 중국어 PO */
-  PARSE_ACCURATE: 'anthropic/claude-sonnet-latest',
+  PARSE_ACCURATE: 'anthropic/claude-sonnet-4.6',
   /** 이미지 OCR (멀티모달) — PO 사진/스캔 PDF */
   VISION: 'openai/gpt-5.4',
   /** 이미지 OCR fallback — 저비용 대안 (1M ctx 유지) */
-  VISION_FALLBACK: 'google/gemini-flash-latest',
+  VISION_FALLBACK: 'google/gemini-2.5-flash',
   /** 한국어 요약 — MK Comment AI / Coach trial 코멘트 한국어 변환 */
-  KO_SUMMARY: 'anthropic/claude-sonnet-latest',
+  KO_SUMMARY: 'anthropic/claude-sonnet-4.6',
   /** 마스터데이터 bulk 파싱 — 비용 우선 (대량 아이템/SP 자동 분류) */
   BULK_CHEAP: 'google/gemini-3.1-flash-lite',
   /** 임베딩 (정규화 매칭) — 1536 dims */
