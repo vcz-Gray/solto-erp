@@ -1,10 +1,12 @@
 /**
  * OpenRouter 클라이언트 — 모든 AI 호출 단일 게이트웨이
  *
- * 정책:
- *   - PO 텍스트 파싱: anthropic/claude-haiku-4.5 (저비용 1차) → 신뢰도 < 0.7 시 anthropic/claude-sonnet-4.5 fallback
- *   - 이미지 OCR (PO 스캔/사진): anthropic/claude-haiku-4.5 (multimodal) → 부족 시 google/gemini-2.5-flash
+ * 정책 (2026-01 OpenRouter 카탈로그 기준):
+ *   - PO 텍스트 파싱: openai/gpt-5.4 (정확도/비용 균형) → 신뢰도 < 0.7 시 anthropic/claude-sonnet-latest fallback
+ *   - 이미지 OCR (PO 스캔/사진): openai/gpt-5.4 (multimodal) → 부족 시 google/gemini-flash-latest
+ *   - 한국어 요약(MK Comment AI 등): anthropic/claude-sonnet-latest
  *   - 임베딩: openai/text-embedding-3-small (1536 dims, 정규화 매칭용)
+ *   - 모델 상수 상세: 아래 MODELS 표 참조.
  *
  * 환경변수:
  *   OPENROUTER_API_KEY — 필수
@@ -162,15 +164,36 @@ export async function embed(opts: EmbeddingOptions): Promise<EmbeddingResult> {
 // 모델 상수 (변경 단일 지점)
 // ─────────────────────────────────────────────────
 
+/**
+ * 2026-01 OpenRouter 카탈로그 실측 기반 (GET /api/v1/models)
+ * 가격 단위: $/1M tokens (input / output)
+ *
+ * | 용도 | 모델 | 단가 | 근거 |
+ * |---|---|---|---|
+ * | PARSE_FAST     | openai/gpt-5.4                  | $2.5 / $15  | JSON mode 안정, 1M ctx, vision, 가성비 SOTA |
+ * | PARSE_ACCURATE | anthropic/claude-sonnet-latest  | $3   / $15  | 복잡한 SP 양식·중국어 PO, 한국어 추론 SOTA |
+ * | VISION         | openai/gpt-5.4                  | $2.5 / $15  | 이미지 PO 구조화 추출 우수 |
+ * | VISION_FALLBACK| google/gemini-flash-latest      | $0.5 / $3   | 5× 저렴, 1M ctx, vision |
+ * | KO_SUMMARY     | anthropic/claude-sonnet-latest  | $3   / $15  | MK Comment / Coach trial 한국어 — 품질 결정적 |
+ * | BULK_CHEAP     | google/gemini-3.1-flash-lite    | $0.25 / $1.5| 마스터데이터 bulk 파싱 (10× 저렴) |
+ * | EMBED          | openai/text-embedding-3-small   | (변경 없음) | 1536 dims, 정규화 매칭 |
+ *
+ * 운영 전략: PARSE_FAST 1차 → 신뢰도 < 0.7 시 PARSE_ACCURATE escalate.
+ * 런타임 override: PO_PARSE_MODEL / MASTER_DATA_MODEL / OPENROUTER_PARSE_MODEL 환경변수.
+ */
 export const MODELS = {
-  /** PO 파싱 1차 — 저비용/빠름 */
-  PARSE_FAST: 'anthropic/claude-haiku-4.5',
-  /** PO 파싱 fallback — 신뢰도 부족 시 */
-  PARSE_ACCURATE: 'anthropic/claude-sonnet-4.5',
-  /** 이미지 OCR (멀티모달) */
-  VISION: 'anthropic/claude-haiku-4.5',
-  /** 이미지 OCR fallback */
-  VISION_FALLBACK: 'google/gemini-2.5-flash',
-  /** 임베딩 (정규화 매칭) */
+  /** PO 파싱 1차 — 정확도/비용 균형 (vision + JSON mode + 1M ctx) */
+  PARSE_FAST: 'openai/gpt-5.4',
+  /** PO 파싱 fallback — 신뢰도 부족 시 / 복잡한 SP 양식 / 중국어 PO */
+  PARSE_ACCURATE: 'anthropic/claude-sonnet-latest',
+  /** 이미지 OCR (멀티모달) — PO 사진/스캔 PDF */
+  VISION: 'openai/gpt-5.4',
+  /** 이미지 OCR fallback — 저비용 대안 (1M ctx 유지) */
+  VISION_FALLBACK: 'google/gemini-flash-latest',
+  /** 한국어 요약 — MK Comment AI / Coach trial 코멘트 한국어 변환 */
+  KO_SUMMARY: 'anthropic/claude-sonnet-latest',
+  /** 마스터데이터 bulk 파싱 — 비용 우선 (대량 아이템/SP 자동 분류) */
+  BULK_CHEAP: 'google/gemini-3.1-flash-lite',
+  /** 임베딩 (정규화 매칭) — 1536 dims */
   EMBED: 'openai/text-embedding-3-small',
 } as const

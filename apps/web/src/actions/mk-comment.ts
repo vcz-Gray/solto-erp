@@ -79,7 +79,7 @@ export const analyzeMkComment = createAction(
   async (input: { raw_text: string }) => {
     if (!input.raw_text?.trim()) throw new Error('EMPTY_COMMENT')
     const { data } = await chatJson<MkCommentAnalysis>({
-      model: MODELS.PARSE_FAST,
+      model: MODELS.KO_SUMMARY,  // 한국어 요약 품질 우선 (claude-sonnet-latest)
       temperature: 0,
       max_tokens: 1500,
       messages: [

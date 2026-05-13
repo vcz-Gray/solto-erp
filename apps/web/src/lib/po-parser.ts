@@ -63,7 +63,7 @@ interface ParseLine {
 }
 
 function modelName() {
-  // 우선: 명시적 환경변수 → MODELS.PARSE_FAST (haiku-4.5) → MODELS.VISION_FALLBACK (gemini)
+  // 우선: 명시적 환경변수 → MODELS.PARSE_FAST (gpt-5.4) → 호출부에서 신뢰도 부족 시 PARSE_ACCURATE escalate
   return (
     process.env.PO_PARSE_MODEL ??
     process.env.OPENROUTER_PARSE_MODEL ??
