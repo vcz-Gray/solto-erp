@@ -4,6 +4,8 @@ import * as XLSX from 'xlsx'
 import { detectPoTemplate, matchMkItem, normalizeColor } from '@/lib/po-templates'
 import { createAction } from '@/lib/action-wrapper'
 import { createServerSupabaseClient } from '@solto/supabase/server'
+// OpenRouter 단일 게이트웨이 (D06/D10)
+import { chat, MODELS } from '@/lib/openrouter'
 
 type ParsedPOLine = {
   line_number: number
@@ -37,8 +39,7 @@ export type ParsedPOResult = {
   lines: ParsedPOLine[]
 }
 
-const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses'
-const DEFAULT_MODEL = 'gpt-5.5'
+const PO_PARSE_MODEL = process.env.PO_PARSE_MODEL ?? process.env.OPENROUTER_PARSE_MODEL ?? MODELS.PARSE_FAST
 
 function normalizeDescription(raw: string): { normalized: string; confidence: number; warnings: string[] } {
   const warnings: string[] = []
@@ -225,45 +226,43 @@ Return only valid JSON:
 File name: ${fileName}`
 }
 
-async function parseWithOpenAI(file: File): Promise<ParsedPOResult> {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) throw new Error('OPENAI_API_KEY not configured')
-
-  const model = process.env.OPENAI_MODEL ?? DEFAULT_MODEL
+async function parseWithLLM(file: File): Promise<ParsedPOResult> {
+  if (!process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_KEY.includes('PLACEHOLDER')) {
+    throw new Error('OPENROUTER_API_KEY not configured')
+  }
   const arrayBuffer = await file.arrayBuffer()
-  const base64 = Buffer.from(arrayBuffer).toString('base64')
+  const bytes = new Uint8Array(arrayBuffer)
   const mime = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/png')
-  const response = await fetch(OPENAI_RESPONSES_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      input: [
-        {
-          role: 'user',
-          content: [
-            { type: 'input_text', text: buildPrompt(file.name) },
-            { type: 'input_file', filename: file.name, file_data: `data:${mime};base64,${base64}` },
-          ],
-        },
-      ],
-    }),
-  })
 
-  if (!response.ok) {
-    throw new Error(`OpenAI Responses API error: ${response.status} ${response.statusText}`)
+  // OpenRouter chat — image_url (image) 또는 텍스트 발췌. PDF는 사전에 텍스트 추출 필요.
+  const userContent: Array<
+    | { type: 'text'; text: string }
+    | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } }
+  > = [{ type: 'text', text: buildPrompt(file.name) }]
+
+  if (mime.startsWith('image/')) {
+    const base64 = Buffer.from(bytes).toString('base64')
+    userContent.push({
+      type: 'image_url',
+      image_url: { url: `data:${mime};base64,${base64}`, detail: 'high' },
+    })
+  } else if (mime === 'application/pdf') {
+    throw new Error('PDF 파싱은 PDF→텍스트 변환 후 호출하세요 (po-parser.ts 메인 경로 사용).')
+  } else {
+    userContent.push({
+      type: 'text',
+      text: `(unsupported mime ${mime} — convert to text first)`,
+    })
   }
 
-  const payload = await response.json()
-  const text =
-    payload.output_text ??
-    payload.output?.flatMap((item: any) => item.content ?? [])
-      .map((content: any) => content.text ?? '')
-      .join('\n') ??
-    ''
+  const result = await chat({
+    model: PO_PARSE_MODEL,
+    temperature: 0,
+    max_tokens: 4096,
+    response_format: { type: 'json_object' },
+    messages: [{ role: 'user', content: userContent }],
+  })
+  const text = result.content
   const parsed = JSON.parse(String(text).replace(/^```json\s*|\s*```$/g, ''))
   const lines = Array.isArray(parsed.lines) ? parsed.lines : []
 
@@ -275,7 +274,7 @@ async function parseWithOpenAI(file: File): Promise<ParsedPOResult> {
     brand: parsed.brand ?? null,
     parse_method: 'OPENAI',
     parse_confidence: Number(parsed.parse_confidence) || (lines.length > 0 ? 0.75 : 0),
-    model,
+    model: result.model,
     lines: lines.map((line: any, index: number) => {
       const rawDesc = String(line.raw_description ?? line.description ?? '')
       const rawColor = String(line.raw_color ?? line.color ?? '')
@@ -332,12 +331,12 @@ export async function parsePOAssetFile(file: File, userId: string): Promise<Pars
 
     try {
       const format = guessFileFormat(file)
-      result = format === 'XLSX' || format === 'XLS' || format === 'CSV' ? await parseSpreadsheet(file) : await parseWithOpenAI(file)
+      result = format === 'XLSX' || format === 'XLS' || format === 'CSV' ? await parseSpreadsheet(file) : await parseWithLLM(file)
     } catch (error) {
       await (supabase as any).from('ai_po_parse_logs').insert({
         file_name: file.name,
         file_format: guessFileFormat(file),
-        model: process.env.OPENAI_MODEL ?? DEFAULT_MODEL,
+        model: PO_PARSE_MODEL,
         response_confidence: null,
         line_count: null,
         latency_ms: Date.now() - startedAt,

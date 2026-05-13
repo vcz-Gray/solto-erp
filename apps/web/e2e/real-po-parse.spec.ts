@@ -155,28 +155,20 @@ test.describe('실제 raw PO 문서 파싱 (XLSX/XLS, no API key)', () => {
   }
 })
 
-test.describe('실제 raw PDF 파싱 — LLM 환경 검증', () => {
-  test('OPENAI_API_KEY 환경변수 진단', () => {
-    const key = process.env.OPENAI_API_KEY
-    const isPlaceholder =
-      !key || key === 'your_openai_api_key' || key.includes('PLACEHOLDER') || key.length < 20
-    if (isPlaceholder) {
-      console.warn('\n⚠️  OPENAI_API_KEY 가 placeholder/미설정 상태입니다.')
-      console.warn('   PDF/JPG/이미지 PO 파싱은 LLM 호출 단계에서 실패합니다.')
-      console.warn('   해결: apps/web/.env 에 OPENAI_API_KEY=sk-... 실키 설정 후 dev 재시작.\n')
-      test.skip(true, 'OPENAI_API_KEY missing — PDF parse will fail in production until set')
-    } else {
-      expect(key.startsWith('sk-')).toBeTruthy()
-    }
+test.describe('AI 환경 검증 — OpenRouter 단일 게이트웨이 (D06/D10)', () => {
+  test('OpenAI 직접 호출 제거 확인', () => {
+    // OpenAI 직접 호출은 모두 폐지되어야 함. OPENAI_API_KEY 가 .env에 남아있으면 잘못 설정.
+    expect(process.env.OPENAI_API_KEY, 'OPENAI_API_KEY는 .env에서 제거되어야 함').toBeFalsy()
   })
 
-  test('OPENROUTER_API_KEY 환경변수 진단 (mk-comment / fallback용)', () => {
+  test('OPENROUTER_API_KEY 환경변수 진단 — PO/MK Comment 등 모든 LLM 호출 단일 게이트웨이', () => {
     const key = process.env.OPENROUTER_API_KEY
-    const isPlaceholder =
-      !key || key.includes('PLACEHOLDER') || key.length < 20
+    const isPlaceholder = !key || key.includes('PLACEHOLDER') || key.length < 20
     if (isPlaceholder) {
-      console.warn('\n⚠️  OPENROUTER_API_KEY placeholder — MK Comment AI / 보조 파싱 폴백 영향.\n')
-      test.skip(true, 'OPENROUTER_API_KEY missing')
+      console.warn('\n⚠️  OPENROUTER_API_KEY placeholder/미설정 상태입니다.')
+      console.warn('   PDF/JPG/이미지 PO 파싱 + MK Comment AI + 마스터데이터 AI fallback 모두 실패합니다.')
+      console.warn('   해결: apps/web/.env 에 OPENROUTER_API_KEY=sk-or-v1-... 실키 설정 후 dev 재시작.\n')
+      test.skip(true, 'OPENROUTER_API_KEY missing — all AI features blocked until set')
     } else {
       expect(key.startsWith('sk-or-')).toBeTruthy()
     }

@@ -71,8 +71,7 @@ type RawAiItem = {
 
 const DEFAULT_HS_CODE = '59031090'
 const DEFAULT_ORIGIN = 'KR'
-const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses'
-const DEFAULT_MODEL = 'gpt-5.5'
+// OpenRouter 단일 게이트웨이 (D06/D10)
 
 function toText(value: unknown): string {
   if (value === null || value === undefined) return ''
@@ -105,8 +104,10 @@ function deterministicColorId(itemId: string, colorName: string) {
   return `CLR-${digest}`
 }
 
+// OpenRouter 단일 게이트웨이 (D06/D10)
+import { chat, MODELS } from '@/lib/openrouter'
 function modelName() {
-  return process.env.OPENAI_MODEL ?? DEFAULT_MODEL
+  return process.env.MASTER_DATA_MODEL ?? process.env.OPENROUTER_PARSE_MODEL ?? MODELS.PARSE_FAST
 }
 
 function isUuid(value: string) {
@@ -303,59 +304,44 @@ File name: ${filename}`
 }
 
 async function parseItemWorkbookWithAi(workbook: XLSX.WorkBook, filename: string): Promise<ParsedItemWorkbook> {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) {
+  const apiKey = process.env.OPENROUTER_API_KEY
+  if (!apiKey || apiKey.includes('PLACEHOLDER')) {
     return {
       items: [],
       colors: [],
       aliases: [],
       skippedRows: 0,
-      errors: ['OPENAI_API_KEY가 없어 AI fallback 파싱을 실행할 수 없습니다.'],
+      errors: ['OPENROUTER_API_KEY가 없어 AI fallback 파싱을 실행할 수 없습니다.'],
     }
   }
 
-  const response = await fetch(OPENAI_RESPONSES_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
+  let text = ''
+  try {
+    const result = await chat({
       model: modelName(),
-      input: [
+      temperature: 0,
+      max_tokens: 4096,
+      response_format: { type: 'json_object' },
+      messages: [
         {
           role: 'user',
           content: [
-            { type: 'input_text', text: buildItemMasterPrompt(filename) },
-            { type: 'input_text', text: workbookPreview(workbook) },
+            { type: 'text', text: buildItemMasterPrompt(filename) },
+            { type: 'text', text: workbookPreview(workbook) },
           ],
         },
       ],
-    }),
-  })
-
-  if (!response.ok) {
-    const body = await response.text()
+    })
+    text = result.content
+  } catch (error) {
     return {
       items: [],
       colors: [],
       aliases: [],
       skippedRows: 0,
-      errors: [`AI fallback 파싱 실패: ${response.status} ${body.slice(0, 300)}`],
+      errors: [`AI fallback 파싱 실패: ${error instanceof Error ? error.message : String(error)}`],
     }
   }
-
-  const payload = (await response.json()) as {
-    output_text?: string
-    output?: Array<{ content?: Array<{ text?: string }> }>
-  }
-  const text =
-    payload.output_text ??
-    payload.output
-      ?.flatMap((item) => item.content ?? [])
-      .map((content) => content.text ?? '')
-      .join('\n') ??
-    ''
 
   try {
     const raw = JSON.parse(text.replace(/^```json\s*|\s*```$/g, '').trim()) as {

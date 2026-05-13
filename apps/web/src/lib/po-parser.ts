@@ -5,8 +5,8 @@ import { detectPoTemplate, matchMkItem, normalizeColor, PO_TEMPLATES } from '@/l
 import { createServiceRoleClient } from '@solto/supabase/admin'
 
 const STORAGE_BUCKET = 'po-files'
-const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses'
-const DEFAULT_MODEL = 'gpt-5.5'
+// OpenRouter 단일 게이트웨이 정책 (D06/D10) — OpenAI 직접 호출 폐지
+import { chat, MODELS } from '@/lib/openrouter'
 
 type SupabaseAdmin = ReturnType<typeof createServiceRoleClient>
 
@@ -63,7 +63,12 @@ interface ParseLine {
 }
 
 function modelName() {
-  return process.env.OPENAI_MODEL ?? DEFAULT_MODEL
+  // 우선: 명시적 환경변수 → MODELS.PARSE_FAST (haiku-4.5) → MODELS.VISION_FALLBACK (gemini)
+  return (
+    process.env.PO_PARSE_MODEL ??
+    process.env.OPENROUTER_PARSE_MODEL ??
+    MODELS.PARSE_FAST
+  )
 }
 
 async function appendLog(
@@ -187,66 +192,59 @@ Be conservative. Do not invent missing quantities, prices, colors, or delivery d
 File name: ${filename}`
 }
 
-async function callOpenAI(input: {
+async function callOpenRouter(input: {
   filename: string
   mimeType: string
   bytes: Uint8Array
   text?: string
   templateHint?: { sp_name?: string; sp_key?: string; reason?: string }
 }) {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) throw new Error('OPENAI_API_KEY is not configured')
-
   const prompt = buildPrompt(input.filename, input.templateHint)
-  const content =
-    input.text != null
-      ? [
-          { type: 'input_text', text: prompt },
-          { type: 'input_text', text: input.text },
-        ]
-      : [
-          { type: 'input_text', text: prompt },
-          {
-            type: 'input_file',
-            filename: input.filename,
-            file_data: `data:${input.mimeType};base64,${Buffer.from(input.bytes).toString('base64')}`,
-          },
-        ]
+  const userContent: Array<
+    | { type: 'text'; text: string }
+    | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } }
+  > = [{ type: 'text', text: prompt }]
 
-  const response = await fetch(OPENAI_RESPONSES_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: modelName(),
-      input: [{ role: 'user', content }],
-    }),
+  // 텍스트 소스 우선 (XLSX/CSV 추출 결과)
+  if (input.text != null) {
+    userContent.push({ type: 'text', text: input.text })
+  } else if (input.mimeType.startsWith('image/')) {
+    // 이미지 PO → multimodal vision
+    userContent.push({
+      type: 'image_url',
+      image_url: {
+        url: `data:${input.mimeType};base64,${Buffer.from(input.bytes).toString('base64')}`,
+        detail: 'high',
+      },
+    })
+  } else if (input.mimeType === 'application/pdf') {
+    // PDF는 OpenRouter chat에서 직접 첨부 불가 → 텍스트 추출 후 본문 prompt에 포함
+    // (호출부에서 text를 함께 전달하도록 위 spreadsheetText/textFromBytes 경로로 처리됨)
+    // 텍스트 미제공 PDF는 vision 모델로 첫 페이지 캡처 시도 필요 → 현재는 에러 메시지로 안내
+    throw new Error('PDF 파싱은 PDF→텍스트 변환이 선행되어야 합니다 (pdf-parse 또는 OCR Edge Function).')
+  } else {
+    userContent.push({
+      type: 'text',
+      text: `(binary content omitted — ${input.mimeType}, ${input.bytes.byteLength} bytes — extract text or convert to image first)`,
+    })
+  }
+
+  const result = await chat({
+    model: modelName(),
+    temperature: 0,
+    max_tokens: 4096,
+    response_format: { type: 'json_object' },
+    messages: [{ role: 'user', content: userContent }],
   })
 
-  if (!response.ok) {
-    const body = await response.text()
-    throw new Error(`OpenAI Responses API error ${response.status}: ${body.slice(0, 500)}`)
-  }
-
-  const payload = (await response.json()) as {
-    output_text?: string
-    output?: Array<{ content?: Array<{ text?: string }> }>
-    usage?: { input_tokens?: number; output_tokens?: number }
-  }
-  const text =
-    payload.output_text ??
-    payload.output
-      ?.flatMap((item) => item.content ?? [])
-      .map((content) => content.text ?? '')
-      .join('\n') ??
-    ''
-
+  const text = result.content
   const jsonText = text.replace(/^```json\s*|\s*```$/g, '').trim()
   return {
     raw: JSON.parse(jsonText) as RawParseResult,
-    usage: payload.usage,
+    usage: {
+      input_tokens: result.usage.prompt_tokens,
+      output_tokens: result.usage.completion_tokens,
+    },
   }
 }
 
@@ -470,7 +468,7 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
         reason: detected.reason,
       })
     }
-    const { raw, usage } = await callOpenAI({
+    const { raw, usage } = await callOpenRouter({
       filename,
       mimeType,
       bytes,
