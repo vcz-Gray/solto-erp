@@ -1,8 +1,15 @@
 'use client'
 
 /**
- * 위클리 컬럼 설정 + 프리셋 — D09 §3.6 정합 (2026-05-13 P2)
- * 원천: D09 Screen 03 §3.6 (가시성 체크박스 + 프리셋 + 시스템/팀/개인 저장)
+ * 위클리 컬럼 설정 + 프리셋 — D09 §3.6 풀스펙 (2026-05-13 P2 보강)
+ *
+ * 지원:
+ *  - visibleColumns (가시성 체크박스)
+ *  - columnOrder (↑↓ 순서 변경, 고정 5컬럼은 항상 좌측 유지)
+ *  - customColumns (VN 팀 커스텀 필드 — key/label/group)
+ *  - filters (프리셋에 묶임)
+ *  - 시스템/팀/개인 프리셋 + 저장/로드
+ *  - 사용자별 마지막 뷰 자동 복원 (weekly_user_view_state)
  *
  * 데이터: weekly_view_presets / weekly_user_view_state / weekly_permission_groups
  */
@@ -10,7 +17,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Modal, Button } from '@solto/ui'
-import { Settings2, Save, Check } from 'lucide-react'
+import { Settings2, Save, Check, ChevronUp, ChevronDown, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   getWeeklyViewConfig,
@@ -65,28 +72,59 @@ export const WEEKLY_COLUMNS: ColumnDef[] = [
   { id: 'tc_number', label: 'TC#', group: 'F', groupLabel: '품질' },
 ]
 
+const STICKY_ORDER = ['status', 'brand', 'sp_name', 'item_name', 'color_name']
+
+export interface CustomColumn {
+  key: string
+  label: string
+  group: string
+}
+
 interface PresetRow {
   preset_id: string
   preset_name: string
   scope: 'PRIVATE' | 'GROUP' | 'SYSTEM'
   brand: string | null
   visible_columns: string[]
+  column_order: string[]
+  custom_columns: CustomColumn[]
+  filters: Record<string, string>
   is_default: boolean
+}
+
+export interface WeeklyConfigSnapshot {
+  visibleColumns: string[]
+  columnOrder: string[]
+  customColumns: CustomColumn[]
   filters: Record<string, string>
 }
 
 interface Props {
   /** 현재 표시 컬럼 ID */
   visibleColumns: string[]
-  onChange: (visible: string[]) => void
-  /** 프리셋 적용 시 필터도 변경 */
-  onPresetFilter?: (filters: Record<string, string>) => void
+  /** 현재 컬럼 순서 (sticky 5 제외) */
+  columnOrder: string[]
+  customColumns: CustomColumn[]
+  /** 현재 필터 상태 (브랜드/시즌/공장/SP/상태 등) */
+  currentFilters: Record<string, string>
+  onChange: (snapshot: WeeklyConfigSnapshot) => void
 }
 
-export function WeeklyColumnConfig({ visibleColumns, onChange, onPresetFilter }: Props) {
+export function WeeklyColumnConfig({
+  visibleColumns,
+  columnOrder,
+  customColumns,
+  currentFilters,
+  onChange,
+}: Props) {
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<string[]>(visibleColumns)
+  const [draftVisible, setDraftVisible] = useState<string[]>(visibleColumns)
+  const [draftOrder, setDraftOrder] = useState<string[]>(columnOrder)
+  const [draftCustom, setDraftCustom] = useState<CustomColumn[]>(customColumns)
+  const [newCustomKey, setNewCustomKey] = useState('')
+  const [newCustomLabel, setNewCustomLabel] = useState('')
+  const [newCustomGroup, setNewCustomGroup] = useState<'A' | 'B' | 'C' | 'D' | 'E' | 'F'>('F')
   const [presetName, setPresetName] = useState('')
   const [presetScope, setPresetScope] = useState<'PRIVATE' | 'GROUP'>('PRIVATE')
 
@@ -95,28 +133,51 @@ export function WeeklyColumnConfig({ visibleColumns, onChange, onPresetFilter }:
     queryFn: async () => {
       const r = await getWeeklyViewConfig({})
       if (!r.success) throw new Error(r.error.message)
-      return r.data as { state: { visible_columns?: string[] } | null; presets: PresetRow[] }
+      return r.data as {
+        state: {
+          visible_columns?: string[]
+          column_order?: string[]
+          custom_columns?: CustomColumn[]
+          filters?: Record<string, string>
+        } | null
+        presets: PresetRow[]
+      }
     },
   })
 
   useEffect(() => {
-    if (open) setDraft(visibleColumns)
-  }, [open, visibleColumns])
+    if (open) {
+      setDraftVisible(visibleColumns)
+      setDraftOrder(columnOrder)
+      setDraftCustom(customColumns)
+    }
+  }, [open, visibleColumns, columnOrder, customColumns])
+
+  // 초기 마운트 시 사용자 마지막 뷰 자동 복원
+  useEffect(() => {
+    if (!configQ.data?.state) return
+    const s = configQ.data.state
+    const next: WeeklyConfigSnapshot = {
+      visibleColumns: Array.isArray(s.visible_columns) && s.visible_columns.length > 0 ? s.visible_columns : visibleColumns,
+      columnOrder: Array.isArray(s.column_order) && s.column_order.length > 0 ? s.column_order : columnOrder,
+      customColumns: Array.isArray(s.custom_columns) ? s.custom_columns : customColumns,
+      filters: s.filters && typeof s.filters === 'object' ? s.filters : currentFilters,
+    }
+    onChange(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configQ.data?.state])
 
   const saveStateMut = useMutation({
-    mutationFn: async (visible: string[]) => {
+    mutationFn: async (snap: WeeklyConfigSnapshot) => {
       const r = await saveWeeklyViewState({
-        filters: {},
-        columnOrder: [],
-        visibleColumns: visible,
-        customColumns: [],
+        filters: snap.filters,
+        columnOrder: snap.columnOrder,
+        visibleColumns: snap.visibleColumns,
+        customColumns: snap.customColumns,
       })
       if (!r.success) throw new Error(r.error.message)
     },
-    onSuccess: () => {
-      toast.success('컬럼 설정 저장됨')
-      qc.invalidateQueries({ queryKey: ['weekly-config'] })
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['weekly-config'] }),
     onError: (e: Error) => toast.error(e.message),
   })
 
@@ -126,10 +187,10 @@ export function WeeklyColumnConfig({ visibleColumns, onChange, onPresetFilter }:
       const r = await saveWeeklyPreset({
         presetName: presetName.trim(),
         scope: presetScope,
-        filters: {},
-        columnOrder: [],
-        visibleColumns: draft,
-        customColumns: [],
+        filters: currentFilters,
+        columnOrder: draftOrder,
+        visibleColumns: draftVisible,
+        customColumns: draftCustom,
       })
       if (!r.success) throw new Error(r.error.message)
     },
@@ -142,27 +203,93 @@ export function WeeklyColumnConfig({ visibleColumns, onChange, onPresetFilter }:
   })
 
   const applyPreset = (p: PresetRow) => {
-    onChange(p.visible_columns)
-    if (onPresetFilter && p.filters) onPresetFilter(p.filters)
+    const snap: WeeklyConfigSnapshot = {
+      visibleColumns: p.visible_columns,
+      columnOrder: p.column_order ?? [],
+      customColumns: p.custom_columns ?? [],
+      filters: p.filters ?? {},
+    }
+    onChange(snap)
+    saveStateMut.mutate(snap)
     toast.success(`프리셋 "${p.preset_name}" 적용됨`)
-    saveStateMut.mutate(p.visible_columns)
   }
 
   const apply = () => {
-    onChange(draft)
-    saveStateMut.mutate(draft)
+    const snap: WeeklyConfigSnapshot = {
+      visibleColumns: draftVisible,
+      columnOrder: draftOrder,
+      customColumns: draftCustom,
+      filters: currentFilters,
+    }
+    onChange(snap)
+    saveStateMut.mutate(snap)
     setOpen(false)
   }
 
   const toggle = (id: string) => {
-    setDraft((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]))
+    setDraftVisible((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]))
   }
 
+  // 컬럼 순서 변경 (sticky 5 제외)
+  const move = (id: string, direction: -1 | 1) => {
+    setDraftOrder((prev) => {
+      const order = prev.length > 0 ? [...prev] : draftVisible.filter((v) => !STICKY_ORDER.includes(v))
+      const idx = order.indexOf(id)
+      if (idx === -1) {
+        order.push(id)
+        return order
+      }
+      const nextIdx = idx + direction
+      if (nextIdx < 0 || nextIdx >= order.length) return order
+      const tmp = order[idx]!
+      order[idx] = order[nextIdx]!
+      order[nextIdx] = tmp
+      return order
+    })
+  }
+
+  // 현재 draft에서 보이는 컬럼 (sticky 제외) — 순서대로
+  const orderedVisible = (() => {
+    const visibleNonSticky = draftVisible.filter((v) => !STICKY_ORDER.includes(v))
+    if (draftOrder.length === 0) return visibleNonSticky
+    const inOrder = draftOrder.filter((id) => visibleNonSticky.includes(id))
+    const missing = visibleNonSticky.filter((id) => !inOrder.includes(id))
+    return [...inOrder, ...missing]
+  })()
+
+  const addCustom = () => {
+    if (!newCustomKey.trim() || !newCustomLabel.trim()) {
+      toast.error('키와 라벨을 모두 입력하세요.')
+      return
+    }
+    if (draftCustom.some((c) => c.key === newCustomKey.trim())) {
+      toast.error('이미 존재하는 키입니다.')
+      return
+    }
+    setDraftCustom((d) => [...d, { key: newCustomKey.trim(), label: newCustomLabel.trim(), group: newCustomGroup }])
+    setNewCustomKey('')
+    setNewCustomLabel('')
+  }
+
+  const removeCustom = (key: string) => {
+    setDraftCustom((d) => d.filter((c) => c.key !== key))
+    setDraftVisible((d) => d.filter((v) => v !== key))
+    setDraftOrder((d) => d.filter((v) => v !== key))
+  }
+
+  const allColumns: ColumnDef[] = [
+    ...WEEKLY_COLUMNS,
+    ...draftCustom.map((c) => ({
+      id: c.key,
+      label: c.label,
+      group: (c.group as ColumnDef['group']) ?? 'F',
+      groupLabel: '커스텀',
+    })),
+  ]
   const groups = ['A', 'B', 'C', 'D', 'E', 'F'] as const
 
   return (
     <>
-      {/* 프리셋 드롭다운 + 설정 버튼 */}
       <div className="flex items-center gap-2">
         <select
           value=""
@@ -217,37 +344,150 @@ export function WeeklyColumnConfig({ visibleColumns, onChange, onPresetFilter }:
             🔒 고정 컬럼 5개(상태/브랜드/SP/아이템/컬러)는 항상 좌측에 표시되며 해제할 수 없습니다.
           </p>
 
-          <div className="grid grid-cols-2 gap-4">
-            {groups.map((g) => {
-              const cols = WEEKLY_COLUMNS.filter((c) => c.group === g)
-              if (cols.length === 0) return null
-              return (
-                <div key={g} className="space-y-2">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase">
-                    [{g}] {cols[0]?.groupLabel}
-                  </p>
-                  {cols.map((c) => (
-                    <label
-                      key={c.id}
-                      className={`flex items-center gap-2 text-sm ${c.alwaysVisible ? 'opacity-60' : 'cursor-pointer'}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={c.alwaysVisible || draft.includes(c.id)}
-                        disabled={c.alwaysVisible}
-                        onChange={() => !c.alwaysVisible && toggle(c.id)}
-                      />
-                      <span>{c.label}</span>
-                      {c.alwaysVisible && <span className="text-[10px] text-muted-foreground">🔒</span>}
-                    </label>
-                  ))}
-                </div>
-              )
-            })}
-          </div>
+          {/* 가시성 체크박스 — 그룹별 */}
+          <section className="space-y-2">
+            <h4 className="text-xs font-semibold">컬럼 가시성</h4>
+            <div className="grid grid-cols-2 gap-4">
+              {groups.map((g) => {
+                const cols = allColumns.filter((c) => c.group === g)
+                if (cols.length === 0) return null
+                return (
+                  <div key={g} className="space-y-2">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase">
+                      [{g}] {cols[0]?.groupLabel}
+                    </p>
+                    {cols.map((c) => (
+                      <label
+                        key={c.id}
+                        className={`flex items-center gap-2 text-sm ${c.alwaysVisible ? 'opacity-60' : 'cursor-pointer'}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={c.alwaysVisible || draftVisible.includes(c.id)}
+                          disabled={c.alwaysVisible}
+                          onChange={() => !c.alwaysVisible && toggle(c.id)}
+                        />
+                        <span>{c.label}</span>
+                        {c.alwaysVisible && <span className="text-[10px] text-muted-foreground">🔒</span>}
+                        {draftCustom.some((cc) => cc.key === c.id) && (
+                          <button
+                            type="button"
+                            className="ml-auto text-muted-foreground hover:text-danger"
+                            onClick={() => removeCustom(c.id)}
+                            title="커스텀 컬럼 제거"
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                )
+              })}
+            </div>
+          </section>
 
-          <div className="border-t pt-4 space-y-2">
-            <p className="text-xs font-semibold">현재 설정을 프리셋으로 저장</p>
+          {/* 컬럼 순서 — ↑↓ 버튼으로 변경 (D09 §3.6 "드래그로 순서 변경" 단순화 버전) */}
+          <section className="space-y-2 border-t pt-4">
+            <h4 className="text-xs font-semibold">컬럼 순서 (좌측 고정 5개 다음 순서)</h4>
+            <div className="space-y-1 max-h-[260px] overflow-auto border rounded p-2">
+              {orderedVisible.length === 0 ? (
+                <p className="text-xs text-muted-foreground p-2">표시 컬럼을 먼저 체크하세요.</p>
+              ) : (
+                orderedVisible.map((id, idx) => {
+                  const def = allColumns.find((c) => c.id === id)
+                  return (
+                    <div
+                      key={id}
+                      className="flex items-center gap-2 text-xs py-1 px-2 rounded hover:bg-accent"
+                    >
+                      <span className="font-mono text-[10px] text-muted-foreground w-6">
+                        {idx + 1}.
+                      </span>
+                      <span className="flex-1">{def?.label ?? id}</span>
+                      <span className="text-[10px] text-muted-foreground">[{def?.group ?? '-'}]</span>
+                      <button
+                        type="button"
+                        className="p-1 rounded hover:bg-background disabled:opacity-30"
+                        disabled={idx === 0}
+                        onClick={() => move(id, -1)}
+                        title="위로"
+                      >
+                        <ChevronUp className="size-3" />
+                      </button>
+                      <button
+                        type="button"
+                        className="p-1 rounded hover:bg-background disabled:opacity-30"
+                        disabled={idx === orderedVisible.length - 1}
+                        onClick={() => move(id, 1)}
+                        title="아래로"
+                      >
+                        <ChevronDown className="size-3" />
+                      </button>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </section>
+
+          {/* 커스텀 컬럼 (VN 팀용) — D09 §3.6 "내 커스텀 필드 추가 섹션" */}
+          <section className="space-y-2 border-t pt-4">
+            <h4 className="text-xs font-semibold">내 커스텀 필드 (VN 팀용)</h4>
+            {draftCustom.length > 0 && (
+              <div className="space-y-1 mb-2">
+                {draftCustom.map((c) => (
+                  <div key={c.key} className="flex items-center gap-2 text-xs">
+                    <span className="font-mono text-[10px] text-muted-foreground">{c.key}</span>
+                    <span>{c.label}</span>
+                    <span className="text-[10px] text-muted-foreground">[{c.group}]</span>
+                    <button
+                      type="button"
+                      className="ml-auto text-muted-foreground hover:text-danger"
+                      onClick={() => removeCustom(c.key)}
+                    >
+                      <Trash2 className="size-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center gap-2">
+              <input
+                value={newCustomKey}
+                onChange={(e) => setNewCustomKey(e.target.value.replace(/[^a-z0-9_]/g, ''))}
+                placeholder="key (예: vn_remark)"
+                className="erp-input text-xs flex-1 font-mono"
+              />
+              <input
+                value={newCustomLabel}
+                onChange={(e) => setNewCustomLabel(e.target.value)}
+                placeholder="라벨 (예: VN 비고)"
+                className="erp-input text-xs flex-1"
+              />
+              <select
+                value={newCustomGroup}
+                onChange={(e) => setNewCustomGroup(e.target.value as 'A' | 'B' | 'C' | 'D' | 'E' | 'F')}
+                className="erp-select text-xs"
+              >
+                {groups.map((g) => (
+                  <option key={g} value={g}>
+                    [{g}]
+                  </option>
+                ))}
+              </select>
+              <Button size="sm" variant="outline" onClick={addCustom}>
+                <Plus className="size-3" /> 추가
+              </Button>
+            </div>
+          </section>
+
+          {/* 프리셋 저장 */}
+          <section className="border-t pt-4 space-y-2">
+            <h4 className="text-xs font-semibold">현재 설정을 프리셋으로 저장</h4>
+            <p className="text-[10px] text-muted-foreground">
+              현재 필터·가시성·순서·커스텀 컬럼이 함께 저장됩니다.
+            </p>
             <div className="flex items-center gap-2">
               <input
                 value={presetName}
@@ -271,7 +511,7 @@ export function WeeklyColumnConfig({ visibleColumns, onChange, onPresetFilter }:
                 <Save className="size-3" /> 저장
               </Button>
             </div>
-          </div>
+          </section>
 
           <div className="flex justify-end gap-2 pt-2 border-t">
             <Button variant="outline" onClick={() => setOpen(false)}>

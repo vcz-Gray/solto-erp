@@ -34,7 +34,11 @@ import {
     type WeeklyOrderRow,
 } from '@/actions/orders';
 import { createClient as createBrowserSupabaseClient } from '@solto/supabase/client';
-import { WeeklyColumnConfig, WEEKLY_COLUMNS } from '@/components/weekly/weekly-column-config';
+import {
+    WeeklyColumnConfig,
+    WEEKLY_COLUMNS,
+    type CustomColumn,
+} from '@/components/weekly/weekly-column-config';
 
 const STATUS_ICONS: Record<string, string> = {
     DRAFT: '⚪',
@@ -88,9 +92,12 @@ export default function WeeklyPage() {
     );
     const [spFilter, setSpFilter] = useQueryState('sp', parseAsString.withDefault('all'));
 
-    // P2: 사용자 컬럼 가시성 (프리셋/컬럼 설정으로 변경)
-    const defaultVisible = WEEKLY_COLUMNS.filter((c) => c.alwaysVisible || ['po_number','division','order_qty_m','shipped_qty_m','open_qty_m','selling_price','buying_price','confirmed_xmill','sp_request_date','factory_name','ship_to_destination','ship_mode','pi_issued'].includes(c.id)).map((c) => c.id)
-    const [visibleColumns, setVisibleColumns] = useState<string[]>(defaultVisible);
+    // P2: 사용자 컬럼 설정 (가시성 + 순서 + 커스텀) — 프리셋/저장 상태 로드
+    const DEFAULT_VISIBLE = WEEKLY_COLUMNS.filter((c) => c.alwaysVisible || ['po_number','division','order_qty_m','shipped_qty_m','open_qty_m','selling_price','buying_price','confirmed_xmill','sp_request_date','factory_name','ship_to_destination','ship_mode','pi_issued'].includes(c.id)).map((c) => c.id)
+    const DEFAULT_ORDER = DEFAULT_VISIBLE.filter((id) => !['status','brand','sp_name','item_name','color_name'].includes(id))
+    const [visibleColumns, setVisibleColumns] = useState<string[]>(DEFAULT_VISIBLE);
+    const [columnOrder, setColumnOrder] = useState<string[]>(DEFAULT_ORDER);
+    const [customColumns, setCustomColumns] = useState<CustomColumn[]>([]);
 
     const [historyOrder, setHistoryOrder] = useState<WeeklyOrderRow | null>(null);
     const [historyEvents, setHistoryEvents] = useState<HistoryEvent[] | null>(null);
@@ -969,14 +976,33 @@ export default function WeeklyPage() {
 
             <ErpDataTable
                 data={orders}
-                columns={columns.filter((c) => {
-                    const id = c.id ?? (c as { accessorKey?: string }).accessorKey
-                    if (!id) return true
-                    const def = WEEKLY_COLUMNS.find((w) => w.id === id)
-                    if (def?.alwaysVisible) return true
-                    if (!def) return true // 정의 안 된 컬럼은 그냥 표시
-                    return visibleColumns.includes(id)
-                })}
+                columns={(() => {
+                    // 1) visibility 필터링
+                    const filtered = columns.filter((c) => {
+                        const id = c.id ?? (c as { accessorKey?: string }).accessorKey
+                        if (!id) return true
+                        const def = WEEKLY_COLUMNS.find((w) => w.id === id)
+                        if (def?.alwaysVisible) return true
+                        if (!def) return customColumns.some((cc) => cc.key === id) ? visibleColumns.includes(id) : true
+                        return visibleColumns.includes(id)
+                    })
+                    // 2) sticky 5 컬럼 먼저, 그 다음 columnOrder 순서대로
+                    const stickyIds = ['status', 'brand', 'sp_name', 'item_name', 'color_name']
+                    const byId = new Map(filtered.map((c) => [c.id ?? (c as { accessorKey?: string }).accessorKey, c] as [string, typeof c]))
+                    const sticky = stickyIds.map((id) => byId.get(id)).filter(Boolean) as typeof filtered
+                    const ordered: typeof filtered = []
+                    for (const id of columnOrder) {
+                        const c = byId.get(id)
+                        if (c && !stickyIds.includes(id)) ordered.push(c)
+                    }
+                    // 순서 정의 안 된 나머지는 뒤에
+                    for (const c of filtered) {
+                        const id = c.id ?? (c as { accessorKey?: string }).accessorKey
+                        if (!id || stickyIds.includes(id) || ordered.includes(c)) continue
+                        ordered.push(c)
+                    }
+                    return [...sticky, ...ordered]
+                })()}
                 getRowId={(o) => o.order_id}
                 getRowClassName={getRowClassName}
                 pagination="virtual"
@@ -1046,21 +1072,30 @@ export default function WeeklyPage() {
                                 </option>
                             ))}
                         </select>
-                        {/* P2: 컬럼 설정 + 프리셋 */}
+                        {/* P2: 컬럼 가시성 + 순서 + 커스텀 + 프리셋 */}
                         <WeeklyColumnConfig
                             visibleColumns={visibleColumns}
-                            onChange={setVisibleColumns}
-                            onPresetFilter={(filters) => {
-                                if (filters.brand) {
-                                    // brand preset → 뷰 탭 변경
-                                    if (filters.brand === 'MK') router.replace('/weekly?view=MK')
-                                    else if (filters.brand === 'COACH') router.replace('/weekly?view=COACH')
-                                    else if (filters.brand === 'KS') router.replace('/weekly?view=KS')
+                            columnOrder={columnOrder}
+                            customColumns={customColumns}
+                            currentFilters={{
+                                brand: viewTab !== 'all' ? viewTab : '',
+                                status: statusFilter ?? '',
+                                season: seasonFilter ?? '',
+                                factory_id: factoryFilter ?? '',
+                                sp_id: spFilter ?? '',
+                            }}
+                            onChange={(snap) => {
+                                setVisibleColumns(snap.visibleColumns)
+                                setColumnOrder(snap.columnOrder)
+                                setCustomColumns(snap.customColumns)
+                                const f = snap.filters ?? {}
+                                if (f.brand === 'MK' || f.brand === 'COACH' || f.brand === 'KS' || f.brand === 'DOMESTIC') {
+                                    setViewTab(f.brand as typeof viewTab)
                                 }
-                                if (filters.status) setStatusFilter(filters.status)
-                                if (filters.season) setSeasonFilter(filters.season)
-                                if (filters.factory_id) setFactoryFilter(filters.factory_id)
-                                if (filters.sp_id) setSpFilter(filters.sp_id)
+                                if (f.status) setStatusFilter(f.status === 'all' ? null : f.status)
+                                if (f.season) setSeasonFilter(f.season === 'all' ? null : f.season)
+                                if (f.factory_id) setFactoryFilter(f.factory_id === 'all' ? null : f.factory_id)
+                                if (f.sp_id) setSpFilter(f.sp_id === 'all' ? null : f.sp_id)
                             }}
                         />
                     </>

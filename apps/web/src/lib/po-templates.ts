@@ -93,17 +93,19 @@ export const PO_TEMPLATES: PoSpTemplate[] = [
   },
 
   // === JS CORPORATION (JSB/JSJ) — PO-001/002 ===
+  // 실측: 헤더 row13 (BUYER/SEASON/Item/Spec/Unit/Color/Q'ty/U/Price/Amount)
+  //       데이터 row14+ (cols 0:buyer, 1:season, 4:item, 7:spec, 9:unit, 11:color, 12:qty, 13:price)
   {
     sp_key: 'JS_CORP_JSB',
     sp_name: 'JS CORPORATION (Dongguan)',
-    po_number_patterns: [/^\d{7,10}-\d{2,3}$/, /^JSB/],
-    identifiers: ['JS CORPORATION', 'JS BUILDING', 'JSB'],
+    po_number_patterns: [/^1\d{6}-\d{3}$/, /^JSB/],
+    identifiers: ['JS CORPORATION', 'JS BUILDING', 'JSB', 'BOYOLALI'],
     xlsx_columns: {
-      description: [2, 3],
-      color: [4, 5],
-      qty: [6, 7],
-      unit_price: [8, 9],
-      header_row: 3,
+      description: [4],
+      color: [11],
+      qty: [12],
+      unit_price: [13],
+      header_row: 14,
     },
     color_language: 'en',
     currency_hint: 'USD',
@@ -111,27 +113,37 @@ export const PO_TEMPLATES: PoSpTemplate[] = [
   {
     sp_key: 'JS_CORP_JSJ',
     sp_name: 'JS CORPORATION (Jakarta)',
-    po_number_patterns: [/^JSJ/],
-    identifiers: ['JS CORPORATION', 'Jakarta', 'JSJ', 'BOYOLALI'],
+    po_number_patterns: [/^JSJ/, /^1\d{6}-07\d$/],
+    identifiers: ['JS CORPORATION', 'JS JAKARTA', 'Jakarta', 'JSJ'],
+    xlsx_columns: {
+      description: [4],
+      color: [11],
+      qty: [12],
+      unit_price: [13],
+      header_row: 14,
+    },
     color_language: 'en',
+    currency_hint: 'USD',
   },
 
   // === POWER LOONG — PO-004 ===
+  // 실측: 헤더 row10 (PO NO/DESCRIPTION/SPECIFICATION/COLOR/QUANTITY/UNIT/PRICE/AMOUNT/NOTES)
+  //       데이터 row11+ (cols 0:po, 1:desc, 2:spec, 3:color, 4:qty, 5:unit, 6:price)
   {
     sp_key: 'POWER_LOONG',
     sp_name: 'POWER LOONG SHOES',
-    po_number_patterns: [/^BL\d{6}-\d{4}$/i, /^BL2\d{5}\/\d/i],
-    identifiers: ['POWER LOONG', 'POWER LOONG SHOES', '保龙'],
+    po_number_patterns: [/^BL\d{6}-/i, /^BL\d{6}\/\d/i],
+    identifiers: ['POWER LOONG', 'POWER LOONG SHOES', '保龙', 'POWERLOO'],
     xlsx_columns: {
-      description: [3, 4],
-      color: [5, 6],
-      qty: [7],
-      unit_price: [8],
-      header_row: 2,
+      description: [1],
+      color: [3],
+      qty: [4],
+      unit_price: [6],
+      header_row: 11,
     },
     color_language: 'mixed',
     currency_hint: 'USD',
-    notes: '중국어+영어 혼합',
+    notes: '중국어+영어 혼합 — col3 컬러는 중국어',
   },
 
   // === VENTURA — PO-007/008 ===
@@ -200,9 +212,18 @@ export const PO_TEMPLATES: PoSpTemplate[] = [
   {
     sp_key: 'KH_EXPORTS',
     sp_name: 'KH EXPORTS INDIA',
-    po_number_patterns: [/^MK\d{5,6}$/i, /^KH\d{6}-\d{3}$/i],
-    identifiers: ['K H EXPORTS', 'KH EXPORTS', '订单'],
+    po_number_patterns: [/^MK\d{5,6}$/i, /^KH\d{6}-\d{3}$/i, /^77\d{3,4}$/],
+    identifiers: ['K H EXPORTS', 'KH EXPORTS', '订单', 'MATERIAL PURCHASE ORDER', 'POONAMALLEE'],
+    xlsx_columns: {
+      description: [1, 2],
+      color: [10],
+      qty: [17],
+      unit_price: [24],
+      header_row: 15,
+    },
     color_language: 'mixed',
+    currency_hint: 'USD',
+    notes: '인도 KH — Description+LFAB 코드 2행 구조',
   },
 
   // === DONGGUAN LIDUO — PO-019 ===
