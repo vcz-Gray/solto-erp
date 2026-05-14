@@ -36,7 +36,6 @@ import {
     ChevronDown,
     PanelLeftClose,
     PanelLeftOpen,
-    MapPin,
     type LucideIcon,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';

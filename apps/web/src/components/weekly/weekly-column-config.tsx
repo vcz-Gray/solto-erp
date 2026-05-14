@@ -340,8 +340,8 @@ export function WeeklyColumnConfig({
       sorting: Array.isArray(s.sorting) ? s.sorting : currentSorting,
     }
     onChange(next)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [configQ.data?.state])
+    // 의도적: configQ.data?.state 가 도착할 때만 부모 상태 1회 복원. onChange/initial props 변화는 무시.
+  }, [configQ.data?.state, onChange, visibleColumns, columnOrder, customColumns, pinnedColumns, columnAggregations, currentFilters, currentSorting])
 
   const saveStateMut = useMutation({
     mutationFn: async (snap: WeeklyConfigSnapshot) => {

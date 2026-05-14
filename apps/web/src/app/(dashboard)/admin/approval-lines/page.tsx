@@ -10,7 +10,7 @@ import {
     Modal,
     EmptyState,
 } from '@solto/ui'
-import { Plus, ChevronUp, ChevronDown, X, Trash2, Edit2 } from 'lucide-react'
+import { Plus, ChevronUp, ChevronDown, X, Edit2 } from 'lucide-react'
 import {
     listMyApprovalLines,
     saveGlobalApprovalLine,
@@ -37,12 +37,6 @@ interface LineWithSteps {
 interface BuilderStep {
     step_type: 'APPROVE' | 'CONSULT' | 'REFERENCE'
     user: OrgUser
-}
-
-const STEP_TYPE_LABEL: Record<string, string> = {
-    APPROVE: '결재',
-    CONSULT: '합의',
-    REFERENCE: '참조',
 }
 
 export default function AdminApprovalLinesPage() {

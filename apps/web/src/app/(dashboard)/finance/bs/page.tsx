@@ -262,7 +262,7 @@ export default function BSPage() {
     {
       id: 'margin',
       header: t('col_margin', '%'),
-      cell: ({ getValue, row }) => {
+      cell: ({ row }) => {
         if (row.original.__subtotal) return null
         const v = row.original.margin_pct
         if (v == null) return <span className="text-muted-foreground">-</span>

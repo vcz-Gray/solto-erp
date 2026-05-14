@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import { useT } from '@/i18n/use-t'
 import { PageHeader, Button, KpiCard, ErpTabs, DateInput} from '@solto/ui'
 import { ArrowLeft, Truck, Check, X } from 'lucide-react'
-import { formatDate, formatNumber } from '@solto/shared'
+import { formatNumber } from '@solto/shared'
 import {
     getShipmentDetail,
     updateShipmentStatus,

@@ -41,28 +41,6 @@ export type ParsedPOResult = {
 
 const PO_PARSE_MODEL = process.env.PO_PARSE_MODEL ?? process.env.OPENROUTER_PARSE_MODEL ?? MODELS.PARSE_FAST
 
-function normalizeDescription(raw: string): { normalized: string; confidence: number; warnings: string[] } {
-  const warnings: string[] = []
-  let text = raw.toUpperCase()
-  text = text.replace(/^\(MK\)\s*/, '')
-  text = text.replace(/-?\s*SOLTO\s*\(?A\)?/g, '')
-  text = text.replace(/\([^)]*(OUTLET|MAIN|CM|MM|BACKING)[^)]*\)/g, '')
-  text = text.replace(/[-_/]+/g, ' ')
-  text = text.replace(/\s+/g, ' ').trim()
-
-  if (text.includes('BIAGIO') || text.includes('SEMI LUX')) return { normalized: 'MK SIG SEMI LUX SM', confidence: 0.82, warnings }
-  if (text.includes('POP PEBBLE')) return { normalized: 'POP PEBBLE PVC', confidence: 0.86, warnings }
-  if (text.includes('SAFFIANO') || text.includes('SAFF')) return { normalized: 'MK SOLTO SAFFIANO PVC 1.0mm', confidence: 0.76, warnings: ['REVIEW_PRICE_THICKNESS', ...warnings] }
-  if (text.includes('DOUBLE SIDED') || text.includes('DBLSD')) return { normalized: `DBLSD ${text.replace(/DOUBLE SIDED|DBLSD/g, '').trim()}`.trim(), confidence: 0.78, warnings }
-  if (text.includes('COATED TWILL') || text.includes('SIG')) {
-    const size = text.includes('MD') ? 'MD' : 'SM'
-    return { normalized: `MK SIG ${size}`, confidence: 0.9, warnings }
-  }
-
-  warnings.push('LOW_CONFIDENCE')
-  return { normalized: text, confidence: 0.55, warnings }
-}
-
 function guessFileFormat(file: File): string {
   const name = file.name.toLowerCase()
   if (name.endsWith('.xlsx')) return 'XLSX'
@@ -275,7 +253,21 @@ async function parseWithLLM(file: File): Promise<ParsedPOResult> {
     parse_method: 'OPENAI',
     parse_confidence: Number(parsed.parse_confidence) || (lines.length > 0 ? 0.75 : 0),
     model: result.model,
-    lines: lines.map((line: any, index: number) => {
+    lines: lines.map((rawLine: unknown, index: number) => {
+      const line = (rawLine ?? {}) as {
+        raw_description?: string
+        description?: string
+        raw_color?: string
+        color?: string
+        line_number?: number | string
+        qty?: number | string
+        quantity?: number | string
+        unit_price?: number | string
+        unit?: string
+        division?: string | null
+        destination?: string | null
+        delivery_date?: string | null
+      }
       const rawDesc = String(line.raw_description ?? line.description ?? '')
       const rawColor = String(line.raw_color ?? line.color ?? '')
       const itemMatch = matchMkItem(rawDesc)
@@ -333,6 +325,7 @@ export async function parsePOAssetFile(file: File, userId: string): Promise<Pars
       const format = guessFileFormat(file)
       result = format === 'XLSX' || format === 'XLS' || format === 'CSV' ? await parseSpreadsheet(file) : await parseWithLLM(file)
     } catch (error) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (supabase as any).from('ai_po_parse_logs').insert({
         file_name: file.name,
         file_format: guessFileFormat(file),

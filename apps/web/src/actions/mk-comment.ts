@@ -165,7 +165,7 @@ export const applyMkComment = createAction(
         comment_en?: string
       } | null
     },
-    ctx,
+    _ctx,
   ) => {
     const supabase = await createServerSupabaseClient()
     const { analysis } = input

@@ -6,8 +6,6 @@ import { toast } from 'sonner'
 import { useT } from '@/i18n/use-t'
 import {
     PageHeader,
-    ErpDataTable,
-    type ErpColumnDef,
     Button,
     Modal,
     SlideOutPanel,
@@ -82,102 +80,6 @@ export default function DevChartPage() {
             return r.data as DevChartRow[]
         },
     })
-
-    const columns: ErpColumnDef<DevChartRow>[] = [
-        {
-            id: 'dev_id',
-            accessorKey: 'dev_id',
-            header: 'DEV',
-            cell: ({ getValue }) => (
-                <span className="font-mono text-xs">D-{String(getValue()).padStart(4, '0')}</span>
-            ),
-            meta: { label: 'DEV' },
-        },
-        {
-            id: 'status',
-            accessorKey: 'status',
-            header: t('col_status', 'Status'),
-            cell: ({ getValue }) => (
-                <span className={`badge-status ${STATUS_COLORS[String(getValue())] ?? 'badge-gray'}`}>
-                    {String(getValue())}
-                </span>
-            ),
-            meta: { label: 'Status', align: 'center' },
-        },
-        {
-            id: 'request_date',
-            accessorKey: 'request_date',
-            header: t('col_request', 'Requested'),
-            cell: ({ getValue }) => (
-                <span className="text-xs font-mono">{formatDate(String(getValue()))}</span>
-            ),
-            meta: { label: 'Requested' },
-        },
-        {
-            id: 'item',
-            header: t('col_item', 'Item'),
-            cell: ({ row }) => (
-                <span className="font-medium">
-                    {row.original.item_name_raw ?? row.original.item_id ?? (
-                        <span className="text-muted-foreground">-</span>
-                    )}
-                </span>
-            ),
-            meta: { label: 'Item' },
-        },
-        {
-            id: 'color_name',
-            accessorKey: 'color_name',
-            header: t('col_color', 'Color'),
-            cell: ({ getValue }) => <span>{(getValue() as string) ?? '-'}</span>,
-            meta: { label: 'Color' },
-        },
-        {
-            id: 'working_factory',
-            accessorKey: 'working_factory',
-            header: t('col_factory', 'Factory'),
-            cell: ({ getValue }) => (
-                <span className="text-xs">{(getValue() as string) ?? '-'}</span>
-            ),
-            meta: { label: 'Factory' },
-        },
-        {
-            id: 'trial',
-            header: t('col_trial', 'Trial'),
-            cell: ({ row }) => (
-                <span className="text-xs">
-                    {row.original.latest_trial_no ?? 0} / {row.original.trial_count ?? 0}
-                </span>
-            ),
-            meta: { label: 'Trial', align: 'center' },
-        },
-        {
-            id: 'actions',
-            header: '',
-            cell: ({ row }) => (
-                <div className="flex gap-2">
-                    <button
-                        type="button"
-                        onClick={() => setOpenDevId(row.original.dev_id)}
-                        className="text-xs text-info hover:underline"
-                    >
-                        {t('open', 'Open')}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setEditing(row.original)
-                            setEditOpen(true)
-                        }}
-                        className="text-xs text-muted-foreground hover:text-foreground"
-                    >
-                        {t('edit', 'Edit')}
-                    </button>
-                </div>
-            ),
-            meta: { label: '', align: 'center' },
-        },
-    ]
 
     return (
         <div className="p-6 space-y-6">

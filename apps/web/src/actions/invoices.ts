@@ -800,10 +800,6 @@ export const sendPiEmail = createAction(
       .eq('invoice_id', input.invoice_id)
 
     // order_events
-    const { data: lines } = await supabase
-      .from('invoice_lines')
-      .select('po_number')
-      .eq('invoice_id', input.invoice_id)
     const orderIds = await supabase
       .from('sales_orders')
       .select('order_id')

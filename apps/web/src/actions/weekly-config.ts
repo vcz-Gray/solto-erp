@@ -21,16 +21,19 @@ export const getWeeklyViewConfig = createAction(
     const supabase = await createServerSupabaseClient()
 
     const [stateRes, presetsRes, groupsRes] = await Promise.all([
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (supabase as any)
         .from('weekly_user_view_state')
         .select('*')
         .eq('user_id', ctx.userId)
         .maybeSingle(),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (supabase as any)
         .from('weekly_view_presets')
         .select('*')
         .order('is_default', { ascending: false })
         .order('updated_at', { ascending: false }),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (supabase as any)
         .from('weekly_permission_groups')
         .select('group_id, group_name'),
@@ -52,6 +55,7 @@ export const saveWeeklyViewState = createAction(
   { requiredRoles: ['admin', 'executive', 'mk_order', 'coach_order', 'shipping', 'accounting', 'vn_sales', 'vn_pdt_mk', 'vn_pdt_quality'] },
   async (input: WeeklyViewConfigInput, ctx) => {
     const supabase = await createServerSupabaseClient()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await (supabase as any)
       .from('weekly_user_view_state')
       .upsert({
@@ -85,6 +89,7 @@ export const saveWeeklyPreset = createAction(
     ctx,
   ) => {
     const supabase = await createServerSupabaseClient()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await (supabase as any)
       .from('weekly_view_presets')
       .insert({
@@ -134,6 +139,7 @@ export const updateWeeklyPreset = createAction(
     if (input.scope) patch.scope = input.scope
     if (input.scope === 'GROUP') patch.group_id = input.groupId ?? null
     if (input.brand !== undefined) patch.brand = input.brand
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await (supabase as any)
       .from('weekly_view_presets')
       .update(patch)
@@ -150,6 +156,7 @@ export const deleteWeeklyPreset = createAction(
   { requiredRoles: ['admin', 'mk_order', 'coach_order', 'shipping', 'accounting'] },
   async (input: { presetId: string }, ctx) => {
     const supabase = await createServerSupabaseClient()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await (supabase as any)
       .from('weekly_view_presets')
       .delete()

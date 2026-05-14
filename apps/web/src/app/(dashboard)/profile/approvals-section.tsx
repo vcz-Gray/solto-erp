@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useT } from '@/i18n/use-t'
 import { Button, Modal, DateInput} from '@solto/ui'
-import { Upload, Plus, Trash2, X } from 'lucide-react'
+import { Upload, Plus, Trash2 } from 'lucide-react'
 import { formatDate } from '@solto/shared'
 import { createClient as createBrowserSupabaseClient } from '@solto/supabase/client'
 import {

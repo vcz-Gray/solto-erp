@@ -956,6 +956,7 @@ export const issueCommercialInvoice = createAction(
             .eq('order_id', order.order_id)
           if (updateError) throw updateError
 
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           await (supabase as any).from('order_events').insert({
             order_id: order.order_id,
             event_type: status,

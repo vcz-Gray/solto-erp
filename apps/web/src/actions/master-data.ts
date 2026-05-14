@@ -12,7 +12,6 @@
  */
 
 import { createAction } from '@/lib/action-wrapper'
-import { createServerSupabaseClient } from '@solto/supabase/server'
 import { createServiceRoleClient } from '@solto/supabase/admin'
 import type { Database } from '@solto/supabase'
 import { logAudit } from '@/lib/audit'
@@ -24,10 +23,8 @@ const getSupabase = () => createServiceRoleClient()
 
 // Insert/Update 타입 alias — DB 타입과 1:1
 type ItemInsert = Database['public']['Tables']['items']['Insert']
-type ItemUpdate = Database['public']['Tables']['items']['Update']
 type AliasInsert = Database['public']['Tables']['item_aliases']['Insert']
 type ColorInsert = Database['public']['Tables']['color_variants']['Insert']
-type BPInsert = Database['public']['Tables']['business_partners']['Insert']
 
 type ExcelRow = unknown[]
 

@@ -13,7 +13,6 @@ export default function LoginPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const tAuth = useT('auth');
-    const tCommon = useT('common');
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');

@@ -44,6 +44,7 @@ export const listTokens = createAction(
   { requiredRoles: READ_ROLES },
   async (input: { category?: string; search?: string }) => {
     const supabase = await createServerSupabaseClient()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let q = (supabase as unknown as { from: (n: string) => any })
       .from('token_dictionary')
       .select('*')
@@ -79,6 +80,7 @@ export const upsertToken = createAction(
       is_active: input.is_active ?? true,
     }
     if (input.token_id) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase as unknown as { from: (n: string) => any })
         .from('token_dictionary')
         .update(payload)
@@ -88,6 +90,7 @@ export const upsertToken = createAction(
       if (error) throw error
       return data as unknown as TokenRow
     } else {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase as unknown as { from: (n: string) => any })
         .from('token_dictionary')
         .upsert(payload, { onConflict: 'token,category' })
@@ -103,6 +106,7 @@ export const deleteToken = createAction(
   { requiredRoles: WRITE_ROLES },
   async (input: { token_id: number }) => {
     const supabase = await createServerSupabaseClient()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await (supabase as unknown as { from: (n: string) => any })
       .from('token_dictionary')
       .delete()
@@ -142,6 +146,7 @@ export const listQueue = createAction(
     const pageSize = input.pageSize ?? 50
     const from = (page - 1) * pageSize
     const to = from + pageSize - 1
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let q = (supabase as unknown as { from: (n: string) => any })
       .from('unmatched_alias_queue')
       .select(
@@ -174,6 +179,7 @@ export const approveQueueItem = createAction(
     if (!ctx.userId) throw new Error('UNAUTHENTICATED')
     const supabase = await createServerSupabaseClient()
     // 큐 조회
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: q, error: qErr } = await (supabase as unknown as { from: (n: string) => any })
       .from('unmatched_alias_queue')
       .select('*')
@@ -189,6 +195,7 @@ export const approveQueueItem = createAction(
         : q.source_sp_id
           ? { context_type: 'SP', context_id: q.source_sp_id as string }
           : { context_type: 'INTERNAL', context_id: 'AUTO' }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { error: aliasErr } = await (supabase as unknown as { from: (n: string) => any })
         .from('item_aliases')
         .upsert(
@@ -207,6 +214,7 @@ export const approveQueueItem = createAction(
     }
 
     // 큐 처리
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error: updErr } = await (supabase as unknown as { from: (n: string) => any })
       .from('unmatched_alias_queue')
       .update({
@@ -226,6 +234,7 @@ export const rejectQueueItem = createAction(
   async (input: { queue_id: number; reason?: string }, ctx) => {
     if (!ctx.userId) throw new Error('UNAUTHENTICATED')
     const supabase = await createServerSupabaseClient()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await (supabase as unknown as { from: (n: string) => any })
       .from('unmatched_alias_queue')
       .update({
@@ -245,6 +254,7 @@ export const rejectQueueItem = createAction(
 /** rawDescription 토큰 정규화 — token_dictionary canonical_form/synonyms로 치환 */
 export async function normalizeDescription(raw: string): Promise<string> {
   const supabase = createServiceRoleClient()
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: tokens } = await (supabase as unknown as { from: (n: string) => any })
     .from('token_dictionary')
     .select('token, canonical_form, synonyms, priority')
@@ -277,6 +287,7 @@ export async function enqueueUnmatched(input: {
 }): Promise<void> {
   const supabase = createServiceRoleClient()
   // 동일 description+sp PENDING 중복 방지 (unique index 의존)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (supabase as unknown as { from: (n: string) => any })
     .from('unmatched_alias_queue')
     .insert({

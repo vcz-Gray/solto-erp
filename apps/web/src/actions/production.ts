@@ -577,7 +577,7 @@ export const renderStpoPdfAction = createAction(
       ;(groupMap[ln.group_no] ||= []).push(ln)
     }
 
-    const groups = Object.entries(groupMap).map(([gNo, gLines]) => {
+    const groups = Object.entries(groupMap).map(([_gNo, gLines]) => {
       const first = gLines![0]!
       const itemMeta = first.items as
         | { common_name?: string; full_width_cm?: number | null; cutable_width_cm?: number | null; thickness_mm?: number | null }

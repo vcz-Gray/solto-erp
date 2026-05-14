@@ -9,7 +9,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useT } from '@/i18n/use-t'
-import { PageHeader, KpiCard, Button, EmptyState } from '@solto/ui'
+import { PageHeader, Button, EmptyState } from '@solto/ui'
 import { formatDate } from '@solto/shared'
 import { getItemDossier } from '@/actions/dev-quality'
 import { ArrowLeft, FileText, Palette, FlaskConical, BookOpen, Package, Send } from 'lucide-react'

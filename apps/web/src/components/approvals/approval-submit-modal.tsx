@@ -90,7 +90,6 @@ export function ApprovalSubmitModal({
         if (!lineId) return
         const line = lines.find((l) => String(l.line_id) === lineId)
         if (!line) return
-        const userIds = line.steps.map((s) => s.approver_user_id)
         const r = await searchOrgUsers({})
         const all = r.success ? (r.data as OrgUser[]) : []
         const ordered = line.steps

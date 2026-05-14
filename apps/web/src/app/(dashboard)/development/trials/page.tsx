@@ -114,7 +114,6 @@ export default function TrialsPage() {
         header: t('col_swatch', 'Swatch'),
         cell: ({ row }) =>
           row.original.swatch_image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={row.original.swatch_image_url}
               alt="swatch"

@@ -46,6 +46,7 @@ export const getMyNotifications = createAction(
     const pageSize = input.pageSize ?? Math.min(input.limit ?? 20, 100)
     const from = (page - 1) * pageSize
     const to = from + pageSize - 1
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let q = (supabase as unknown as { from: (n: string) => any })
       .from('notifications')
       .select('*', { count: 'exact' })
@@ -56,6 +57,7 @@ export const getMyNotifications = createAction(
     if (input.type) q = q.eq('type', input.type)
     const { data, error, count } = await q
     if (error) throw error
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { count: unreadCount } = await (supabase as unknown as { from: (n: string) => any })
       .from('notifications')
       .select('id', { count: 'exact', head: true })
@@ -77,6 +79,7 @@ export const markNotificationRead = createAction(
   async (input: { id: string }, ctx) => {
     if (!ctx.userId) throw new Error('UNAUTHENTICATED')
     const supabase = await createServerSupabaseClient()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await (supabase as unknown as { from: (n: string) => any })
       .from('notifications')
       .update({ is_read: true, read_at: new Date().toISOString() })
@@ -93,6 +96,7 @@ export const markAllNotificationsRead = createAction(
   async (_input: Record<string, never>, ctx) => {
     if (!ctx.userId) throw new Error('UNAUTHENTICATED')
     const supabase = await createServerSupabaseClient()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await (supabase as unknown as { from: (n: string) => any })
       .from('notifications')
       .update({ is_read: true, read_at: new Date().toISOString() })

@@ -15,6 +15,7 @@ export const listRowLabels = createAction(
   async (input: { table_name: string; record_ids: string[] }) => {
     if (input.record_ids.length === 0) return {}
     const supabase = await createServerSupabaseClient()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await (supabase as unknown as { from: (n: string) => any })
       .from('user_row_labels')
       .select('record_id, color, note')
@@ -43,6 +44,7 @@ export const setRowLabel = createAction(
     if (!ctx.userId) throw new Error('UNAUTHENTICATED')
     const supabase = await createServerSupabaseClient()
     if (!input.color) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { error } = await (supabase as unknown as { from: (n: string) => any })
         .from('user_row_labels')
         .delete()
@@ -52,6 +54,7 @@ export const setRowLabel = createAction(
       if (error) throw error
       return { ok: true, removed: true }
     }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await (supabase as unknown as { from: (n: string) => any })
       .from('user_row_labels')
       .upsert(

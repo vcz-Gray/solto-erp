@@ -65,9 +65,6 @@ const INCOTERMS = [
     { code: 'DAP', label: 'DAP' },
 ]
 
-const DEFAULT_LEGAL_REMARK_6 =
-    'NON PHTHALATE 작업 요망' // 6번 디폴트
-
 interface Props {
     open: boolean
     onClose: () => void
