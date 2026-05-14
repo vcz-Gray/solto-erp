@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useT } from '@/i18n/use-t'
-import { PageHeader, Button, KpiCard } from '@solto/ui'
+import { PageHeader, Button, KpiCard, DateInput} from '@solto/ui'
 import { ArrowLeft, Send, X, FileDown, Loader2 } from 'lucide-react'
 import { formatCurrency, formatDate } from '@solto/shared'
 import {
@@ -451,7 +451,7 @@ function SixteenBoxGrid({
             if (!r.success) throw new Error(r.error.message)
         },
         onSuccess: () => {
-            toast.success('저장됨')
+            toast.success('Saved')
             onSaved()
         },
         onError: (e: Error) => toast.error(e.message),
@@ -589,10 +589,9 @@ function SixteenBoxGrid({
                 </div>
                 <div className={`${SECTION} p-3`}>
                     <BoxLabel n={7} text="Sailing on or about" />
-                    <input
-                        type="date"
+                    <DateInput
                         value={sailingDate}
-                        onChange={(e) => setSailingDate(e.target.value)}
+                        onChange={(v) => setSailingDate(v)}
                         className="erp-select w-full text-sm"
                         disabled={locked}
                     />
@@ -747,10 +746,9 @@ function SixteenBoxGrid({
                     </div>
                     <div>
                         <label className="text-xs">결제 기한</label>
-                        <input
-                            type="date"
+                        <DateInput
                             value={dueDate}
-                            onChange={(e) => setDueDate(e.target.value)}
+                            onChange={(v) => setDueDate(v)}
                             className="erp-select w-full"
                             disabled={locked}
                         />

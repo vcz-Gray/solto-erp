@@ -10,7 +10,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Loader2, ArrowLeft, ArrowRight, Mail, FileDown } from 'lucide-react'
-import { Modal, Button } from '@solto/ui'
+import { Modal, Button, ErpDataTable, type ErpColumnDef } from '@solto/ui'
 import { useT } from '@/i18n/use-t'
 import { formatCurrency } from '@solto/shared'
 import { getUnissuedOrders, createPi, renderPiPdfAndUpload, sendPiEmail, getPiPdfUrl } from '@/actions/invoices'
@@ -23,6 +23,8 @@ export default function PiCreatePage() {
 
   const [step, setStep] = useState<1 | 2>(1)
   const [selected, setSelected] = useState<Set<string>>(new Set(initialOrderIds))
+  const [piStatus, setPiStatus] = useState<'FIRM' | 'TENTATIVE'>('FIRM')
+  const [allowPending, setAllowPending] = useState(false)
   const [createdInvoiceId, setCreatedInvoiceId] = useState<string | null>(null)
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
 
@@ -62,6 +64,8 @@ export default function PiCreatePage() {
         sp_id: o.sp_id!,
         brand: o.brand,
         order_ids: selectedOrders.map((o) => o.order_id),
+        pi_status: piStatus,
+        allow_pending: allowPending,
       })
       if (!r.success) throw new Error(r.error.message)
       return r.data
@@ -126,7 +130,7 @@ export default function PiCreatePage() {
   // ─── Step 1: 대상 선택 ───
   if (step === 1) {
     return (
-      <div className="p-6 max-w-6xl mx-auto space-y-4">
+      <div className="p-6 max-w-6xl mx-auto w-full space-y-4 flex flex-col flex-1 min-h-0">
         <div className="flex items-center gap-2">
           <Button variant="ghost" onClick={() => router.push('/pi')}>
             <ArrowLeft /> {t('back', 'Back')}
@@ -145,90 +149,138 @@ export default function PiCreatePage() {
           </div>
         )}
 
-        <div className="card-elevated">
-          {isLoading ? (
-            <div className="p-8 text-center"><Loader2 className="h-5 w-5 animate-spin inline" /></div>
-          ) : (
-            <table className="w-full text-sm">
-              <thead className="bg-muted/30">
-                <tr>
-                  <th className="p-2 text-left">
+        <ErpDataTable
+          isLoading={isLoading}
+          fitToViewport
+          data={orders ?? []}
+          columns={
+            [
+              {
+                id: '__pick',
+                header: () => {
+                  const total = (orders ?? []).length
+                  const allChecked = total > 0 && selected.size === total
+                  return (
                     <input
                       type="checkbox"
-                      checked={selected.size > 0 && selected.size === (orders?.length ?? 0)}
+                      checked={allChecked}
                       onChange={(e) => {
                         if (e.target.checked) setSelected(new Set((orders ?? []).map((o) => o.order_id)))
                         else setSelected(new Set())
                       }}
                     />
-                  </th>
-                  <th className="p-2 text-left">{t('col_order', 'Order')}</th>
-                  <th className="p-2 text-left">{t('col_brand', 'Brand')}</th>
-                  <th className="p-2 text-left">{t('col_sp', 'SP')}</th>
-                  <th className="p-2 text-left">{t('col_item', 'Item')}</th>
-                  <th className="p-2 text-left">{t('col_color', 'Color')}</th>
-                  <th className="p-2 text-right">{t('col_qty', 'Qty')}</th>
-                  <th className="p-2 text-right">{t('col_price', 'Price')}</th>
-                  <th className="p-2 text-left">{t('col_warn', '⚠')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(orders ?? []).map((o) => {
-                  const checked = selected.has(o.order_id)
-                  return (
-                    <tr
-                      key={o.order_id}
-                      className={`border-b hover:bg-muted/40 ${checked ? 'bg-primary/5' : ''}`}
-                    >
-                      <td className="p-2">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            const next = new Set(selected)
-                            if (e.target.checked) next.add(o.order_id)
-                            else next.delete(o.order_id)
-                            setSelected(next)
-                          }}
-                        />
-                      </td>
-                      <td className="p-2 font-mono text-xs">{o.order_id}</td>
-                      <td className="p-2">{o.brand}</td>
-                      <td className="p-2">{o.sp_name ?? o.sp_id}</td>
-                      <td className="p-2">{o.item_name ?? o.item_id}</td>
-                      <td className="p-2 text-xs">{o.color_name ?? '-'}</td>
-                      <td className="p-2 text-right cell-mono">{Number(o.order_qty_m).toLocaleString()}</td>
-                      <td className="p-2 text-right cell-mono">
-                        {o.selling_price != null
-                          ? formatCurrency(Number(o.selling_price), (o.selling_currency ?? 'USD') as 'USD' | 'KRW')
-                          : '-'}
-                      </td>
-                      <td className="p-2">
-                        {o.warning_expired ? (
-                          <span
-                            className="badge-status badge-red text-[10px]"
-                            title={`STD 승인일 4년 초과 (재승인 필요) — ${o.std_approval_date ?? ''}`}
-                          >
-                            STD 만료
-                          </span>
-                        ) : o.warning_pending ? (
-                          <span
-                            className="badge-status badge-yellow text-[10px]"
-                            title="STD APPROVED 없음 — 개발 PENDING"
-                          >
-                            STD 미컨펌
-                          </span>
-                        ) : (
-                          <span className="text-success text-xs" title="STD APPROVED">✓</span>
-                        )}
-                      </td>
-                    </tr>
                   )
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
+                },
+                cell: ({ row }) => {
+                  const checked = selected.has(row.original.order_id)
+                  return (
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        const next = new Set(selected)
+                        if (e.target.checked) next.add(row.original.order_id)
+                        else next.delete(row.original.order_id)
+                        setSelected(next)
+                      }}
+                    />
+                  )
+                },
+                meta: { label: '', sticky: 'left', width: '44px', align: 'center' },
+              },
+              {
+                id: 'order_id',
+                accessorKey: 'order_id',
+                header: t('col_order', 'Order'),
+                cell: ({ getValue }) => <span className="text-xs font-mono">{String(getValue())}</span>,
+                meta: { label: t('col_order', 'Order'), sticky: 'left', width: '160px' },
+              },
+              {
+                id: 'brand',
+                accessorKey: 'brand',
+                header: t('col_brand', 'Brand'),
+                cell: ({ getValue }) => <span className="text-xs">{String(getValue())}</span>,
+                meta: { label: t('col_brand', 'Brand'), align: 'center', width: '80px' },
+              },
+              {
+                id: 'sp_name',
+                accessorFn: (o) => o.sp_name ?? o.sp_id ?? '',
+                header: t('col_sp', 'SP'),
+                cell: ({ row }) => <span className="text-xs">{row.original.sp_name ?? row.original.sp_id}</span>,
+                meta: { label: t('col_sp', 'SP'), width: '160px' },
+              },
+              {
+                id: 'item_name',
+                accessorFn: (o) => o.item_name ?? o.item_id ?? '',
+                header: t('col_item', 'Item'),
+                cell: ({ row }) => <span className="text-xs">{row.original.item_name ?? row.original.item_id}</span>,
+                meta: { label: t('col_item', 'Item'), width: '180px' },
+              },
+              {
+                id: 'color_name',
+                accessorKey: 'color_name',
+                header: t('col_color', 'Color'),
+                cell: ({ getValue }) => <span className="text-xs">{String(getValue() ?? '-')}</span>,
+                meta: { label: t('col_color', 'Color'), width: '120px' },
+              },
+              {
+                id: 'order_qty_m',
+                accessorKey: 'order_qty_m',
+                header: t('col_qty', 'Qty'),
+                cell: ({ getValue }) => <span className="cell-mono text-xs">{Number(getValue()).toLocaleString()}</span>,
+                meta: { label: t('col_qty', 'Qty'), align: 'right', width: '80px' },
+              },
+              {
+                id: 'selling_price',
+                accessorKey: 'selling_price',
+                header: t('col_price', 'Price'),
+                cell: ({ row }) => (
+                  <span className="cell-mono text-xs">
+                    {row.original.selling_price != null
+                      ? formatCurrency(Number(row.original.selling_price), (row.original.selling_currency ?? 'USD') as 'USD' | 'KRW')
+                      : '-'}
+                  </span>
+                ),
+                meta: { label: t('col_price', 'Price'), align: 'right', width: '100px' },
+              },
+              {
+                id: 'std_warning',
+                header: t('col_warn', 'STD'),
+                cell: ({ row }) => {
+                  const o = row.original
+                  if (o.warning_expired) {
+                    return (
+                      <span
+                        className="badge-status badge-red text-[10px]"
+                        title={`STD expired (re-approval needed) — ${o.std_approval_date ?? ''}`}
+                      >
+                        STD expired
+                      </span>
+                    )
+                  }
+                  if (o.warning_pending) {
+                    return (
+                      <span
+                        className="badge-status badge-yellow text-[10px]"
+                        title="No STD APPROVED — Development PENDING"
+                      >
+                        STD pending
+                      </span>
+                    )
+                  }
+                  return <span className="text-success text-xs" title="STD APPROVED">✓</span>
+                },
+                meta: { label: t('col_warn', 'STD'), align: 'center', width: '110px' },
+              },
+            ] satisfies ErpColumnDef<NonNullable<typeof orders>[number]>[]
+          }
+          getRowId={(o) => o.order_id}
+          pagination="virtual"
+          rowHeight={32}
+          enableExcelExport
+          excelFilename="unissued-orders"
+          emptyState={{ title: t('empty_unissued', 'No unissued orders') }}
+        />
 
         <div className="sticky bottom-0 -mx-6 px-6 py-3 bg-card border-t flex items-center justify-between">
           <div className="text-sm">
@@ -239,6 +291,35 @@ export default function PiCreatePage() {
             <span className="font-mono font-bold">
               {totalQty.toLocaleString()}m / {formatCurrency(totalAmt, (currency as 'USD' | 'KRW') ?? 'USD')}
             </span>
+          </div>
+          <div className="flex items-center gap-3 text-sm">
+            <span className="text-muted-foreground">{t('pi_status', 'PI Status')}:</span>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="radio"
+                name="pi_status"
+                checked={piStatus === 'FIRM'}
+                onChange={() => setPiStatus('FIRM')}
+              />
+              <span>FIRM</span>
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="radio"
+                name="pi_status"
+                checked={piStatus === 'TENTATIVE'}
+                onChange={() => setPiStatus('TENTATIVE')}
+              />
+              <span>TENTATIVE</span>
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer ml-3" title="STD 미컨펌/만료 오더도 강제 발행">
+              <input
+                type="checkbox"
+                checked={allowPending}
+                onChange={(e) => setAllowPending(e.target.checked)}
+              />
+              <span className="text-warning">{t('allow_pending', 'Force issue (STD bypass)')}</span>
+            </label>
           </div>
           <Button
             onClick={() => createMut.mutate()}
@@ -254,7 +335,7 @@ export default function PiCreatePage() {
 
   // ─── Step 2: 미리보기 ───
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-4">
+    <div className="p-6 max-w-6xl mx-auto w-full space-y-4 flex-1 min-h-0 overflow-y-auto">
       <div className="flex items-center gap-2">
         <Button variant="ghost" onClick={() => setStep(1)}>
           <ArrowLeft /> {t('back', 'Back')}

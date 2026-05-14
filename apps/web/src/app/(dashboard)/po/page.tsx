@@ -9,10 +9,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useQueryState, parseAsString } from 'nuqs'
-import { ErpDataTable, type ErpColumnDef, PageHeader, KpiCard, RowActionButton } from '@solto/ui'
+import { ErpDataTable, type ErpColumnDef, PageHeader, RowActionButton, DateInput } from '@solto/ui'
 import { useT } from '@/i18n/use-t'
 import { formatDateTime } from '@solto/shared'
-import { getPoFiles, getPoStatusCounts, retryParse, cancelPo, deletePo, type PoFileRow } from '@/actions/po'
+import { getPoFiles, retryParse, cancelPo, deletePo, type PoFileRow } from '@/actions/po'
 import { PoUploadButton } from '@/components/po/upload-button'
 import { GmailSyncButton } from '@/components/po/gmail-sync-button'
 import { PoStatusBadge } from '@/components/po/status-badge'
@@ -46,19 +46,9 @@ export default function PoPage() {
     },
   })
 
-  const { data: counts } = useQuery({
-    queryKey: ['po-counts'],
-    queryFn: async () => {
-      const r = await getPoStatusCounts({})
-      if (!r.success) return { PENDING: 0, PARSING: 0, PARSED: 0, CONFIRMED: 0, FAILED: 0 }
-      return r.data
-    },
-    staleTime: 30_000,
-  })
-
   const items = data?.items ?? []
 
-  // Realtime — po_files 변경 시 invalidate
+  // Realtime — po_files 변경 시 invalidate (전역 토스트는 NotificationsBell에서 처리)
   useEffect(() => {
     const sb = createBrowserSupabaseClient()
     const ch = sb
@@ -148,7 +138,7 @@ export default function PoPage() {
                 <RowActionButton
                   icon={RefreshCw}
                   tone="info"
-                  label={t('retry_parse', 'Retry parse')}
+                  label={t('retry_parse', 'Re-analyze')}
                   onClick={(e) => {
                     e.stopPropagation()
                     void handleRetry(r.po_file_id)
@@ -194,18 +184,36 @@ export default function PoPage() {
             )}
           </div>
         ),
-        meta: { label: t('col_status', 'Status'), sticky: 'left', width: '140px', align: 'center' },
+        meta: { label: t('col_status', 'Status'), sticky: 'left', width: '90px', align: 'center' },
       },
       {
-        id: 'received_at',
-        accessorKey: 'received_at',
-        header: t('col_received', 'Received'),
+        id: 'po_date',
+        accessorKey: 'po_date',
+        header: t('col_po_date', 'PO Date'),
+        cell: ({ row }) => (
+          <span className="cell-mono text-xs">{row.original.po_date ?? '-'}</span>
+        ),
+        meta: { label: t('col_po_date', 'PO Date'), sticky: 'left', width: '100px' },
+      },
+      {
+        id: 'po_number',
+        accessorKey: 'po_number',
+        header: t('col_po_number', 'PO #'),
+        cell: ({ row }) => (
+          <span className="text-xs font-mono">{row.original.po_number ?? '-'}</span>
+        ),
+        meta: { label: t('col_po_number', 'PO #'), sticky: 'left', width: '150px' },
+      },
+      {
+        id: 'created_at',
+        accessorKey: 'created_at',
+        header: t('col_uploaded', 'Uploaded'),
         cell: ({ row }) => (
           <span className="cell-mono text-xs">
-            {row.original.received_at ? formatDateTime(row.original.received_at) : '-'}
+            {row.original.created_at ? formatDateTime(row.original.created_at) : '-'}
           </span>
         ),
-        meta: { label: t('col_received', 'Received'), width: '140px' },
+        meta: { label: t('col_uploaded', 'Uploaded'), width: '140px' },
       },
       {
         id: 'sp_name',
@@ -224,8 +232,12 @@ export default function PoPage() {
         id: 'original_filename',
         accessorKey: 'original_filename',
         header: t('col_filename', 'Filename'),
-        cell: ({ row }) => <span className="text-xs font-mono">{row.original.original_filename}</span>,
-        meta: { label: t('col_filename', 'Filename'), width: '320px' },
+        cell: ({ row }) => (
+          <span className="text-xs font-mono truncate" title={row.original.original_filename}>
+            {row.original.original_filename}
+          </span>
+        ),
+        meta: { label: t('col_filename', 'Filename'), width: '240px' },
       },
       {
         id: 'file_format',
@@ -235,61 +247,30 @@ export default function PoPage() {
         meta: { label: t('col_format', 'Format'), align: 'center', width: '70px' },
       },
       {
-        id: 'line_count',
-        accessorKey: 'line_count',
-        header: t('col_lines', 'Lines'),
-        cell: ({ getValue }) => {
-          const v = getValue() as number | null
-          return <span className="cell-mono">{v == null ? '-' : v}</span>
-        },
-        meta: { label: t('col_lines', 'Lines'), align: 'right', width: '70px' },
-      },
-      {
-        id: 'parse_method',
-        accessorKey: 'parse_method',
-        header: t('col_parse_method', 'Method'),
-        cell: ({ getValue }) => {
-          const v = getValue() as string | null
-          return <span className="text-xs">{v ?? '-'}</span>
-        },
-        meta: { label: t('col_parse_method', 'Method'), align: 'center', width: '90px' },
-      },
-      {
-        id: 'parse_confidence',
-        accessorKey: 'parse_confidence',
-        header: t('col_confidence', 'Confidence'),
-        cell: ({ getValue }) => {
-          const v = getValue() as number | null
-          if (v == null) return <span className="text-muted-foreground">-</span>
-          const pct = Math.round(v * 100)
-          const cls = pct >= 85 ? 'text-success' : pct >= 70 ? 'text-warning' : 'text-danger'
-          return <span className={`cell-mono ${cls}`}>{pct}%</span>
-        },
-        meta: { label: t('col_confidence', 'Confidence'), align: 'right', width: '90px' },
-      },
-      {
         id: 'source',
         accessorKey: 'source',
         header: t('col_source', 'Source'),
         cell: ({ row }) => (
           <span className="text-xs">
             {row.original.source === 'GMAIL'
-              ? '📧 Gmail'
+              ? t('source_gmail', 'Gmail')
               : row.original.source === 'MANUAL_UPLOAD'
-                ? '⬆️ Manual'
+                ? t('source_manual', 'Manual')
                 : (row.original.source ?? '-')}
           </span>
         ),
-        meta: { label: t('col_source', 'Source'), align: 'center', width: '110px' },
+        meta: { label: t('col_source', 'Source'), align: 'center', width: '90px' },
       },
       {
         id: 'sender_email',
         accessorKey: 'sender_email',
         header: t('col_sender', 'From'),
         cell: ({ getValue }) => (
-          <span className="text-xs text-muted-foreground">{(getValue() as string | null) ?? '-'}</span>
+          <span className="text-xs text-muted-foreground truncate" title={(getValue() as string | null) ?? ''}>
+            {(getValue() as string | null) ?? '-'}
+          </span>
         ),
-        meta: { label: t('col_sender', 'From'), width: '180px' },
+        meta: { label: t('col_sender', 'From'), width: '160px' },
       },
       {
         id: 'error_message',
@@ -311,7 +292,7 @@ export default function PoPage() {
   )
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-6 space-y-6 flex flex-col flex-1 min-h-0">
       <PageHeader
         title={t('title', 'PO Management')}
         actions={
@@ -322,15 +303,9 @@ export default function PoPage() {
         }
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <KpiCard label={t('label_pending', 'Pending')} value={(counts?.PENDING ?? 0).toLocaleString()} tone="warning" />
-        <KpiCard label={t('label_parsing', 'Parsing')} value={(counts?.PARSING ?? 0).toLocaleString()} tone="info" />
-        <KpiCard label={t('label_parsed', 'Parsed')} value={(counts?.PARSED ?? 0).toLocaleString()} tone="success" />
-        <KpiCard label={t('label_confirmed', 'Confirmed')} value={(counts?.CONFIRMED ?? 0).toLocaleString()} tone="success" />
-        <KpiCard label={t('label_failed', 'Failed')} value={(counts?.FAILED ?? 0).toLocaleString()} tone="danger" />
-      </div>
-
       <ErpDataTable
+        isLoading={isLoading}
+        fitToViewport
         data={items}
         columns={columns}
         getRowId={(p) => p.po_file_id}
@@ -352,7 +327,7 @@ export default function PoPage() {
               rows[0] && setLogTarget({ id: rows[0].po_file_id, filename: rows[0].original_filename }),
           },
           {
-            label: t('retry_parse', 'Retry parse'),
+            label: t('retry_parse', 'Re-analyze'),
             enabled: (rows) =>
               rows[0]?.status === 'FAILED' || rows[0]?.status === 'PENDING' || rows[0]?.status === 'CANCELLED',
             onClick: (rows) => rows[0] && void handleRetry(rows[0].po_file_id),
@@ -379,23 +354,21 @@ export default function PoPage() {
             >
               <option value="all">{t('filter_all_status', 'All status')}</option>
               <option value="PENDING">{t('status_pending', 'Pending')}</option>
-              <option value="PARSING">{t('status_parsing', 'Parsing')}</option>
-              <option value="PARSED">{t('status_parsed', 'Parsed')}</option>
+              <option value="PARSING">{t('status_parsing', 'AI analyzing')}</option>
+              <option value="PARSED">{t('status_parsed', 'Needs confirm')}</option>
               <option value="CONFIRMED">{t('status_confirmed', 'Confirmed')}</option>
               <option value="FAILED">{t('status_failed', 'Failed')}</option>
               <option value="CANCELLED">{t('status_cancelled', 'Cancelled')}</option>
             </select>
-            <input
-              type="date"
+            <DateInput
               value={dateFrom ?? ''}
-              onChange={(e) => setDateFrom(e.target.value || null)}
+              onChange={(v) => setDateFrom(v || null)}
               className="erp-select"
               title={t('date_from', 'From')}
             />
-            <input
-              type="date"
+            <DateInput
               value={dateTo ?? ''}
-              onChange={(e) => setDateTo(e.target.value || null)}
+              onChange={(v) => setDateTo(v || null)}
               className="erp-select"
               title={t('date_to', 'To')}
             />

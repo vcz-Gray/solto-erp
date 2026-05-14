@@ -135,9 +135,9 @@ export function ApprovalSubmitModal({
 
     const submit = useMutation({
         mutationFn: async () => {
-            if (steps.length === 0) throw new Error('단계를 1개 이상 추가하세요')
+            if (steps.length === 0) throw new Error('Add at least one step')
             if (!steps.some((s) => s.step_type === 'APPROVE'))
-                throw new Error('APPROVE 단계가 1개 이상 필요합니다')
+                throw new Error('At least one APPROVE step required')
             const r = await submitApproval({
                 target_type: targetType,
                 target_id: targetId,
@@ -161,8 +161,8 @@ export function ApprovalSubmitModal({
 
     const savePreset = useMutation({
         mutationFn: async () => {
-            if (!presetName) throw new Error('프리셋 이름을 입력하세요')
-            if (steps.length === 0) throw new Error('단계가 비어있습니다')
+            if (!presetName) throw new Error('Enter preset name')
+            if (steps.length === 0) throw new Error('Steps are empty')
             const r = await savePersonalApprovalLine({
                 name: presetName,
                 target_type: targetType,

@@ -291,6 +291,7 @@ export default function InvoicePage() {
                 />
             ) : (
                 <ErpDataTable
+                isLoading={isLoading}
                     data={rows}
                     columns={columns}
                     getRowId={(r) => r.invoice_id}

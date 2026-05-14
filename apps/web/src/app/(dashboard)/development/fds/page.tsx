@@ -176,6 +176,7 @@ export default function FdsPage() {
                 />
             ) : (
                 <ErpDataTable
+                isLoading={isLoading}
                     data={rows}
                     columns={columns}
                     getRowId={(r) => String(r.fds_id)}

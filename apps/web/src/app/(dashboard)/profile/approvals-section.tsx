@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useT } from '@/i18n/use-t'
-import { Button, Modal } from '@solto/ui'
+import { Button, Modal, DateInput} from '@solto/ui'
 import { Upload, Plus, Trash2, X } from 'lucide-react'
 import { formatDate } from '@solto/shared'
 import { createClient as createBrowserSupabaseClient } from '@solto/supabase/client'
@@ -55,12 +55,12 @@ function SignatureBlock({ t }: { t: ReturnType<typeof useT> }) {
 
     const upload = useMutation({
         mutationFn: async (file: File) => {
-            if (!file.type.startsWith('image/')) throw new Error('이미지 파일만 가능합니다')
-            if (file.size > 2 * 1024 * 1024) throw new Error('2MB 이하만 가능합니다')
+            if (!file.type.startsWith('image/')) throw new Error('Image files only')
+            if (file.size > 2 * 1024 * 1024) throw new Error('Max 2MB')
 
             const supabase = createBrowserSupabaseClient()
             const { data: { user } } = await supabase.auth.getUser()
-            if (!user) throw new Error('인증 정보가 없습니다')
+            if (!user) throw new Error('Not authenticated')
 
             const ext = file.name.split('.').pop() ?? 'png'
             const path = `${user.id}/${Date.now()}.${ext}`
@@ -290,8 +290,8 @@ function DelegationModal({
 
     const save = useMutation({
         mutationFn: async () => {
-            if (!delegateId) throw new Error('대결자를 선택하세요')
-            if (!end) throw new Error('종료일을 입력하세요')
+            if (!delegateId) throw new Error('Select delegate')
+            if (!end) throw new Error('Enter end date')
             const r = await setDelegation({
                 delegate_id: delegateId,
                 start_date: start,
@@ -353,19 +353,17 @@ function DelegationModal({
                 <div className="grid grid-cols-2 gap-3">
                     <div>
                         <label className="text-sm">{t('field_start', '시작일')}</label>
-                        <input
-                            type="date"
+                        <DateInput
                             value={start}
-                            onChange={(e) => setStart(e.target.value)}
+                            onChange={(v) => setStart(v)}
                             className="erp-select w-full"
                         />
                     </div>
                     <div>
                         <label className="text-sm">{t('field_end', '종료일')}</label>
-                        <input
-                            type="date"
+                        <DateInput
                             value={end}
-                            onChange={(e) => setEnd(e.target.value)}
+                            onChange={(v) => setEnd(v)}
                             className="erp-select w-full"
                         />
                     </div>

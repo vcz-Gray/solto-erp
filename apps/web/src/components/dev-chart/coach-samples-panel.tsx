@@ -252,6 +252,7 @@ export function CoachSamplesPanel() {
         <p className="text-sm text-muted-foreground">{t('loading', 'Loading...')}</p>
       ) : (
         <ErpDataTable
+          isLoading={samplesQ.isLoading}
           data={rows}
           columns={columns}
           getRowId={(r) => String(r.sample_id)}

@@ -10,11 +10,11 @@
  */
 
 import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useT } from '@/i18n/use-t';
-import { Modal, Button } from '@solto/ui';
+import { Modal, Button, DateInput } from '@solto/ui';
 import {
     createPriceList,
     upsertPriceListItem,
@@ -59,6 +59,7 @@ export function PriceRegisterModal({
 
     const {
         register,
+        control,
         handleSubmit,
         reset,
         watch,
@@ -213,20 +214,33 @@ export function PriceRegisterModal({
                                     <label className="text-sm">
                                         {t('field_valid_from', 'Valid from')} *
                                     </label>
-                                    <input
-                                        type="date"
-                                        {...register('valid_from', { required: true })}
-                                        className="erp-select w-full"
+                                    <Controller
+                                        control={control}
+                                        name="valid_from"
+                                        rules={{ required: true }}
+                                        render={({ field }) => (
+                                            <DateInput
+                                                value={field.value ?? ''}
+                                                onChange={(v) => field.onChange(v)}
+                                                className="w-full"
+                                            />
+                                        )}
                                     />
                                 </div>
                                 <div>
                                     <label className="text-sm">
                                         {t('field_valid_to', 'Valid to')}
                                     </label>
-                                    <input
-                                        type="date"
-                                        {...register('valid_to')}
-                                        className="erp-select w-full"
+                                    <Controller
+                                        control={control}
+                                        name="valid_to"
+                                        render={({ field }) => (
+                                            <DateInput
+                                                value={field.value ?? ''}
+                                                onChange={(v) => field.onChange(v)}
+                                                className="w-full"
+                                            />
+                                        )}
                                     />
                                 </div>
                             </div>

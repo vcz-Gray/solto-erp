@@ -11,8 +11,7 @@ import {
     Button,
     Modal,
     SlideOutPanel,
-    EmptyState,
-} from '@solto/ui'
+    EmptyState, DateInput} from '@solto/ui'
 import { Plus, FileText } from 'lucide-react'
 import { formatDate } from '@solto/shared'
 import { getPdtList, upsertPdt, getPdtLogs, appendPdtLog } from '@/actions/dev-quality'
@@ -247,6 +246,7 @@ export default function PdtFollowingPage() {
                 />
             ) : (
                 <ErpDataTable
+                isLoading={isLoading}
                     data={rows}
                     columns={columns}
                     getRowId={(r) => String(r.pdt_id)}
@@ -530,10 +530,9 @@ function PdtLogPanel({ pdtId, onClose }: { pdtId: number | null; onClose: () => 
                 <div className="border rounded-md p-3 bg-muted/30 space-y-2">
                     <p className="text-sm font-semibold">{t('add_log', 'Add log entry')}</p>
                     <div className="grid grid-cols-2 gap-2">
-                        <input
-                            type="date"
+                        <DateInput
                             value={logDate}
-                            onChange={(e) => setLogDate(e.target.value)}
+                            onChange={(v) => setLogDate(v)}
                             className="erp-select w-full text-sm"
                         />
                         <input

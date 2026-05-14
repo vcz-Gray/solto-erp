@@ -10,6 +10,7 @@ export * from './components/erp';
 // shadcn/ui core components
 export { Button, buttonVariants, type ButtonProps } from './components/ui/button';
 export { Input, type InputProps } from './components/ui/input';
+export { DateInput, type DateInputProps } from './components/ui/date-input';
 export { Label } from './components/ui/label';
 export {
     Select,
@@ -193,6 +194,12 @@ export {
     type BulkAction,
     type UserContext,
 } from './components/data-table/erp-data-table';
+export {
+    type AggregationType,
+    type AggregationOption,
+    AGGREGATION_OPTIONS,
+    computeAggregation,
+} from './components/data-table/aggregations';
 export { VirtualDataTable } from './components/data-table/virtual-data-table';
 export {
     ChangeHistoryPanel,

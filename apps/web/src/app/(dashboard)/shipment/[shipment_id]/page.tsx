@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { useT } from '@/i18n/use-t'
-import { PageHeader, Button, KpiCard, ErpTabs } from '@solto/ui'
+import { PageHeader, Button, KpiCard, ErpTabs, DateInput} from '@solto/ui'
 import { ArrowLeft, Truck, Check, X } from 'lucide-react'
 import { formatDate, formatNumber } from '@solto/shared'
 import {
@@ -484,19 +484,17 @@ function LogisticsForm({
             <div className="grid grid-cols-3 gap-4">
                 <div>
                     <label className="text-sm">ETD</label>
-                    <input
-                        type="date"
+                    <DateInput
                         value={etd}
-                        onChange={(e) => setEtd(e.target.value)}
+                        onChange={(v) => setEtd(v)}
                         className="erp-select w-full"
                     />
                 </div>
                 <div>
                     <label className="text-sm">ETA</label>
-                    <input
-                        type="date"
+                    <DateInput
                         value={eta}
-                        onChange={(e) => setEta(e.target.value)}
+                        onChange={(v) => setEta(v)}
                         className="erp-select w-full"
                     />
                 </div>

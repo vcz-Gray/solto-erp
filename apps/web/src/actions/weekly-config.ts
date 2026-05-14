@@ -9,6 +9,8 @@ export interface WeeklyViewConfigInput {
   columnOrder: string[]
   visibleColumns: string[]
   customColumns: Array<{ key: string; label: string; group: string }>
+  pinnedColumns?: string[]
+  columnAggregations?: Record<string, string>
 }
 
 export const getWeeklyViewConfig = createAction(
@@ -56,6 +58,8 @@ export const saveWeeklyViewState = createAction(
         column_order: input.columnOrder as Json,
         visible_columns: input.visibleColumns as Json,
         custom_columns: input.customColumns as Json,
+        pinned_columns: (input.pinnedColumns ?? []) as Json,
+        column_aggregations: (input.columnAggregations ?? {}) as Json,
         updated_at: new Date().toISOString(),
       })
       .select()
@@ -90,6 +94,8 @@ export const saveWeeklyPreset = createAction(
         column_order: input.columnOrder as Json,
         visible_columns: input.visibleColumns as Json,
         custom_columns: input.customColumns as Json,
+        pinned_columns: (input.pinnedColumns ?? []) as Json,
+        column_aggregations: (input.columnAggregations ?? {}) as Json,
         is_default: input.isDefault ?? false,
       })
       .select()

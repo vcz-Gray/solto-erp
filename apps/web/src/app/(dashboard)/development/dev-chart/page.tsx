@@ -11,8 +11,7 @@ import {
     Button,
     Modal,
     SlideOutPanel,
-    EmptyState,
-} from '@solto/ui'
+    EmptyState, DateInput} from '@solto/ui'
 import { Plus } from 'lucide-react'
 import { formatDate } from '@solto/shared'
 import { getDevCharts, getDevTrials, upsertDevChart, addTrial } from '@/actions/dev-quality'
@@ -471,10 +470,9 @@ function DevEditModal({
                 <div className="grid grid-cols-2 gap-4">
                     <div>
                         <label className="text-sm">{t('field_request_date', 'Request date')} *</label>
-                        <input
-                            type="date"
+                        <DateInput
                             value={requestDate}
-                            onChange={(e) => setRequestDate(e.target.value)}
+                            onChange={(v) => setRequestDate(v)}
                             className="erp-select w-full"
                         />
                     </div>
@@ -758,10 +756,9 @@ function AddTrialForm({
             <div className="grid grid-cols-2 gap-3">
                 <div>
                     <label className="text-xs">{t('field_submit_date', 'Submit date')}</label>
-                    <input
-                        type="date"
+                    <DateInput
                         value={submitDate}
-                        onChange={(e) => setSubmitDate(e.target.value)}
+                        onChange={(v) => setSubmitDate(v)}
                         className="erp-select w-full"
                     />
                 </div>

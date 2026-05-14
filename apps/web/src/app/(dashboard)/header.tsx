@@ -10,10 +10,11 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@solto/supabase/client';
-import { Bell, Users, Megaphone, User, LogOut, Settings, ChevronDown } from 'lucide-react';
+import { Users, Megaphone, User, LogOut, Settings, ChevronDown } from 'lucide-react';
 import { Breadcrumb } from '@/components/breadcrumb';
 import { useT } from '@/i18n/use-t';
 import { LanguageSwitcher } from '@/components/language-switcher';
+import { NotificationsBell } from '@/components/notifications/notifications-bell';
 
 interface HeaderProps {
     userName: string;
@@ -57,19 +58,7 @@ export function Header({ userName, userRole }: HeaderProps) {
                     </span>
                 </Link>
 
-                <Link
-                    href="/notifications"
-                    className="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
-                >
-                    <Bell className="h-4 w-4" />
-                    <span className="hidden sm:inline whitespace-nowrap">
-                        {t('notifications', 'Notifications')}
-                    </span>
-                    {/* TODO: 실제 미읽음 카운트 연결 */}
-                    <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
-                        3
-                    </span>
-                </Link>
+                <NotificationsBell />
 
                 <div className="h-5 w-px bg-border mx-1" />
 

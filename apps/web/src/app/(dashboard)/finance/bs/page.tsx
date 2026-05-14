@@ -17,8 +17,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
-} from '@solto/ui'
+  DialogFooter, DateInput} from '@solto/ui'
 import { formatCurrency, formatDate, formatNumber } from '@solto/shared'
 import { CheckCircle2, Plus, Highlighter } from 'lucide-react'
 import { getBuyingSelling, updateBsHighlight, addCostLine } from '@/actions/finance'
@@ -352,6 +351,7 @@ export default function BSPage() {
         <p className="text-sm text-muted-foreground">{t('loading', 'Loading...')}</p>
       ) : (
         <ErpDataTable
+                isLoading={isLoading}
           data={groupedRows}
           columns={columns}
           getRowId={(b) => String(b.bs_id)}
@@ -550,10 +550,9 @@ function CostLineDialog({
           </label>
           <label className="block">
             ETD
-            <input
-              type="date"
+            <DateInput
               value={form.etd}
-              onChange={(e) => setForm({ ...form, etd: e.target.value })}
+              onChange={(v) => setForm({ ...form, etd: v })}
               className="erp-input w-full mt-1"
             />
           </label>

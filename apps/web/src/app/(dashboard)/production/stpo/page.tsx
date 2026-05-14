@@ -294,6 +294,7 @@ export default function StpoPage() {
                 />
             ) : (
                 <ErpDataTable
+                isLoading={isLoading}
                     data={rows}
                     columns={columns}
                     getRowId={(r) => r.po_id}

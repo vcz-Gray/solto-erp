@@ -68,6 +68,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { AGGREGATION_OPTIONS, computeAggregation, type AggregationType } from './aggregations'
 import { Input } from '../ui/input'
 import { Button } from '../ui/button'
 import { Checkbox } from '../ui/checkbox'
@@ -228,6 +229,23 @@ export interface ErpDataTableProps<T> {
   /** Excel 내보내기 파일명 (확장자 제외) */
   excelFilename?: string
 
+  /** 로딩 중 — 빈 상태 대신 스켈레톤 표시 */
+  isLoading?: boolean
+
+  /**
+   * 화면 내부에 맞춰 가상 스크롤만 사용 (페이지 스크롤 안 발생).
+   * 부모 체인은 `flex flex-col` + `min-h-0` 이어야 함.
+   *   <main flex-1 flex-col> ← layout.tsx
+   *   <div flex-1 min-h-0 flex-col> ← layout.tsx inner
+   *   <PageRoot flex-1 min-h-0 flex-col p-6 space-y-4> ← 각 페이지 root
+   */
+  fitToViewport?: boolean
+
+  /** 컬럼별 집계 설정 — 없으면 합계 행 미표시 */
+  aggregations?: Record<string, AggregationType>
+  /** 집계 변경 핸들러 — 영속화 콜백 */
+  onAggregationsChange?: (next: Record<string, AggregationType>) => void
+
   /** 컴팩트 디자인 */
   dense?: boolean
 
@@ -290,6 +308,10 @@ export function ErpDataTable<T>({
   enableCellCopy,
   enableExcelExport,
   excelFilename = 'export',
+  isLoading = false,
+  fitToViewport = false,
+  aggregations,
+  onAggregationsChange,
   dense,
   className,
   headerActions,
@@ -611,24 +633,96 @@ export function ErpDataTable<T>({
     return () => window.removeEventListener('keydown', onKey)
   }, [enableCellCopy, selection, buildTsvFromSelection])
 
-  // ── Excel 내보내기 ────────────────────────────────────────
+  // ── Excel 내보내기 (exceljs — 스타일 풀 지원, 솔토 weekly 원본 양식 매칭) ──
   const handleExcelExport = React.useCallback(async () => {
-    const XLSX = await import('xlsx')
+    const ExcelJS = (await import('exceljs')).default
     const cols = table.getVisibleLeafColumns().filter((c) => c.id !== '__select')
     const headers = cols.map((c) => {
       const meta = c.columnDef.meta as ErpColumnMeta<T> | undefined
       return meta?.label ?? String(c.columnDef.header ?? c.id)
     })
-    const dataRows = table.getRowModel().rows.map((row) =>
-      cols.map((col) => {
+    const wb = new ExcelJS.Workbook()
+    wb.creator = 'Solto ERP'
+    wb.created = new Date()
+    const ws = wb.addWorksheet('Weekly', {
+      views: [{ state: 'frozen', xSplit: 0, ySplit: 1 }],
+    })
+
+    // 컬럼 정의 + 너비 (셀 글자 기준 자동 산정, MIN 8 / MAX 50)
+    const colWidths: number[] = []
+    const sampleRows = table.getRowModel().rows.slice(0, 200)
+    for (let i = 0; i < cols.length; i++) {
+      const col = cols[i]!
+      const hdr = headers[i]!
+      let maxLen = hdr.length + 2
+      for (const row of sampleRows) {
+        const v = (row.original as Record<string, unknown>)[col.id]
+        if (v == null) continue
+        const len = String(v).length
+        if (len > maxLen) maxLen = len
+      }
+      colWidths.push(Math.max(8, Math.min(50, maxLen + 2)))
+    }
+    ws.columns = cols.map((_, i) => ({ width: colWidths[i] }))
+
+    // 헤더 행 — 솔토 weekly 원본 양식: #99CCFF 배경, 굵게, 가운데, 높이 42
+    const headerRow = ws.addRow(headers)
+    headerRow.height = 30
+    headerRow.eachCell((cell) => {
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF99CCFF' } }
+      cell.font = { bold: true, size: 11, name: 'Malgun Gothic' }
+      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FF808080' } },
+        left: { style: 'thin', color: { argb: 'FF808080' } },
+        bottom: { style: 'thin', color: { argb: 'FF808080' } },
+        right: { style: 'thin', color: { argb: 'FF808080' } },
+      }
+    })
+
+    // 본문 행
+    for (const row of table.getRowModel().rows) {
+      const values = cols.map((col) => {
         const raw = (row.original as Record<string, unknown>)[col.id]
-        return raw == null ? '' : raw
-      }),
-    )
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...dataRows])
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1')
-    XLSX.writeFile(wb, `${excelFilename}_${new Date().toISOString().slice(0, 10)}.xlsx`)
+        if (raw == null) return ''
+        if (typeof raw === 'number') return raw
+        if (typeof raw === 'string') return raw
+        return String(raw)
+      })
+      const xlsxRow = ws.addRow(values)
+      xlsxRow.height = 18
+      xlsxRow.eachCell((cell, colNum) => {
+        cell.font = { size: 10, name: 'Malgun Gothic' }
+        cell.border = {
+          top: { style: 'hair', color: { argb: 'FFCCCCCC' } },
+          left: { style: 'hair', color: { argb: 'FFCCCCCC' } },
+          bottom: { style: 'hair', color: { argb: 'FFCCCCCC' } },
+          right: { style: 'hair', color: { argb: 'FFCCCCCC' } },
+        }
+        const meta = cols[colNum - 1]?.columnDef.meta as ErpColumnMeta<T> | undefined
+        cell.alignment = {
+          vertical: 'middle',
+          horizontal: meta?.align === 'right' ? 'right' : meta?.align === 'center' ? 'center' : 'left',
+        }
+        if (typeof cell.value === 'number') {
+          cell.numFmt = Number.isInteger(cell.value) ? '#,##0' : '#,##0.00'
+        }
+      })
+    }
+
+    // Blob → anchor 다운로드 (확장자 명시 보장)
+    const buf = await wb.xlsx.writeBuffer()
+    const blob = new Blob([buf], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${excelFilename}_${new Date().toISOString().slice(0, 10)}.xlsx`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    setTimeout(() => URL.revokeObjectURL(url), 0)
   }, [table, excelFilename])
 
   // ── 컬럼 DnD ──────────────────────────────────────────────
@@ -789,6 +883,10 @@ export function ErpDataTable<T>({
             selectedRows={selectedRows}
             getRowClassName={getRowClassName}
             dense={dense}
+            isLoading={isLoading}
+            fitToViewport={fitToViewport}
+            aggregations={aggregations}
+            onAggregationsChange={onAggregationsChange}
             emptyState={emptyState}
             labels={labels}
             activeCell={activeCell}
@@ -913,6 +1011,10 @@ interface BodyProps<T> {
   enableColumnResize: boolean
   enableColumnReorder: boolean
   columnDropTarget: ColumnDropTarget | null
+  isLoading?: boolean
+  fitToViewport?: boolean
+  aggregations?: Record<string, AggregationType>
+  onAggregationsChange?: (next: Record<string, AggregationType>) => void
 }
 
 function Body<T>({
@@ -940,10 +1042,40 @@ function Body<T>({
   enableColumnResize,
   enableColumnReorder,
   columnDropTarget,
+  isLoading,
+  fitToViewport,
+  aggregations,
+  onAggregationsChange,
 }: BodyProps<T>) {
   const parentRef = React.useRef<HTMLDivElement>(null)
   const rows = table.getRowModel().rows
   const totalWidth = table.getTotalSize()
+
+  // fitToViewport: 스크롤 컨테이너의 상단(top) ~ 뷰포트 하단 사이로 height 동적 측정
+  // — flex 체인이 부모 overflow-y-auto와 충돌하는 경우 대비.
+  const [fitHeight, setFitHeight] = React.useState<number | null>(null)
+  React.useLayoutEffect(() => {
+    if (!fitToViewport) {
+      setFitHeight(null)
+      return
+    }
+    const el = parentRef.current
+    if (!el) return
+    const measure = () => {
+      const rect = el.getBoundingClientRect()
+      const available = window.innerHeight - rect.top - 16 // 하단 여백 16px
+      setFitHeight(Math.max(200, available))
+    }
+    measure()
+    const onResize = () => measure()
+    window.addEventListener('resize', onResize)
+    const ro = new ResizeObserver(measure)
+    if (el.parentElement) ro.observe(el.parentElement)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      ro.disconnect()
+    }
+  }, [fitToViewport, rows.length])
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -984,6 +1116,57 @@ function Body<T>({
             </div>
           </SortableContext>
         ))}
+      </div>
+    )
+  }
+
+  const visibleLeafCols = table.getVisibleLeafColumns()
+  const filteredRows = table.getFilteredRowModel().rows
+  const renderSummaryRow = () => {
+    // 집계 prop 없으면 합계 행 자체를 안 그림
+    if (!aggregations) return null
+    return (
+      <div
+        className="sticky top-[var(--erp-summary-top,36px)] z-20 flex border-b text-xs font-medium"
+        role="row"
+        style={{
+          width: totalWidth,
+          minWidth: '100%',
+          height: dense ? 26 : 30,
+          backgroundColor: 'rgb(241 245 249)', // slate-100 불투명 — 스크롤 시 뒤 데이터 비치는 문제 방지
+        }}
+      >
+        {visibleLeafCols.map((col) => {
+          const meta = col.columnDef.meta as ErpColumnMeta<T> | undefined
+          const sticky = meta?.sticky === 'left'
+          const w = col.getSize()
+          const type = aggregations[col.id] ?? 'none'
+          const accessorKey = (col.columnDef as { accessorKey?: string }).accessorKey ?? col.id
+          const accessor = (row: unknown) => (row as Record<string, unknown>)[accessorKey]
+          const { value } = computeAggregation(filteredRows.map((r) => r.original) as unknown[], accessor, type)
+          return (
+            <SummaryCell
+              key={col.id}
+              colId={col.id}
+              width={w}
+              sticky={sticky}
+              stickyLeft={sticky ? stickyLeftOffsets[col.id] : undefined}
+              align={meta?.align}
+              type={type}
+              value={value}
+              onChange={
+                onAggregationsChange
+                  ? (next) => {
+                      const updated = { ...(aggregations ?? {}) }
+                      if (next === 'none') delete updated[col.id]
+                      else updated[col.id] = next
+                      onAggregationsChange(updated)
+                    }
+                  : undefined
+              }
+            />
+          )
+        })}
       </div>
     )
   }
@@ -1065,12 +1248,21 @@ function Body<T>({
 
   if (rows.length === 0) {
     return (
-      <div className="overflow-x-auto">
+      <div
+        ref={parentRef}
+        className="overflow-auto"
+        style={fitToViewport ? { height: fitHeight ?? undefined } : undefined}
+      >
         <div style={{ width: totalWidth, minWidth: '100%' }}>
           {renderHeader()}
-          <div className="text-center py-12 text-muted-foreground text-sm">
-            <EmptyContent emptyState={emptyState} fallback={labels?.empty ?? 'No results'} />
-          </div>
+          {renderSummaryRow()}
+          {isLoading ? (
+            <SkeletonRows columns={table.getVisibleLeafColumns()} dense={dense} rows={8} />
+          ) : (
+            <div className="text-center py-12 text-muted-foreground text-sm">
+              <EmptyContent emptyState={emptyState} fallback={labels?.empty ?? 'No results'} />
+            </div>
+          )}
         </div>
       </div>
     )
@@ -1078,9 +1270,18 @@ function Body<T>({
 
   if (virtual) {
     return (
-      <div ref={parentRef} className="max-h-[70vh] overflow-auto">
+      <div
+        ref={parentRef}
+        className="overflow-auto"
+        style={
+          fitToViewport
+            ? { height: fitHeight ?? undefined }
+            : { maxHeight: '70vh' }
+        }
+      >
         <div style={{ width: totalWidth, minWidth: '100%' }}>
           {renderHeader()}
+          {renderSummaryRow()}
           <div role="rowgroup" style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
             {virtualizer.getVirtualItems().map((vRow) => {
               const row = rows[vRow.index]
@@ -1101,9 +1302,14 @@ function Body<T>({
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div
+      ref={parentRef}
+      className="overflow-auto"
+      style={fitToViewport ? { height: fitHeight ?? undefined } : undefined}
+    >
       <div style={{ width: totalWidth, minWidth: '100%' }}>
         {renderHeader()}
+        {renderSummaryRow()}
         <div role="rowgroup">
           {rows.map((row, rowIndex) => renderRow(row, rowIndex))}
         </div>
@@ -1196,7 +1402,7 @@ function BodyHeaderCell<T>({
             )}
             onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
           >
-            <span className="truncate">{flexRender(header.column.columnDef.header, header.getContext())}</span>
+            <span className="truncate whitespace-nowrap">{flexRender(header.column.columnDef.header, header.getContext())}</span>
             {canSort &&
               (sorted === 'asc' ? (
                 <ArrowUp className="h-3 w-3 shrink-0" />
@@ -1318,6 +1524,8 @@ function BodyCell<T>({
         }
         if (isInteractive(e)) return
         onActivate()
+        // editable 셀이면 클릭 한 번에 편집 모드 진입
+        if (editable) onEditStart()
       }}
       onDoubleClick={(e) => {
         if (isSystemCol || isInteractive(e)) return
@@ -1389,13 +1597,18 @@ function EditableCellInput<T>({
   }, [])
 
   const commitSave = React.useCallback(() => {
+    // 값 변경 없으면 저장 호출 안 함 (불필요한 mutation/refetch/정렬 리셋 방지)
+    if (value === String(initialValue ?? '')) {
+      onCancel()
+      return
+    }
     const parsed = meta.editValueParser
       ? meta.editValueParser(value)
       : meta.editType === 'number'
         ? value === '' ? null : Number(value)
         : value
     void onSave(parsed)
-  }, [value, meta, onSave])
+  }, [value, initialValue, meta, onSave, onCancel])
 
   return (
     <input
@@ -1418,7 +1631,7 @@ function EditableCellInput<T>({
         e.stopPropagation()
       }}
       onClick={(e) => e.stopPropagation()}
-      className="w-full bg-background border border-primary rounded px-1.5 py-0.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+      className="absolute inset-0 w-full h-full bg-background text-sm px-2 py-0 m-0 border-none outline-none ring-2 ring-primary ring-inset"
     />
   )
 }
@@ -1447,4 +1660,146 @@ function EmptyContent({
       )}
     </div>
   )
+}
+
+// ============================================================
+// Sub: Skeleton rows (loading 상태)
+// ============================================================
+function SkeletonRows({
+  columns,
+  dense,
+  rows = 8,
+}: {
+  columns: { id: string; getSize: () => number }[]
+  dense?: boolean
+  rows?: number
+}) {
+  // 모든 컬럼 그대로 (시스템 컬럼 포함) — 헤더와 폭/정렬 일치 보장
+  return (
+    <div className="divide-y">
+      {Array.from({ length: rows }).map((_, rowIdx) => (
+        <div
+          key={rowIdx}
+          className="flex"
+          style={{ height: dense ? 28 : 36 }}
+        >
+          {columns.map((col) => {
+            const isSystem = col.id === '__select'
+            const w = col.getSize()
+            return (
+              <div
+                key={col.id}
+                style={{ width: w, flex: `0 0 ${w}px` }}
+                className={cn(
+                  'flex items-center border-r last:border-r-0 overflow-hidden',
+                  dense ? 'px-2 py-1' : 'px-3 py-2',
+                )}
+              >
+                {!isSystem && (
+                  <div
+                    className="h-3 rounded bg-muted animate-pulse"
+                    style={{ width: `${30 + ((rowIdx * 7 + col.id.charCodeAt(0)) % 50)}%` }}
+                  />
+                )}
+              </div>
+            )
+          })}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// ============================================================
+// Sub: SummaryCell — 노션 스타일 집계 셀
+// ============================================================
+function SummaryCell({
+  colId,
+  width,
+  sticky,
+  stickyLeft,
+  align,
+  type,
+  value,
+  onChange,
+}: {
+  colId: string
+  width: number
+  sticky?: boolean
+  stickyLeft?: number
+  align?: 'left' | 'right' | 'center'
+  type: AggregationType
+  value: string
+  onChange?: (next: AggregationType) => void
+}) {
+  const [open, setOpen] = React.useState(false)
+  const ref = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (!open) return
+    const onDoc = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [open])
+  return (
+    <div
+      ref={ref}
+      style={{
+        width,
+        flex: `0 0 ${width}px`,
+        position: sticky ? 'sticky' : 'relative',
+        left: sticky ? stickyLeft ?? 0 : undefined,
+        zIndex: sticky ? 11 : 1,
+        background: 'rgb(241 245 249)', // slate-100 — 불투명 (스크롤 시 뒤 데이터 비치는 문제 방지)
+      }}
+      className="flex items-center justify-end gap-1 border-r last:border-r-0 px-2 py-0 cursor-pointer hover:bg-muted/60 select-none text-muted-foreground"
+      onClick={() => onChange && setOpen((o) => !o)}
+      title={onChange ? '집계 방식 선택' : undefined}
+    >
+      {type === 'none' ? (
+        onChange ? <span className="text-[10px] opacity-60">계산</span> : null
+      ) : (
+        <>
+          <span className="text-[10px] opacity-60">{labelFor(type)}</span>
+          <span className={cn('tabular-nums', align === 'left' && 'ml-auto')}>{value}</span>
+        </>
+      )}
+      {open && onChange && (
+        <div
+          className="absolute right-0 top-full z-50 mt-1 w-44 max-h-72 overflow-auto rounded-md border bg-popover shadow-lg text-foreground"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {(['common', 'number', 'date', 'boolean'] as const).map((grp) => (
+            <div key={grp}>
+              <div className="px-2 pt-2 pb-1 text-[10px] font-semibold uppercase text-muted-foreground">
+                {grp === 'common' ? '공통' : grp === 'number' ? '숫자' : grp === 'date' ? '날짜' : '불리언'}
+              </div>
+              {AGGREGATION_OPTIONS.filter((o) => o.group === grp).map((opt) => (
+                <button
+                  key={opt.type}
+                  type="button"
+                  className={cn(
+                    'w-full text-left px-2 py-1.5 text-xs hover:bg-accent flex items-center justify-between',
+                    type === opt.type && 'bg-accent font-semibold',
+                  )}
+                  onClick={() => {
+                    onChange(opt.type)
+                    setOpen(false)
+                  }}
+                >
+                  <span>{opt.label}</span>
+                  {type === opt.type && <span className="text-primary">✓</span>}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function labelFor(type: AggregationType): string {
+  return AGGREGATION_OPTIONS.find((o) => o.type === type)?.label ?? ''
 }

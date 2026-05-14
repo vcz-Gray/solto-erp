@@ -3,6 +3,7 @@ import 'server-only'
 import * as XLSX from 'xlsx'
 import { detectPoTemplate, matchMkItem, normalizeColor, PO_TEMPLATES } from '@/lib/po-templates'
 import { createServiceRoleClient } from '@solto/supabase/admin'
+import { normalizeDescription, enqueueUnmatched } from '@/actions/product-codes'
 
 const STORAGE_BUCKET = 'po-files'
 // OpenRouter 단일 게이트웨이 정책 (D06/D10) — OpenAI 직접 호출 폐지
@@ -165,6 +166,7 @@ Important:
 Extract a single JSON object with this exact schema. Return JSON only, no markdown:
 {
   "po_number": string | null,
+  "po_issue_date": string | null,  // YYYY-MM-DD — PO 발행/작성 일자 (DATE / PO Date / 발행일 등 라벨)
   "sp_name": string | null,
   "brand": "MK" | "COACH" | "KS" | "DOMESTIC" | null,
   "detected_language": "en" | "zh_cn" | "zh_tw" | "ko" | "vi",
@@ -218,10 +220,14 @@ async function callOpenRouter(input: {
       },
     })
   } else if (input.mimeType === 'application/pdf') {
-    // PDF는 OpenRouter chat에서 직접 첨부 불가 → 텍스트 추출 후 본문 prompt에 포함
-    // (호출부에서 text를 함께 전달하도록 위 spreadsheetText/textFromBytes 경로로 처리됨)
-    // 텍스트 미제공 PDF는 vision 모델로 첫 페이지 캡처 시도 필요 → 현재는 에러 메시지로 안내
-    throw new Error('PDF 파싱은 PDF→텍스트 변환이 선행되어야 합니다 (pdf-parse 또는 OCR Edge Function).')
+    // OpenRouter `file` content 타입 — Claude Sonnet 4.6 / GPT-5.4 PDF 직접 지원
+    ;(userContent as Array<unknown>).push({
+      type: 'file',
+      file: {
+        filename: input.filename,
+        file_data: `data:application/pdf;base64,${Buffer.from(input.bytes).toString('base64')}`,
+      },
+    })
   } else {
     userContent.push({
       type: 'text',
@@ -257,7 +263,7 @@ function tokenSimilarity(a: string, b: string): number {
   return inter.size / union.size
 }
 
-async function normalize(supabase: SupabaseAdmin, raw: RawParseResult) {
+async function normalize(supabase: SupabaseAdmin, raw: RawParseResult, poFileId: string | null) {
   const spName = raw.sp_name?.trim() || null
   let spId: string | null = null
   let spConfidence = 0
@@ -280,6 +286,10 @@ async function normalize(supabase: SupabaseAdmin, raw: RawParseResult) {
     const rawDescription = String(line.raw_description ?? line.description ?? '').trim()
     if (!rawDescription) continue
 
+    // D06 §3.2 Step 1: token_dictionary canonical_form 정규화
+    const normalizedDescription = await normalizeDescription(rawDescription).catch(() => rawDescription)
+    const matchKey = normalizedDescription || rawDescription
+
     const rawColor = (line.raw_color ?? line.color ?? null) ? String(line.raw_color ?? line.color) : null
     let matchedItemId: string | null = null
     let matchedItemName: string | null = null
@@ -287,22 +297,61 @@ async function normalize(supabase: SupabaseAdmin, raw: RawParseResult) {
     let matchMethod: ParseLine['match_method'] = 'NONE'
     const suggestions: ParseLine['suggestions'] = []
 
-    const { data: aliasRow } = await supabase
+    // 1) exact ILIKE alias 매칭 (정규화된 키로)
+    const { data: aliasExact } = await supabase
       .from('item_aliases')
       .select('item_id, alias_name, items:item_id(common_name)')
-      .ilike('alias_name', rawDescription)
+      .ilike('alias_name', matchKey)
       .limit(1)
       .maybeSingle()
-
-    if (aliasRow) {
-      matchedItemId = aliasRow.item_id
-      matchedItemName = (aliasRow.items as { common_name?: string } | null)?.common_name ?? null
+    if (aliasExact) {
+      matchedItemId = aliasExact.item_id
+      matchedItemName = (aliasExact.items as { common_name?: string } | null)?.common_name ?? null
       matchConfidence = 0.95
       matchMethod = 'ALIAS'
     }
 
+    // 2) substring 매칭 — alias_name이 rawDescription의 substring이거나 그 반대
     if (!matchedItemId) {
-      const query = rawDescription.split(/\s+/).slice(0, 4).join('%')
+      const { data: aliases } = await supabase
+        .from('item_aliases')
+        .select('item_id, alias_name, items:item_id(common_name)')
+        .limit(1000)
+      const rawLc = matchKey.toLowerCase()
+      let best: { item_id: string; alias_name: string; common_name?: string; score: number } | null = null
+      for (const a of aliases ?? []) {
+        const aliasLc = (a.alias_name ?? '').toLowerCase().trim()
+        if (!aliasLc) continue
+        let score = 0
+        if (rawLc.includes(aliasLc)) score = aliasLc.length / Math.max(rawLc.length, 1)
+        else if (aliasLc.includes(rawLc)) score = rawLc.length / Math.max(aliasLc.length, 1)
+        else {
+          // 토큰 자카드 (구두점 제거)
+          const tok = (s: string) => new Set(s.replace(/[^\w\s]/g, ' ').split(/\s+/).filter(Boolean))
+          const a1 = tok(rawLc), a2 = tok(aliasLc)
+          const inter = [...a1].filter((x) => a2.has(x)).length
+          const uni = new Set([...a1, ...a2]).size
+          score = uni ? inter / uni : 0
+        }
+        if (score > 0.4 && (!best || score > best.score)) {
+          best = {
+            item_id: a.item_id,
+            alias_name: a.alias_name ?? '',
+            common_name: (a.items as { common_name?: string } | null)?.common_name,
+            score,
+          }
+        }
+      }
+      if (best) {
+        matchedItemId = best.item_id
+        matchedItemName = best.common_name ?? null
+        matchConfidence = Math.min(0.95, 0.7 + best.score * 0.25)
+        matchMethod = 'ALIAS'
+      }
+    }
+
+    if (!matchedItemId) {
+      const query = matchKey.split(/\s+/).slice(0, 4).join('%')
       const { data: similarItems } = await supabase
         .from('items')
         .select('item_id, common_name')
@@ -310,7 +359,7 @@ async function normalize(supabase: SupabaseAdmin, raw: RawParseResult) {
         .limit(8)
 
       for (const item of similarItems ?? []) {
-        const similarity = tokenSimilarity(rawDescription, item.common_name ?? '')
+        const similarity = tokenSimilarity(matchKey, item.common_name ?? '')
         suggestions.push({
           item_id: item.item_id,
           item_name: item.common_name ?? '',
@@ -364,15 +413,35 @@ async function normalize(supabase: SupabaseAdmin, raw: RawParseResult) {
         match_reason: `Pattern: ${itemMatch.base_construction ?? '?'} / ${itemMatch.size_class ?? '?'}${itemMatch.sub_line ? ' / ' + itemMatch.sub_line : ''}`,
       })
       if (itemMatch.warnings.includes('CHINESE_DETECTED')) {
-        warnings.push({ type: 'CHINESE_DETECTED', message: '중국어 감지 — 컬러/아이템명 확인 필요' })
+        warnings.push({ type: 'CHINESE_DETECTED', message: 'Chinese detected — verify color/item name' })
       }
     }
     // P1: 컬러 다국어 정규화
     if (rawColor) {
       const cn = normalizeColor(rawColor)
       if (cn.warnings.includes('CHINESE_DETECTED')) {
-        warnings.push({ type: 'CHINESE_DETECTED', message: `컬러 자동 번역: "${rawColor}" → "${cn.normalized}"` })
+        warnings.push({ type: 'CHINESE_DETECTED', message: `Color auto-translated: "${rawColor}" → "${cn.normalized}"` })
       }
+    }
+
+    // D06 §3.2 Step 4: 매칭 실패 시 unmatched_alias_queue에 적재 (관리자 확인)
+    if (!matchedItemId) {
+      const top = suggestions[0]
+      await enqueueUnmatched({
+        po_file_id: poFileId,
+        raw_description: rawDescription,
+        raw_color: rawColor,
+        source_sp_id: spId,
+        source_brand: raw.brand ?? null,
+        suggested_item_id: top && !top.item_id.startsWith('__pattern:') ? top.item_id : null,
+        suggested_score: top?.similarity ?? null,
+        suggestions: suggestions.slice(0, 3).map((s) => ({
+          item_id: s.item_id,
+          item_name: s.item_name,
+          similarity: s.similarity,
+          reason: s.match_reason,
+        })),
+      }).catch((e) => console.warn('[po-parser] enqueueUnmatched skipped:', e))
     }
 
     lines.push({
@@ -403,6 +472,7 @@ async function normalize(supabase: SupabaseAdmin, raw: RawParseResult) {
       sp_name: spName,
       sp_confidence: spConfidence,
       po_number: raw.po_number ?? null,
+      po_issue_date: (raw as { po_issue_date?: string | null }).po_issue_date ?? null,
       brand: raw.brand ?? null,
       detected_language: raw.detected_language ?? 'en',
     },
@@ -483,14 +553,14 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
     })
 
     await appendLog(supabase, poFileId, 'NORMALIZE', 'info', 'Normalizing parsed lines...')
-    const { header, lines } = await normalize(supabase, raw)
+    const { header, lines } = await normalize(supabase, raw, poFileId)
     const confidence =
       raw.parse_confidence ??
       (lines.length > 0 ? lines.reduce((sum, line) => sum + line.match_confidence, 0) / lines.length : 0)
 
     const result = {
       status: 'PARSED',
-      parse_method: forceMethod ?? 'OPENAI',
+      parse_method: forceMethod ?? modelName(),
       parse_confidence: confidence,
       header,
       lines,
@@ -518,6 +588,33 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
       .eq('po_file_id', poFileId)
 
     await appendLog(supabase, poFileId, 'COMPLETE', 'info', 'Done', { line_count: lines.length })
+
+    // 업로더에게 알림 — 분석 완료, 확정 필요
+    try {
+      const { data: poRow } = await supabase
+        .from('po_files')
+        .select('collected_by_user_id, original_filename')
+        .eq('po_file_id', poFileId)
+        .maybeSingle()
+      const uploaderId = (poRow as { collected_by_user_id?: string | null } | null)?.collected_by_user_id
+      const filename = (poRow as { original_filename?: string } | null)?.original_filename ?? ''
+      if (uploaderId) {
+        await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+          .from('notifications')
+          .insert({
+            user_id: uploaderId,
+            type: 'TASK',
+            category: 'po_parsed',
+            title: 'AI 분석 완료 — 확정 필요',
+            body: `${filename} 분석이 완료되었습니다. PO 상세에서 위클리 반영을 확정해 주세요.`,
+            link: `/po/parse/${poFileId}`,
+            is_read: false,
+          } as never)
+      }
+    } catch (e) {
+      console.warn('[po-parser] notification insert skipped:', e)
+    }
+
     return result
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)

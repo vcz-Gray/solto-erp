@@ -58,6 +58,10 @@ export interface PoFileRow {
     received_at: string | null;
     created_at: string | null;
     collected_by_user_id: string | null;
+    /** 파싱된 PO 번호 (parse_result.header.po_number 또는 parse_result.po_number) */
+    po_number: string | null;
+    /** 파싱된 PO 발행일 (parse_result.header.po_date 등) */
+    po_date: string | null;
 }
 
 export const getPoFiles = createAction(
@@ -83,7 +87,7 @@ export const getPoFiles = createAction(
         po_file_id, original_filename, file_format, storage_path, file_size,
         sp_id, brand, source, gmail_message_id, sender_email,
         parse_method, parse_confidence, line_count, status, error_message,
-        received_at, created_at, collected_by_user_id,
+        received_at, created_at, collected_by_user_id, parse_result,
         business_partners:sp_id ( kr_display_name, legal_name )
       `,
                 { count: 'exact' },
@@ -106,6 +110,11 @@ export const getPoFiles = createAction(
                 kr_display_name?: string;
                 legal_name?: string;
             } | null;
+            const pr = (r as { parse_result?: { po_number?: string; header?: { po_number?: string; po_issue_date?: string; po_date?: string; date?: string; sp_name?: string } } | null }).parse_result ?? null;
+            const poNum = pr?.po_number ?? pr?.header?.po_number ?? null;
+            const poDate = pr?.header?.po_issue_date ?? pr?.header?.po_date ?? pr?.header?.date ?? null;
+            // BP 매칭 안 됐을 때 — AI가 추출한 sp_name fallback
+            const spNameFinal = bp?.kr_display_name ?? bp?.legal_name ?? pr?.header?.sp_name ?? null;
             return {
                 po_file_id: r.po_file_id,
                 original_filename: r.original_filename,
@@ -113,7 +122,7 @@ export const getPoFiles = createAction(
                 storage_path: r.storage_path,
                 file_size: r.file_size,
                 sp_id: r.sp_id,
-                sp_name: bp?.kr_display_name ?? bp?.legal_name ?? null,
+                sp_name: spNameFinal,
                 brand: r.brand,
                 source: r.source,
                 gmail_message_id: r.gmail_message_id,
@@ -126,6 +135,8 @@ export const getPoFiles = createAction(
                 received_at: r.received_at,
                 created_at: r.created_at,
                 collected_by_user_id: r.collected_by_user_id,
+                po_number: poNum,
+                po_date: poDate,
             };
         });
         return { items, total: count ?? items.length, page, pageSize };
@@ -247,7 +258,7 @@ export const uploadPoFile = createAction(
         ctx,
     ) => {
         if (input.sizeBytes > MAX_FILE_SIZE) {
-            throw new Error('FILE_TOO_LARGE: 50MB 초과');
+            throw new Error('FILE_TOO_LARGE: exceeds 50MB');
         }
         const ext = input.filename.toLowerCase().split('.').pop() ?? '';
         if (!ALLOWED_EXTS.has(ext)) {
@@ -324,7 +335,7 @@ export const triggerGmailSync = createAction(
         if (!ctx.userId) throw new Error('UNAUTHENTICATED');
         const status = await getConnectionStatus(ctx.userId);
         if (!status?.connected) {
-            throw new Error('GMAIL_NOT_CONNECTED: 프로필 메뉴에서 Gmail을 먼저 연동해주세요.');
+            throw new Error('GMAIL_NOT_CONNECTED: Connect Gmail in your profile first.');
         }
         // Edge Function 호출 — 본인 user_id 전달
         const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/po-email-collector`;
@@ -608,7 +619,7 @@ async function resolvePoBusinessPartner(
     }
 
     const spName = input.sp_name?.trim();
-    if (!spName) throw new Error('MISSING_SP: 거래선명이 필요합니다.');
+    if (!spName) throw new Error('MISSING_SP: SP name is required.');
 
     const normalizedInput = normalizePartnerName(spName);
     const { data: candidates, error: candidateError } = await supabase
@@ -726,7 +737,6 @@ export const confirmPoToWeekly = createAction(
                 division: line.division ?? null,
                 order_qty_m: line.qty,
                 shipped_qty_m: 0,
-                open_qty_m: line.qty,
                 unit: 'm',
                 selling_price: sellingPrice,
                 selling_currency: sellingCurrency,
@@ -823,12 +833,11 @@ export const searchItems = createAction(
         const limit = input.limit ?? 30;
         const q = input.query.trim();
         if (q.length < 1) return [];
-        const { data, error } = await supabase
-            .from('items')
-            .select('item_id, common_name, material_type, thickness_mm, status')
-            .or(`item_id.ilike.%${q}%,common_name.ilike.%${q}%`)
-            .eq('status', 'ACTIVE')
-            .limit(limit);
+        // pg_trgm 기반 fuzzy 검색 — 오타 허용, 유사도 정렬
+        const { data, error } = await (supabase.rpc as unknown as (fn: string, args: object) => Promise<{ data: unknown; error: { message: string } | null }>)('search_items_fuzzy', {
+            q,
+            lim: limit,
+        });
         if (error) throw error;
         return data ?? [];
     },
@@ -839,13 +848,13 @@ export const searchColors = createAction(
     async (input: { item_id?: string; query: string; limit?: number }) => {
         const supabase = getSupabase();
         const limit = input.limit ?? 30;
-        let q = supabase
-            .from('color_variants')
-            .select('color_id, color_name_en, color_name_zh_cn, item_id, pantone_code')
-            .or(`color_name_en.ilike.%${input.query}%,color_name_zh_cn.ilike.%${input.query}%`)
-            .limit(limit);
-        if (input.item_id) q = q.eq('item_id', input.item_id);
-        const { data, error } = await q;
+        const q = input.query.trim();
+        if (q.length < 1) return [];
+        const { data, error } = await (supabase.rpc as unknown as (fn: string, args: object) => Promise<{ data: unknown; error: { message: string } | null }>)('search_colors_fuzzy', {
+            q,
+            item_id_filter: input.item_id ?? null,
+            lim: limit,
+        });
         if (error) throw error;
         return data ?? [];
     },

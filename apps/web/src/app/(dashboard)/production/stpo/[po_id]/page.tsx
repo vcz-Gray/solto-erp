@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import Link from 'next/link'
 import { useT } from '@/i18n/use-t'
-import { PageHeader, Button, KpiCard } from '@solto/ui'
+import { PageHeader, Button, KpiCard, DateInput} from '@solto/ui'
 import { Plus, ArrowLeft, FileDown, Loader2 } from 'lucide-react'
 import { formatDate, formatNumber } from '@solto/shared'
 import {
@@ -518,11 +518,10 @@ function LotRow({ lot, onUpdated }: { lot: Lot; onUpdated: () => void }) {
                 />
             </td>
             <td className="py-2">
-                <input
-                    type="date"
+                <DateInput
                     defaultValue={lot.completed_date ?? ''}
-                    onBlur={(e) => {
-                        const v = e.target.value || null
+                    onBlur={(raw) => {
+                        const v = raw || null
                         if (v !== lot.completed_date) update.mutate({ completed_date: v })
                     }}
                     className="erp-select w-36 text-xs"

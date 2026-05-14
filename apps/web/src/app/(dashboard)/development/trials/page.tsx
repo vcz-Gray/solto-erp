@@ -413,6 +413,7 @@ export default function TrialsPage() {
 
         <div>
           <ErpDataTable
+            isLoading={trialsQ.isLoading}
             data={rows}
             columns={columns}
             getRowId={(r) => String(r.trial_id)}

@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
@@ -40,14 +41,16 @@ export function SlideOutPanel({
   closeOnBackdrop?: boolean
   className?: string
 }) {
-  if (!open) return null
+  const [mounted, setMounted] = React.useState(false)
+  React.useEffect(() => setMounted(true), [])
+  if (!open || !mounted) return null
 
   const sideCls = side === 'right' ? 'right-0 border-l animate-in slide-in-from-right' : 'left-0 border-r animate-in slide-in-from-left'
 
-  return (
+  const panel = (
     <>
       <div
-        className="fixed inset-0 bg-black/30 z-40"
+        className="fixed inset-0 bg-black/30 z-[100]"
         onClick={closeOnBackdrop ? onClose : undefined}
         aria-hidden
       />
@@ -55,7 +58,7 @@ export function SlideOutPanel({
         role="dialog"
         aria-modal="true"
         className={cn(
-          'fixed top-0 h-full bg-card shadow-2xl z-50 flex flex-col duration-200',
+          'fixed top-0 h-full bg-card shadow-2xl z-[101] flex flex-col duration-200',
           SIZE_CLS[size],
           sideCls,
           className,
@@ -82,4 +85,6 @@ export function SlideOutPanel({
       </div>
     </>
   )
+
+  return createPortal(panel, document.body)
 }

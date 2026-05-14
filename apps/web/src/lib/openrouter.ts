@@ -45,6 +45,7 @@ export interface ChatMessage {
 export type ChatContent =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } }
+  | { type: 'file'; file: { filename: string; file_data: string } }
 
 export interface ChatOptions {
   model: string

@@ -82,8 +82,8 @@ export function PoUploadButton() {
       if (success > 0) {
         toast.success(
           autoParse
-            ? t('upload_done', `Uploaded ${success} file(s). Parsing started.`)
-            : t('upload_done_manual_parse', `Uploaded ${success} file(s). Parsing paused.`),
+            ? t('upload_done', `Uploaded ${success} file(s). Analysis started.`)
+            : t('upload_done_manual_parse', `Uploaded ${success} file(s). Analysis paused.`),
         )
       }
       await Promise.all([

@@ -118,7 +118,7 @@ export default function PoParsePage() {
             if (!r.success) throw new Error(r.error.message);
         },
         onSuccess: () => {
-            toast.success(t('retry_started', 'Retrying parse...'));
+            toast.success(t('retry_started', 'Re-analyzing...'));
             qc.invalidateQueries({ queryKey: ['po-parse', poFileId] });
         },
         onError: (e: Error) => toast.error(e.message),
@@ -207,7 +207,7 @@ export default function PoParsePage() {
                     {isParsing && (
                         <span className="text-xs inline-flex items-center gap-1 text-info">
                             <Loader2 className="h-3 w-3 animate-spin" />
-                            {progress?.message ?? t('parsing', 'Parsing...')}
+                            {progress?.message ?? t('parsing', 'Analyzing...')}
                             {progress && ` ${progress.progress}%`}
                         </span>
                     )}
@@ -234,7 +234,7 @@ export default function PoParsePage() {
                         onClick={() => retryMutation.mutate()}
                         disabled={retryMutation.isPending || isParsing}
                     >
-                        <RefreshCw /> {t('reparse', 'Reparse')}
+                        <RefreshCw /> {t('reparse', 'Re-analyze')}
                     </Button>
                     <Button
                         onClick={() => confirmMutation.mutate()}
@@ -331,7 +331,6 @@ export default function PoParsePage() {
                             </div>
                         </div>
                         <div className="text-xs text-muted-foreground mt-2">
-                            {t('parse_method', 'Method')}: {file.parse_method ?? '—'} ·{' '}
                             {t('confidence', 'Confidence')}:{' '}
                             {file.parse_confidence != null
                                 ? `${(Number(file.parse_confidence) * 100).toFixed(0)}%`
@@ -350,9 +349,9 @@ export default function PoParsePage() {
                                     {isParsing
                                         ? t(
                                               'parsing_lines',
-                                              'Lines will appear after parsing completes.',
+                                              'Lines will appear after analysis completes.',
                                           )
-                                        : t('no_lines', 'No lines parsed.')}
+                                        : t('no_lines', 'No lines analyzed.')}
                                 </p>
                             ) : (
                                 lines.map((line, idx) => (

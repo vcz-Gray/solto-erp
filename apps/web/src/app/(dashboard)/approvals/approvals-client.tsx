@@ -270,6 +270,7 @@ export function ApprovalsClient(_props: { currentUserId: string }) {
                 <Empty t={t} kind="approve" />
             ) : (
                 <ErpDataTable
+                    isLoading={l1 || l2 || l3}
                     data={pendingApprove}
                     columns={pendingColumns}
                     getRowId={(r) => String(r.step_id)}
@@ -283,6 +284,7 @@ export function ApprovalsClient(_props: { currentUserId: string }) {
                 <Empty t={t} kind="consult" />
             ) : (
                 <ErpDataTable
+                    isLoading={l1 || l2 || l3}
                     data={pendingConsult}
                     columns={pendingColumns}
                     getRowId={(r) => String(r.step_id)}
@@ -296,6 +298,7 @@ export function ApprovalsClient(_props: { currentUserId: string }) {
                 <Empty t={t} kind="initiated" />
             ) : (
                 <ErpDataTable
+                    isLoading={l1 || l2 || l3}
                     data={initiated}
                     columns={requestColumns}
                     getRowId={(r) => String(r.request_id)}
@@ -308,6 +311,7 @@ export function ApprovalsClient(_props: { currentUserId: string }) {
             <Empty t={t} kind="completed" />
         ) : (
             <ErpDataTable
+                    isLoading={l1 || l2 || l3}
                 data={completed}
                 columns={requestColumns}
                 getRowId={(r) => String(r.request_id)}

@@ -1,165 +1,237 @@
 /**
- * PI (Proforma Invoice) PDF 템플릿 — D09 §4.3 레이아웃
+ * PI (Proforma Invoice) PDF — 실제 SOLTO 양식 픽셀 일치 (2026-05-13 재작성 v2)
  *
- * 헤더: solto_entities (K=한국법인 / V=베트남법인 / G=국내개인사업자)
- * 본문: Location(KR/VN), Description, Color, Qty, U/Price, Amount, X-MILL Date
- * 푸터: 9개 조건항목 (INT-008 #66~68)
+ * 참조: documents/raw/인터뷰/PI 형식.xlsx 의 실제 인쇄본
+ *
+ * 레이아웃:
+ *   1. SOLTO 큰 로고 (가운데)
+ *   2. 좌 주소 / 우 TEL+FAX
+ *   3. 가운데 정식 법인명 (SOLTO INDUSTRIES CO., LTD.)
+ *   4. 좌 "YOUR PO NO : ..."   /   우 "DATE : APR. 14th, 2025"
+ *   5. 좌 "MESSRS : ..."  /  좌 "ATTN : ..."
+ *   6. 가운데 "PROFORMA INVOICE" (밑줄) + (FIRM)
+ *   7. "Dear Sirs," / "we have pleasure to present you our offer..."
+ *   8. 1~9 조건 (콜론 정렬). 9번 아래 들여쓰기 + "+3%" 굵게(검정)
+ *   9. Table 6컬럼 with borders + section headers ("PVC LEATHER")
+ *      - Item 굵게 한 줄, 컬러 sub-row 들여쓰기
+ *      - Location 그룹 첫 줄에만
+ *   10. Table 내부 마지막 TOTAL 행
+ *   11. 좌 Bank Info  /  우 도장 + Michael Chang Managing Director
+ *   12. 우 하단 Accepted by 서명 자리
  */
 
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import type { ReactElement } from 'react';
 
 export interface PiPdfData {
-    // 헤더
-    pi_number: string; // 'PI-K-2604-001'
-    issue_date: string; // 'April 27, 2026'
+    pi_number: string;
+    issue_date: string;
     entity: {
-        name: string; // 'SOLTO INDUSTRIES CO., LTD.'
+        name: string;
         address: string;
         tel: string;
         fax?: string;
         email?: string;
         business_no?: string;
-        bank_info?: string; // 다중 라인 가능
+        bank_info?: string;
     };
-    // 받는 곳
     to: {
         legal_name: string;
         address?: string;
         attention?: string;
         contact_email?: string;
+        po_numbers?: string[];
     };
-    // 라인
+    pi_status?: 'FIRM' | 'TENTATIVE';
     lines: PiPdfLine[];
-    // 합계
     total: {
-        qty: number; // m
+        qty: number;
         amount: number;
-        currency: string; // 'USD' / 'KRW'
+        currency: string;
     };
-    // 9개 조건 (INT-008 #66~68 / INT__pi-format.md)
     terms: {
-        price_term?: string;            // 1. Price term — 'FOB'
-        time_of_shipment?: string;      // 2. Time of Shipment — 'May 2026' / X-MILL 기반 자동
-        payment_terms?: string;         // 3. Terms of Payment — 'T/T after shipment within 60 days'
-        validity?: string;              // 4. Terms of validity — 'Good until THE END OF 2026'
-        inspection?: string;            // 5. Inspection — 'In factory before shipment by buyer'
-        packing?: string;               // 6. Packing — 'Standard export packing (Loose packing)'
-        manufacturer?: string;          // 7. Manufacturer — 'SOLTO INDUSTRIES CO., LTD.'
-        other?: string;                 // 8. Other
-        additional_conditions?: string; // 9. Additional Conditions — '+2% tolerance acceptable'
-        location?: string;              // 라인 location (Korea/Vietnam) — 별도
-        shipment_term?: string;         // legacy alias for price_term
-        bank?: string;                  // 은행 정보 (별도 출력)
+        price_term?: string;
+        time_of_shipment?: string;
+        payment_terms?: string;
+        validity?: string;
+        inspection?: string;
+        packing?: string;
+        manufacturer?: string;
+        other?: string;
+        additional_conditions?: string;
+        location?: string;
+        shipment_term?: string;
+        bank?: string;
         note?: string;
     };
 }
 
 export interface PiPdfLine {
     no: number;
-    location?: string; // 'KOREA' / 'VIETNAM'
-    description: string; // 아이템명
+    location?: string;
+    description: string;
     color?: string;
     qty: number;
-    unit: string; // 'm' / 'pcs'
+    unit: string;
     unit_price: number;
     amount: number;
-    x_mill_date?: string; // 'May 15, 2026'
+    x_mill_date?: string;
 }
 
 const styles = StyleSheet.create({
     page: {
         fontSize: 9,
-        fontFamily: 'Helvetica',
-        paddingTop: 30,
-        paddingHorizontal: 36,
-        paddingBottom: 40,
+        fontFamily: 'NotoSansKR',
+        paddingTop: 28,
+        paddingHorizontal: 32,
+        paddingBottom: 30,
         color: '#000',
     },
-    // 헤더
-    headerRow: {
+
+    // 1. SOLTO 워드마크
+    soltoLogo: {
+        fontSize: 26,
+        fontWeight: 'bold',
+        textAlign: 'center',
+        letterSpacing: 2,
+        marginBottom: 6,
+    },
+
+    // 2. 주소/연락처 분리
+    addrTelRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+    addrCol: { width: '60%', fontSize: 9, lineHeight: 1.35 },
+    telCol: { width: '40%', fontSize: 9, lineHeight: 1.35, textAlign: 'right' },
+
+    // 3. 가운데 법인명
+    centerEntityName: {
+        fontSize: 12,
+        fontWeight: 'bold',
+        textAlign: 'center',
+        marginTop: 4,
+        marginBottom: 10,
+    },
+
+    // 4. PO + DATE 한 줄
+    poDateRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        borderBottomWidth: 2,
-        borderBottomColor: '#000',
-        paddingBottom: 8,
-        marginBottom: 12,
+        marginBottom: 4,
     },
-    entityBlock: { flex: 1 },
-    entityName: { fontSize: 14, fontWeight: 'bold', marginBottom: 2 },
-    entityLine: { fontSize: 8, color: '#333', marginBottom: 1 },
-    titleBlock: { alignItems: 'flex-end' },
-    title: { fontSize: 22, fontWeight: 'bold', letterSpacing: 1 },
-    piNumber: { fontSize: 10, marginTop: 4 },
-    date: { fontSize: 9, color: '#444' },
+    poText: { fontSize: 9, fontWeight: 'bold' },
+    dateText: { fontSize: 9 },
 
-    // 받는 곳
-    toBlock: {
-        marginVertical: 12,
-        padding: 8,
-        backgroundColor: '#F7F7F7',
-        borderLeft: '3 solid #000',
+    // 5. MESSRS + ATTN
+    messrsBlock: { marginTop: 6, marginBottom: 4 },
+    messrsLine: { fontSize: 9 },
+
+    // 6. 제목
+    titleBlock: { alignItems: 'center', marginTop: 4 },
+    title: {
+        fontSize: 14,
+        fontWeight: 'bold',
+        textDecoration: 'underline',
+        letterSpacing: 0.5,
     },
-    toLabel: { fontSize: 8, color: '#666', marginBottom: 2 },
-    toName: { fontSize: 11, fontWeight: 'bold' },
-    toLine: { fontSize: 9, color: '#333' },
+    titleStatus: { fontSize: 11, marginTop: 1 },
 
-    // 표
-    table: { borderTopWidth: 1, borderColor: '#000', marginTop: 8 },
-    tableRow: {
+    // 7. Dear Sirs
+    dearSirs: { fontSize: 9, marginTop: 8 },
+    offerLine: { fontSize: 9, marginLeft: 8, marginBottom: 4 },
+
+    // 8. 9개 조건
+    termsBlock: { marginTop: 2, marginBottom: 8 },
+    termRow: { flexDirection: 'row', marginBottom: 1, alignItems: 'flex-start' },
+    termLabel: { width: 130, fontSize: 9 },
+    termColon: { width: 10, fontSize: 9 },
+    termValue: { fontSize: 9, flex: 1 },
+    additionalLabel: { width: 130, fontSize: 9 },
+    additionalSubIndent: { fontSize: 9, marginLeft: 130, marginTop: 1 },
+    bold: { fontWeight: 'bold' },
+
+    // 9. Table
+    table: { borderWidth: 0.8, borderColor: '#000', marginTop: 4 },
+    tableHead: {
         flexDirection: 'row',
-        borderBottomWidth: 0.5,
-        borderColor: '#999',
+        borderBottomWidth: 0.8,
+        borderColor: '#000',
         paddingVertical: 4,
-        minHeight: 18,
+        backgroundColor: '#FFF',
     },
-    thRow: {
-        flexDirection: 'row',
-        backgroundColor: '#222',
-        color: '#FFF',
-        paddingVertical: 5,
-    },
-    th: { color: '#FFF', fontSize: 8, fontWeight: 'bold', paddingHorizontal: 4 },
-    td: { fontSize: 8, paddingHorizontal: 4 },
-    c_no: { width: 26, textAlign: 'center' },
-    c_loc: { width: 50, textAlign: 'center' },
-    c_desc: { flex: 1 },
-    c_color: { width: 70 },
-    c_qty: { width: 50, textAlign: 'right' },
-    c_unit: { width: 25, textAlign: 'center' },
-    c_uprice: { width: 60, textAlign: 'right' },
-    c_amt: { width: 70, textAlign: 'right' },
-    c_xmill: { width: 60, textAlign: 'center' },
+    th: { fontSize: 9, paddingHorizontal: 4, textAlign: 'center' },
 
-    // 합계
+    sectionHeader: {
+        flexDirection: 'row',
+        borderBottomWidth: 0.3,
+        borderColor: '#CCC',
+        paddingVertical: 3,
+    },
+    sectionHeaderText: { fontSize: 9, fontWeight: 'bold', paddingHorizontal: 4 },
+
+    itemRow: {
+        flexDirection: 'row',
+        paddingTop: 4,
+        paddingBottom: 1,
+    },
+    itemNameText: { fontSize: 9, fontWeight: 'bold' },
+
+    colorRow: {
+        flexDirection: 'row',
+        paddingVertical: 1,
+    },
+    locationRow: { paddingVertical: 4, paddingTop: 6 },
+    locText: { fontSize: 9 },
+    colorText: { fontSize: 9 },
+    qtyText: { fontSize: 9 },
+
+    cLoc: { width: 70, paddingHorizontal: 4, textAlign: 'center' },
+    cDesc: { flex: 1, paddingHorizontal: 4 },
+    cDescItem: { flex: 1, paddingHorizontal: 4 },
+    cQty: { width: 65, paddingHorizontal: 4, textAlign: 'right' },
+    cUprice: { width: 70, paddingHorizontal: 4, textAlign: 'right' },
+    cAmt: { width: 80, paddingHorizontal: 4, textAlign: 'right' },
+    cXmill: { width: 70, paddingHorizontal: 4, textAlign: 'center' },
+
+    // 10. TOTAL row inside table
     totalRow: {
         flexDirection: 'row',
-        backgroundColor: '#EFEFEF',
-        paddingVertical: 6,
-        marginTop: 4,
-        fontWeight: 'bold',
+        borderTopWidth: 0.8,
+        borderColor: '#000',
+        paddingVertical: 5,
+        marginTop: 8,
     },
+    totalLabel: { fontSize: 10, fontWeight: 'bold', paddingHorizontal: 4, width: 110 },
+    totalAmtCell: { fontSize: 10, fontWeight: 'bold', paddingHorizontal: 4 },
 
-    // 조건
-    termsBlock: { marginTop: 14 },
-    termsTitle: { fontSize: 10, fontWeight: 'bold', marginBottom: 4 },
-    termRow: { flexDirection: 'row', marginBottom: 2 },
-    termLabel: { width: 100, fontSize: 8, color: '#666' },
-    termValue: { fontSize: 8, flex: 1 },
-
-    // 푸터
-    footer: {
-        position: 'absolute',
-        bottom: 24,
-        left: 36,
-        right: 36,
-        borderTopWidth: 0.5,
-        borderColor: '#999',
-        paddingTop: 4,
-        fontSize: 7,
-        color: '#666',
-        textAlign: 'center',
+    // 11. 좌 Bank / 우 Stamp+Director
+    footerRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        marginTop: 14,
     },
+    bankBlock: { width: '55%' },
+    bankLine: { fontSize: 9, lineHeight: 1.4 },
+    acNoLine: { fontSize: 9, fontWeight: 'bold', color: '#0066CC' },
+    acNameLine: { fontSize: 9, fontWeight: 'bold', color: '#0066CC', marginLeft: 26 },
+
+    stampBlock: { width: '40%', alignItems: 'center' },
+    stampPlaceholder: {
+        width: 160,
+        height: 60,
+        borderWidth: 0.5,
+        borderColor: '#C00',
+        borderStyle: 'dashed',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 4,
+    },
+    stampText: { fontSize: 9, color: '#C00', fontWeight: 'bold' },
+    directorName: { fontSize: 10, fontWeight: 'bold', textAlign: 'center', marginTop: 2 },
+    directorTitle: { fontSize: 9, textAlign: 'center' },
+
+    // 12. Accepted by 우측 하단
+    acceptedByBlock: { alignItems: 'flex-end', marginTop: 24 },
+    acceptedLine: { width: 220, borderBottomWidth: 0.5, borderColor: '#000', height: 28, marginBottom: 4 },
+    acceptedLabel: { fontSize: 9, textAlign: 'center', width: 220 },
 });
 
 function fmt(n: number): string {
@@ -168,159 +240,262 @@ function fmt(n: number): string {
         maximumFractionDigits: 2,
     }).format(n);
 }
-function fmtQty(n: number): string {
+function fmtInt(n: number): string {
     return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(n);
+}
+function fmtDateEn(iso: string): string {
+    const d = new Date(iso);
+    if (!Number.isFinite(d.valueOf())) return iso;
+    const month = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getMonth()];
+    const day = d.getDate();
+    const suffix = day >= 11 && day <= 13 ? 'th' : day % 10 === 1 ? 'st' : day % 10 === 2 ? 'nd' : day % 10 === 3 ? 'rd' : 'th';
+    return `${month}. ${day}${suffix}, ${d.getFullYear()}`;
+}
+
+// Item별 그룹화 — Location + item_description 기준
+interface ItemGroup {
+    location: string;
+    description: string;
+    rows: { color: string; qty: number; unit_price: number; amount: number; x_mill_date?: string }[];
+}
+function groupByItem(lines: PiPdfLine[]): ItemGroup[] {
+    const map = new Map<string, ItemGroup>();
+    for (const l of lines) {
+        const key = `${l.location ?? ''}::${l.description}`;
+        let g = map.get(key);
+        if (!g) {
+            g = { location: l.location ?? '', description: l.description, rows: [] };
+            map.set(key, g);
+        }
+        g.rows.push({
+            color: l.color ?? '',
+            qty: l.qty,
+            unit_price: l.unit_price,
+            amount: l.amount,
+            x_mill_date: l.x_mill_date,
+        });
+    }
+    return Array.from(map.values());
+}
+
+// PVC LEATHER 섹션 — 모든 PVC 아이템 그룹화 (현재 기본 매핑)
+function sectionsOf(groups: ItemGroup[]): { name: string; groups: ItemGroup[] }[] {
+    if (groups.length === 0) return [];
+    return [{ name: 'PVC LEATHER', groups }];
 }
 
 export function PiPdfDocument({ data }: { data: PiPdfData }): ReactElement {
+    const dateStr = fmtDateEn(data.issue_date);
+    const groups = groupByItem(data.lines);
+    const sections = sectionsOf(groups);
+    const currencyPrefix = data.total.currency === 'USD' ? 'US$' : data.total.currency + ' ';
+
     return (
         <Document>
             <Page size="A4" style={styles.page}>
-                {/* 헤더 */}
-                <View style={styles.headerRow}>
-                    <View style={styles.entityBlock}>
-                        <Text style={styles.entityName}>{data.entity.name}</Text>
-                        <Text style={styles.entityLine}>{data.entity.address}</Text>
-                        <Text style={styles.entityLine}>
-                            TEL: {data.entity.tel}
-                            {data.entity.fax ? `   FAX: ${data.entity.fax}` : ''}
-                        </Text>
-                        {data.entity.email && (
-                            <Text style={styles.entityLine}>EMAIL: {data.entity.email}</Text>
-                        )}
-                        {data.entity.business_no && (
-                            <Text style={styles.entityLine}>
-                                Business No.: {data.entity.business_no}
-                            </Text>
-                        )}
+                {/* 1. SOLTO 로고 */}
+                <Text style={styles.soltoLogo}>SOLTO</Text>
+
+                {/* 2. 주소 / TEL FAX */}
+                <View style={styles.addrTelRow}>
+                    <View style={styles.addrCol}>
+                        <Text>{data.entity.address}</Text>
                     </View>
-                    <View style={styles.titleBlock}>
-                        <Text style={styles.title}>PROFORMA INVOICE</Text>
-                        <Text style={styles.piNumber}>{data.pi_number}</Text>
-                        <Text style={styles.date}>{data.issue_date}</Text>
+                    <View style={styles.telCol}>
+                        {data.entity.tel && <Text>TEL : {data.entity.tel}</Text>}
+                        {data.entity.fax && <Text>FAX : {data.entity.fax}</Text>}
                     </View>
                 </View>
 
-                {/* TO */}
-                <View style={styles.toBlock}>
-                    <Text style={styles.toLabel}>TO</Text>
-                    <Text style={styles.toName}>{data.to.legal_name}</Text>
-                    {data.to.address && <Text style={styles.toLine}>{data.to.address}</Text>}
-                    {data.to.attention && (
-                        <Text style={styles.toLine}>ATTN: {data.to.attention}</Text>
+                {/* 3. 가운데 법인명 */}
+                <Text style={styles.centerEntityName}>{data.entity.name}</Text>
+
+                {/* 4. YOUR PO NO + DATE */}
+                <View style={styles.poDateRow}>
+                    {data.to.po_numbers && data.to.po_numbers.length > 0 ? (
+                        <Text style={styles.poText}>YOUR PO NO : {data.to.po_numbers.join(', ')}</Text>
+                    ) : (
+                        <Text />
                     )}
-                    {data.to.contact_email && (
-                        <Text style={styles.toLine}>{data.to.contact_email}</Text>
-                    )}
+                    <Text style={styles.dateText}>DATE : {dateStr}</Text>
                 </View>
 
-                {/* 표 */}
-                <View style={styles.table}>
-                    <View style={styles.thRow}>
-                        <Text style={[styles.th, styles.c_no]}>NO</Text>
-                        <Text style={[styles.th, styles.c_loc]}>LOCATION</Text>
-                        <Text style={[styles.th, styles.c_desc]}>DESCRIPTION</Text>
-                        <Text style={[styles.th, styles.c_color]}>COLOR</Text>
-                        <Text style={[styles.th, styles.c_qty]}>QTY</Text>
-                        <Text style={[styles.th, styles.c_unit]}>UNIT</Text>
-                        <Text style={[styles.th, styles.c_uprice]}>U/PRICE</Text>
-                        <Text style={[styles.th, styles.c_amt]}>AMOUNT</Text>
-                        <Text style={[styles.th, styles.c_xmill]}>X-MILL</Text>
-                    </View>
-
-                    {data.lines.map((l) => (
-                        <View key={l.no} style={styles.tableRow}>
-                            <Text style={[styles.td, styles.c_no]}>{l.no}</Text>
-                            <Text style={[styles.td, styles.c_loc]}>{l.location ?? '-'}</Text>
-                            <Text style={[styles.td, styles.c_desc]}>{l.description}</Text>
-                            <Text style={[styles.td, styles.c_color]}>{l.color ?? '-'}</Text>
-                            <Text style={[styles.td, styles.c_qty]}>{fmtQty(l.qty)}</Text>
-                            <Text style={[styles.td, styles.c_unit]}>{l.unit}</Text>
-                            <Text style={[styles.td, styles.c_uprice]}>{fmt(l.unit_price)}</Text>
-                            <Text style={[styles.td, styles.c_amt]}>{fmt(l.amount)}</Text>
-                            <Text style={[styles.td, styles.c_xmill]}>{l.x_mill_date ?? '-'}</Text>
-                        </View>
-                    ))}
-
-                    {/* TOTAL */}
-                    <View style={styles.totalRow}>
-                        <Text style={[styles.td, styles.c_no]}> </Text>
-                        <Text style={[styles.td, styles.c_loc]}> </Text>
-                        <Text style={[styles.td, styles.c_desc, { fontWeight: 'bold' }]}>
-                            TOTAL
-                        </Text>
-                        <Text style={[styles.td, styles.c_color]}> </Text>
-                        <Text style={[styles.td, styles.c_qty, { fontWeight: 'bold' }]}>
-                            {fmtQty(data.total.qty)}
-                        </Text>
-                        <Text style={[styles.td, styles.c_unit]}>m</Text>
-                        <Text style={[styles.td, styles.c_uprice]}> </Text>
-                        <Text style={[styles.td, styles.c_amt, { fontWeight: 'bold' }]}>
-                            {data.total.currency} {fmt(data.total.amount)}
-                        </Text>
-                        <Text style={[styles.td, styles.c_xmill]}> </Text>
-                    </View>
+                {/* 5. MESSRS + ATTN */}
+                <View style={styles.messrsBlock}>
+                    <Text style={styles.messrsLine}>MESSRS : {data.to.legal_name}</Text>
+                    {data.to.attention && <Text style={styles.messrsLine}>ATTN : {data.to.attention}</Text>}
                 </View>
 
-                {/* TERMS & CONDITIONS — INT-008 9개 조건 */}
+                {/* 6. PROFORMA INVOICE */}
+                <View style={styles.titleBlock}>
+                    <Text style={styles.title}> PROFORMA INVOICE</Text>
+                    {data.pi_status && <Text style={styles.titleStatus}>({data.pi_status})</Text>}
+                </View>
+
+                {/* 7. Dear Sirs */}
+                <Text style={styles.dearSirs}>Dear Sirs,</Text>
+                <Text style={styles.offerLine}>
+                    we have pleasure to present you our offer under following terms and conditions.
+                </Text>
+
+                {/* 8. Terms 1-9 */}
                 <View style={styles.termsBlock}>
-                    <Text style={styles.termsTitle}>TERMS &amp; CONDITIONS</Text>
                     <View style={styles.termRow}>
-                        <Text style={styles.termLabel}>1. Price term</Text>
+                        <Text style={styles.termLabel}>1. Price terms</Text>
+                        <Text style={styles.termColon}>:</Text>
                         <Text style={styles.termValue}>{data.terms.price_term ?? data.terms.shipment_term ?? 'FOB'}</Text>
                     </View>
                     <View style={styles.termRow}>
                         <Text style={styles.termLabel}>2. Time of Shipment</Text>
-                        <Text style={styles.termValue}>{data.terms.time_of_shipment ?? '-'}</Text>
+                        <Text style={styles.termColon}>:</Text>
+                        <Text style={styles.termValue}>{data.terms.time_of_shipment ?? ''}</Text>
                     </View>
                     <View style={styles.termRow}>
                         <Text style={styles.termLabel}>3. Terms of Payment</Text>
-                        <Text style={styles.termValue}>{data.terms.payment_terms ?? 'T/T after shipment within 60 days'}</Text>
+                        <Text style={styles.termColon}>:</Text>
+                        <Text style={styles.termValue}>{data.terms.payment_terms ?? 'T/T AFTER SHIPMENT within 60 days'}</Text>
                     </View>
                     <View style={styles.termRow}>
                         <Text style={styles.termLabel}>4. Terms of validity</Text>
+                        <Text style={styles.termColon}>:</Text>
                         <Text style={styles.termValue}>{data.terms.validity ?? `Good until THE END OF ${new Date().getFullYear()}`}</Text>
                     </View>
                     <View style={styles.termRow}>
                         <Text style={styles.termLabel}>5. Inspection</Text>
-                        <Text style={styles.termValue}>{data.terms.inspection ?? 'In factory before shipment by buyer'}</Text>
+                        <Text style={styles.termColon}>:</Text>
+                        <Text style={styles.termValue}>{data.terms.inspection ?? ''}</Text>
                     </View>
                     <View style={styles.termRow}>
                         <Text style={styles.termLabel}>6. Packing</Text>
+                        <Text style={styles.termColon}>:</Text>
                         <Text style={styles.termValue}>{data.terms.packing ?? 'Standard export packing (Loose packing)'}</Text>
                     </View>
                     <View style={styles.termRow}>
                         <Text style={styles.termLabel}>7. Manufacturer</Text>
-                        <Text style={styles.termValue}>{data.terms.manufacturer ?? data.entity.name}</Text>
+                        <Text style={styles.termColon}>:</Text>
+                        <Text style={styles.termValue}>{data.terms.manufacturer ?? ''}</Text>
                     </View>
-                    {data.terms.other && (
-                        <View style={styles.termRow}>
-                            <Text style={styles.termLabel}>8. Other</Text>
-                            <Text style={styles.termValue}>{data.terms.other}</Text>
-                        </View>
-                    )}
+                    <View style={styles.termRow}>
+                        <Text style={styles.termLabel}>8. Other</Text>
+                        <Text style={styles.termColon}>:</Text>
+                        <Text style={styles.termValue}>{data.terms.other ?? ''}</Text>
+                    </View>
                     <View style={styles.termRow}>
                         <Text style={styles.termLabel}>9. Additional Conditions</Text>
-                        <Text style={styles.termValue}>{data.terms.additional_conditions ?? 'Shipment tolerance for quantity & amount is +2% acceptable'}</Text>
+                        <Text style={styles.termColon}>:</Text>
+                        <Text style={styles.termValue}> </Text>
                     </View>
-                    {data.terms.bank && (
-                        <View style={[styles.termRow, { marginTop: 6 }]}>
-                            <Text style={styles.termLabel}>Bank</Text>
-                            <Text style={styles.termValue}>{data.terms.bank}</Text>
-                        </View>
-                    )}
-                    {data.terms.note && (
-                        <View style={styles.termRow}>
-                            <Text style={styles.termLabel}>Note</Text>
-                            <Text style={styles.termValue}>{data.terms.note}</Text>
-                        </View>
-                    )}
+                    <Text style={styles.additionalSubIndent}>
+                        {data.terms.additional_conditions ? (
+                            data.terms.additional_conditions
+                        ) : (
+                            <>
+                                Shipment tolerance for quantity &amp; amount is <Text style={styles.bold}>+3%</Text> acceptable
+                            </>
+                        )}
+                    </Text>
                 </View>
 
-                {/* 푸터 */}
-                <Text style={styles.footer} fixed>
-                    {data.entity.name} — Proforma Invoice {data.pi_number} (Page 1)
-                </Text>
+                {/* 9. Table */}
+                <View style={styles.table}>
+                    <View style={styles.tableHead}>
+                        <Text style={[styles.th, styles.cLoc]}>Location</Text>
+                        <Text style={[styles.th, styles.cDesc]}>Description</Text>
+                        <Text style={[styles.th, styles.cQty]}>Quantity</Text>
+                        <Text style={[styles.th, styles.cUprice]}>Unit Price</Text>
+                        <Text style={[styles.th, styles.cAmt]}>Amount</Text>
+                        <Text style={[styles.th, styles.cXmill]}>X-MILL Date</Text>
+                    </View>
+
+                    {sections.map((sec, si) => (
+                        <View key={`s-${si}`}>
+                            {/* 섹션 헤더 — PVC LEATHER 등 */}
+                            <View style={styles.sectionHeader}>
+                                <Text style={[styles.cLoc, styles.locText]}> </Text>
+                                <Text style={[styles.cDesc, styles.sectionHeaderText]}>{sec.name}</Text>
+                                <Text style={styles.cQty}> </Text>
+                                <Text style={styles.cUprice}> </Text>
+                                <Text style={styles.cAmt}> </Text>
+                                <Text style={styles.cXmill}> </Text>
+                            </View>
+
+                            {sec.groups.map((g, gi) => (
+                                <View key={`g-${si}-${gi}`}>
+                                    {/* Location + Item 이름 (item 1줄) */}
+                                    <View style={styles.itemRow}>
+                                        <Text style={[styles.cLoc, styles.locText]}>{g.location}</Text>
+                                        <Text style={[styles.cDescItem, styles.itemNameText]}>{g.description}</Text>
+                                        <Text style={styles.cQty}> </Text>
+                                        <Text style={styles.cUprice}> </Text>
+                                        <Text style={styles.cAmt}> </Text>
+                                        <Text style={styles.cXmill}> </Text>
+                                    </View>
+
+                                    {/* 컬러별 sub-row */}
+                                    {g.rows.map((r, ri) => (
+                                        <View key={`r-${si}-${gi}-${ri}`} style={styles.colorRow}>
+                                            <Text style={styles.cLoc}> </Text>
+                                            <Text style={[styles.cDesc, styles.colorText]}>{r.color}</Text>
+                                            <Text style={[styles.cQty, styles.qtyText]}>{fmtInt(r.qty)}MTS</Text>
+                                            <Text style={[styles.cUprice, styles.qtyText]}>US${fmt(r.unit_price)}</Text>
+                                            <Text style={[styles.cAmt, styles.qtyText]}>US${fmt(r.amount)}</Text>
+                                            <Text style={[styles.cXmill, styles.qtyText]}>{r.x_mill_date ?? ''}</Text>
+                                        </View>
+                                    ))}
+                                </View>
+                            ))}
+                        </View>
+                    ))}
+
+                    {/* TOTAL inside table */}
+                    <View style={styles.totalRow}>
+                        <Text style={styles.cLoc}> </Text>
+                        <Text style={styles.totalLabel}>TOTAL :</Text>
+                        <Text style={styles.totalAmtCell}>{currencyPrefix}{fmt(data.total.amount)}</Text>
+                        <Text style={[styles.cQty, styles.totalAmtCell]}>{fmtInt(data.total.qty)}MTS</Text>
+                        <Text style={styles.cAmt}> </Text>
+                        <Text style={styles.cXmill}> </Text>
+                    </View>
+                </View>
+
+                {/* 11. 좌 Bank / 우 Stamp+Director */}
+                <View style={styles.footerRow}>
+                    <View style={styles.bankBlock}>
+                        {data.terms.bank ? (
+                            data.terms.bank.split('\n').map((line, i) => {
+                                if (/A\/C\s*NO/i.test(line)) {
+                                    return <Text key={i} style={styles.acNoLine}>{line}</Text>
+                                }
+                                if (/SOLTO\s+INDUSTRIES/i.test(line)) {
+                                    return <Text key={i} style={styles.acNameLine}>{line}</Text>
+                                }
+                                return <Text key={i} style={styles.bankLine}>{line}</Text>
+                            })
+                        ) : (
+                            <>
+                                <Text style={styles.bankLine}>BANK NAME: INDUSTRIAL BANK OF KOREA</Text>
+                                <Text style={styles.bankLine}>             (GAYANG-DONG BRANCH)</Text>
+                                <Text style={styles.bankLine}>ADD: 684-1, DUNGCHON-DONG, GANGSEO-GU,</Text>
+                                <Text style={styles.bankLine}>             SEOUL, KOREA</Text>
+                                <Text style={styles.acNoLine}>A/C NO: 311-062859-56-00015</Text>
+                                <Text style={styles.acNameLine}>SOLTO INDUSTRIES CO, LTD.</Text>
+                            </>
+                        )}
+                    </View>
+                    <View style={styles.stampBlock}>
+                        <View style={styles.stampPlaceholder}>
+                            <Text style={styles.stampText}>SOLTO INDUSTRIES CO., LTD.</Text>
+                        </View>
+                        <Text style={styles.directorName}>Michael Chang</Text>
+                        <Text style={styles.directorTitle}>Managing Director</Text>
+                    </View>
+                </View>
+
+                {/* 12. Accepted by 우측 하단 */}
+                <View style={styles.acceptedByBlock}>
+                    <View style={styles.acceptedLine} />
+                    <Text style={styles.acceptedLabel}>Accepted by</Text>
+                </View>
             </Page>
         </Document>
     );

@@ -298,6 +298,7 @@ export default function MasterPricesPage() {
       </div>
 
       <ErpDataTable
+                isLoading={isLoading}
         data={items}
         columns={columns}
         getRowId={(p) => String(p.pli_id)}

@@ -219,8 +219,8 @@ function LineEditModal({
 
     const save = useMutation({
         mutationFn: async () => {
-            if (!name.trim()) throw new Error('이름을 입력하세요')
-            if (steps.length === 0) throw new Error('단계를 1개 이상 추가하세요')
+            if (!name.trim()) throw new Error('Enter name')
+            if (steps.length === 0) throw new Error('Add at least one step')
             const r = await saveGlobalApprovalLine({
                 line_id: initial?.line_id,
                 name: name.trim(),

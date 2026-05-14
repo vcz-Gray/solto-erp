@@ -19,8 +19,8 @@ import {
     ChangeHistoryPanel,
     type HistoryEvent,
     PageHeader,
-    KpiCard,
     ErpTabs,
+    type AggregationType,
 } from '@solto/ui';
 import { useT } from '@/i18n/use-t';
 import { formatCurrency, formatDateTime } from '@solto/shared';
@@ -36,7 +36,6 @@ import {
 import { createClient as createBrowserSupabaseClient } from '@solto/supabase/client';
 import {
     WeeklyColumnConfig,
-    WEEKLY_COLUMNS,
     type CustomColumn,
 } from '@/components/weekly/weekly-column-config';
 
@@ -92,12 +91,26 @@ export default function WeeklyPage() {
     );
     const [spFilter, setSpFilter] = useQueryState('sp', parseAsString.withDefault('all'));
 
-    // P2: 사용자 컬럼 설정 (가시성 + 순서 + 커스텀) — 프리셋/저장 상태 로드
-    const DEFAULT_VISIBLE = WEEKLY_COLUMNS.filter((c) => c.alwaysVisible || ['po_number','division','order_qty_m','shipped_qty_m','open_qty_m','selling_price','buying_price','confirmed_xmill','sp_request_date','factory_name','ship_to_destination','ship_mode','pi_issued'].includes(c.id)).map((c) => c.id)
-    const DEFAULT_ORDER = DEFAULT_VISIBLE.filter((id) => !['status','brand','sp_name','item_name','color_name'].includes(id))
+    // P3: 사용자 컬럼 설정 (가시성 + 순서 + 핀 + 커스텀) — 프리셋/저장 상태 로드
+    const DEFAULT_VISIBLE = ['status','brand','sp_name','item_name','color_name','po_number','division','order_qty_m','shipped_qty_m','open_qty_m','selling_price','buying_price','confirmed_xmill','sp_request_date','factory_name','ship_to_destination','ship_mode','pi_issued']
+    const DEFAULT_PINNED = ['status','brand','sp_name','item_name','color_name']
+    const DEFAULT_ORDER = DEFAULT_VISIBLE.filter((id) => !DEFAULT_PINNED.includes(id))
     const [visibleColumns, setVisibleColumns] = useState<string[]>(DEFAULT_VISIBLE);
     const [columnOrder, setColumnOrder] = useState<string[]>(DEFAULT_ORDER);
     const [customColumns, setCustomColumns] = useState<CustomColumn[]>([]);
+    const [pinnedColumns, setPinnedColumns] = useState<string[]>(DEFAULT_PINNED);
+    const DEFAULT_AGGS: Record<string, AggregationType> = {
+        order_qty_m: 'sum',
+        shipped_qty_m: 'sum',
+        open_qty_m: 'sum',
+        selling_price: 'average',
+        buying_price: 'average',
+        sp_name: 'count_unique',
+        item_name: 'count_unique',
+        color_name: 'count_unique',
+        status: 'count_all',
+    }
+    const [columnAggregations, setColumnAggregations] = useState<Record<string, AggregationType>>(DEFAULT_AGGS);
 
     const [historyOrder, setHistoryOrder] = useState<WeeklyOrderRow | null>(null);
     const [historyEvents, setHistoryEvents] = useState<HistoryEvent[] | null>(null);
@@ -124,13 +137,6 @@ export default function WeeklyPage() {
     });
 
     const orders = data?.orders ?? [];
-    const aggs = data?.aggregates ?? {
-        total_qty: 0,
-        total_selling: 0,
-        total_buying: 0,
-        margin_amount: 0,
-        margin_pct: 0,
-    };
 
     // 드롭다운 옵션 (현재 데이터 기준)
     const seasons = useMemo(
@@ -229,7 +235,6 @@ export default function WeeklyPage() {
                     label: t('col_status', 'Status'),
                     width: '60px',
                     align: 'center',
-                    sticky: 'left',
                 },
             },
             {
@@ -243,7 +248,7 @@ export default function WeeklyPage() {
                         {row.original.brand}
                     </span>
                 ),
-                meta: { label: t('col_brand', 'Brand'), width: '90px', sticky: 'left' },
+                meta: { label: t('col_brand', 'Brand'), width: '90px' },
             },
             {
                 id: 'sp_name',
@@ -259,7 +264,7 @@ export default function WeeklyPage() {
                         </p>
                     </div>
                 ),
-                meta: { label: t('col_sp', 'SP'), width: '160px', sticky: 'left' },
+                meta: { label: t('col_sp', 'SP'), width: '160px' },
             },
             {
                 id: 'item_name',
@@ -275,7 +280,7 @@ export default function WeeklyPage() {
                         </p>
                     </div>
                 ),
-                meta: { label: t('col_item', 'Item'), width: '180px', sticky: 'left' },
+                meta: { label: t('col_item', 'Item'), width: '180px' },
             },
             {
                 id: 'color_name',
@@ -286,7 +291,7 @@ export default function WeeklyPage() {
                         {row.original.color_name ?? row.original.color_id}
                     </span>
                 ),
-                meta: { label: t('col_color', 'Color'), width: '120px', sticky: 'left' },
+                meta: { label: t('col_color', 'Color'), width: '120px' },
             },
 
             // ─── 기본 표시 13컬럼 (3.6a) ───
@@ -813,8 +818,33 @@ export default function WeeklyPage() {
                 ),
                 meta: { label: t('col_custom_2', 'User Note 2'), width: '120px' },
             },
+            // ─── 사용자 정의 커스텀 컬럼 (custom_fields JSONB) ───
+            ...customColumns.map<ErpColumnDef<WeeklyOrderRow>>((cc) => ({
+                id: cc.key,
+                accessorFn: (row) => (row.custom_fields as Record<string, unknown> | null)?.[cc.key] ?? null,
+                header: cc.label,
+                cell: ({ getValue }) => {
+                    const v = getValue() as unknown
+                    return (
+                        <span className="text-xs">
+                            {v == null || v === '' ? '' : String(v)}
+                        </span>
+                    )
+                },
+                meta: {
+                    label: cc.label,
+                    editable: true,
+                    editType: 'text',
+                    editValueGetter: (row) => {
+                        const v = ((row as WeeklyOrderRow).custom_fields as Record<string, unknown> | null)?.[cc.key]
+                        if (v == null) return ''
+                        if (typeof v === 'number') return v
+                        return String(v)
+                    },
+                },
+            })),
         ],
-        [t],
+        [t, customColumns],
     );
 
     // ─── 행 색상 자동 매핑 (D08e §3) ───
@@ -952,8 +982,71 @@ export default function WeeklyPage() {
         },
     ];
 
+    // 가시성 + 핀 + 컬럼순서 + 자동너비 계산 — 컬럼 정의 안정화 (사용자 입력 시 정렬 리셋 방지)
+    const visibleAndPinnedColumns = useMemo(() => {
+        const filtered = columns.filter((c) => {
+            const id = c.id ?? (c as { accessorKey?: string }).accessorKey
+            if (!id) return true
+            return visibleColumns.includes(id)
+        })
+        const byId = new Map(
+            filtered.map((c) => [c.id ?? (c as { accessorKey?: string }).accessorKey, c] as [string, typeof c]),
+        )
+        const pinned = pinnedColumns.map((id) => byId.get(id)).filter(Boolean) as typeof filtered
+        const ordered: typeof filtered = []
+        for (const id of columnOrder) {
+            const c = byId.get(id)
+            if (c && !pinnedColumns.includes(id)) ordered.push(c)
+        }
+        for (const c of filtered) {
+            const id = c.id ?? (c as { accessorKey?: string }).accessorKey
+            if (!id || pinnedColumns.includes(id) || ordered.includes(c)) continue
+            ordered.push(c)
+        }
+        const PAD = 16
+        const HEADER_CHROME = 44
+        const CELL_PAD = 24
+        const MIN_HARD = 80
+        const MAX = 320
+        const visualPx = (s: string) => {
+            let w = 0
+            for (const ch of s) {
+                const c = ch.charCodeAt(0)
+                if ((c >= 0xac00 && c <= 0xd7af) || (c >= 0x3000 && c <= 0x9fff) || (c >= 0xff00 && c <= 0xffef)) w += 13
+                else w += 7
+            }
+            return w
+        }
+        const sample = orders.slice(0, 200)
+        return [...pinned, ...ordered].map((c) => {
+            const id = c.id ?? (c as { accessorKey?: string }).accessorKey
+            if (!id) return c
+            const isPinned = pinnedColumns.includes(id)
+            const meta = (c as { meta?: Record<string, unknown> }).meta ?? {}
+            const label = String((meta as { label?: string }).label ?? id)
+            const headerWidth = visualPx(label) + HEADER_CHROME + PAD
+            let contentWidth = 0
+            const accKey = (c as { accessorKey?: string }).accessorKey
+            if (accKey) {
+                for (const row of sample) {
+                    const v = (row as unknown as Record<string, unknown>)[accKey]
+                    if (v == null) continue
+                    const w = visualPx(String(v))
+                    if (w > contentWidth) contentWidth = w
+                }
+                contentWidth += CELL_PAD
+            }
+            const computed = Math.max(MIN_HARD, headerWidth, Math.min(MAX, contentWidth))
+            const next = { ...c, size: (c as { size?: number }).size ?? computed }
+            if (isPinned) return { ...next, meta: { ...meta, sticky: 'left' } }
+            const { sticky: _drop, ...rest } = meta as { sticky?: string }
+            return { ...next, meta: rest }
+        })
+    // 주의: orders 자체가 아니라 orders.length만 의존 → 데이터 갱신해도 컬럼 재마운트 X
+    }, [columns, visibleColumns, pinnedColumns, columnOrder, orders.length])
+
     return (
-        <div className="p-6 space-y-4">
+        <div className="p-6 space-y-4 flex flex-col flex-1 min-h-0">
             <PageHeader title={t('title', 'Weekly Orders')} />
 
             <ErpTabs
@@ -962,47 +1055,13 @@ export default function WeeklyPage() {
                 onChange={(v) => setViewTab(v)}
             />
 
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                <KpiCard label={t('kpi_count', 'Orders')} value={(data?.total ?? 0).toLocaleString()} />
-                <KpiCard label={t('kpi_qty', 'Total Qty (m)')} value={aggs.total_qty.toLocaleString()} />
-                <KpiCard label={t('kpi_selling', 'Total Selling')} value={fmtCur(aggs.total_selling, 'USD')} />
-                <KpiCard label={t('kpi_buying', 'Total Buying')} value={fmtCur(aggs.total_buying, 'USD')} />
-                <KpiCard
-                    label={t('kpi_margin', 'Margin')}
-                    value={`${fmtCur(aggs.margin_amount, 'USD')} (${aggs.margin_pct.toFixed(1)}%)`}
-                    tone="success"
-                />
-            </div>
-
             <ErpDataTable
                 data={orders}
-                columns={(() => {
-                    // 1) visibility 필터링
-                    const filtered = columns.filter((c) => {
-                        const id = c.id ?? (c as { accessorKey?: string }).accessorKey
-                        if (!id) return true
-                        const def = WEEKLY_COLUMNS.find((w) => w.id === id)
-                        if (def?.alwaysVisible) return true
-                        if (!def) return customColumns.some((cc) => cc.key === id) ? visibleColumns.includes(id) : true
-                        return visibleColumns.includes(id)
-                    })
-                    // 2) sticky 5 컬럼 먼저, 그 다음 columnOrder 순서대로
-                    const stickyIds = ['status', 'brand', 'sp_name', 'item_name', 'color_name']
-                    const byId = new Map(filtered.map((c) => [c.id ?? (c as { accessorKey?: string }).accessorKey, c] as [string, typeof c]))
-                    const sticky = stickyIds.map((id) => byId.get(id)).filter(Boolean) as typeof filtered
-                    const ordered: typeof filtered = []
-                    for (const id of columnOrder) {
-                        const c = byId.get(id)
-                        if (c && !stickyIds.includes(id)) ordered.push(c)
-                    }
-                    // 순서 정의 안 된 나머지는 뒤에
-                    for (const c of filtered) {
-                        const id = c.id ?? (c as { accessorKey?: string }).accessorKey
-                        if (!id || stickyIds.includes(id) || ordered.includes(c)) continue
-                        ordered.push(c)
-                    }
-                    return [...sticky, ...ordered]
-                })()}
+                columns={visibleAndPinnedColumns as typeof columns}
+                isLoading={isLoading}
+                fitToViewport
+                aggregations={columnAggregations}
+                onAggregationsChange={setColumnAggregations}
                 getRowId={(o) => o.order_id}
                 getRowClassName={getRowClassName}
                 pagination="virtual"
@@ -1018,7 +1077,10 @@ export default function WeeklyPage() {
                 enableExcelExport
                 excelFilename="weekly"
                 onCellEdit={async (row, columnKey, newValue) => {
-                    await editMutation.mutateAsync({ row, columnKey, newValue });
+                    // 커스텀 컬럼이면 서버 측에 'custom__<key>' 로 라우팅
+                    const isCustom = customColumns.some((cc) => cc.key === columnKey)
+                    const field = isCustom ? `custom__${columnKey}` : columnKey
+                    await editMutation.mutateAsync({ row, columnKey: field, newValue });
                 }}
                 headerActions={
                     <>
@@ -1077,6 +1139,8 @@ export default function WeeklyPage() {
                             visibleColumns={visibleColumns}
                             columnOrder={columnOrder}
                             customColumns={customColumns}
+                            pinnedColumns={pinnedColumns}
+                            columnAggregations={columnAggregations}
                             currentFilters={{
                                 brand: viewTab !== 'all' ? viewTab : '',
                                 status: statusFilter ?? '',
@@ -1088,6 +1152,8 @@ export default function WeeklyPage() {
                                 setVisibleColumns(snap.visibleColumns)
                                 setColumnOrder(snap.columnOrder)
                                 setCustomColumns(snap.customColumns)
+                                setPinnedColumns(snap.pinnedColumns)
+                                setColumnAggregations(snap.columnAggregations as Record<string, AggregationType>)
                                 const f = snap.filters ?? {}
                                 if (f.brand === 'MK' || f.brand === 'COACH' || f.brand === 'KS' || f.brand === 'DOMESTIC') {
                                     setViewTab(f.brand as typeof viewTab)

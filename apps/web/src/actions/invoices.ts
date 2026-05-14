@@ -159,7 +159,7 @@ export const getPi = createAction(
       .select(
         `*,
          business_partners:sp_id ( kr_display_name, legal_name, contact_name, contact_email, address, payment_terms ),
-         solto_entities:entity_id ( legal_name, address, tax_id, bank_account )`,
+         solto_entities:entity_id ( legal_name, address, tax_id, bank_account, bank_name, bank_branch, bank_address, bank_account_no, director_name, director_title )`,
       )
       .eq('invoice_id', input.invoice_id)
       .single()
@@ -219,20 +219,23 @@ export const createPi = createAction(
       order_ids: string[]
       entity_id?: string  // 미지정 시 SP 국가로 자동 결정
       pi_status?: 'FIRM' | 'TENTATIVE'
+      /** INT-005 §2: PENDING/STD 만료 오더는 기본 차단. true 시 우회 (CEO/관리자 override). */
+      allow_pending?: boolean
     },
     ctx,
   ) => {
     if (input.order_ids.length === 0) throw new Error('NO_ORDERS')
     const supabase = getSupabase()
 
-    // 오더 조회
+    // 오더 조회 (factory 국가까지 join — 라인별 location 결정용)
     const { data: orders, error: oErr } = await supabase
       .from('sales_orders')
       .select(
         `*,
          items:item_id ( common_name ),
          color_variants:color_id ( color_name_en ),
-         business_partners:sp_id ( kr_display_name, legal_name, contact_name, contact_email, address, payment_terms, country )`,
+         business_partners:sp_id ( kr_display_name, legal_name, contact_name, contact_email, address, payment_terms, country ),
+         factory:factory_id ( country )`,
       )
       .in('order_id', input.order_ids)
     if (oErr) throw oErr
@@ -246,22 +249,61 @@ export const createPi = createAction(
     const issued = orders.filter((o) => o.pi_issued)
     if (issued.length > 0) throw new Error(`ALREADY_ISSUED: ${issued.length}`)
 
+    // INT-005 §2: PENDING / STD 만료 오더 차단 (allow_pending 우회 시 통과)
+    if (!input.allow_pending) {
+      const pairs = orders
+        .filter((o) => o.item_id && o.color_id)
+        .map((o) => ({ item_id: o.item_id as string, color_id: o.color_id as string, order_id: o.order_id as string }))
+      const fourYearsAgo = new Date()
+      fourYearsAgo.setFullYear(fourYearsAgo.getFullYear() - 4)
+      const fyaStr = fourYearsAgo.toISOString().slice(0, 10)
+      if (pairs.length > 0) {
+        const { data: stds } = await supabase
+          .from('color_standards')
+          .select('item_id, color_id, status, approval_date')
+          .in('item_id', Array.from(new Set(pairs.map((p) => p.item_id))))
+          .in('color_id', Array.from(new Set(pairs.map((p) => p.color_id))))
+          .is('deleted_at', null)
+        const stdMap = new Map<string, { status: string; approval_date: string | null }>()
+        for (const s of (stds ?? []) as { item_id: string; color_id: string; status: string; approval_date: string | null }[]) {
+          stdMap.set(`${s.item_id}::${s.color_id}`, { status: s.status, approval_date: s.approval_date })
+        }
+        const blocked: string[] = []
+        for (const p of pairs) {
+          const s = stdMap.get(`${p.item_id}::${p.color_id}`)
+          const approved = s?.status === 'APPROVED'
+          const expired = approved && s?.approval_date != null && s.approval_date < fyaStr
+          if (!approved) blocked.push(`${p.order_id} (PENDING STD)`)
+          else if (expired) blocked.push(`${p.order_id} (STD expired)`)
+        }
+        if (blocked.length > 0) {
+          throw new Error(`STD_NOT_APPROVED: ${blocked.join(', ')}`)
+        }
+      }
+    }
+
     const bp = orders[0]?.business_partners as { country?: string } | null
     const entityCh = entityCode(null, bp?.country ?? null)
 
     // entity_id 결정 (필수)
+    // entity_type 매핑: K (KR export) → CORPORATION, V (VN) → VN_DTP, G (KR domestic) → PERSONAL
     let entityId = input.entity_id ?? null
     if (!entityId) {
+      const typeMap: Record<'K' | 'V' | 'G', string> = {
+        K: 'CORPORATION',
+        V: 'VN_DTP',
+        G: 'PERSONAL',
+      }
       const { data: ent } = await supabase
         .from('solto_entities')
         .select('entity_id')
-        .eq('entity_type', entityCh === 'K' ? 'KR_LEGAL' : entityCh === 'V' ? 'VN_LEGAL' : 'KR_INDIVIDUAL')
+        .eq('entity_type', typeMap[entityCh])
         .limit(1)
         .maybeSingle()
       if (ent) entityId = ent.entity_id as string
     }
     if (!entityId) {
-      throw new Error(`NO_ENTITY: solto_entities에 ${entityCh} 코드 entity가 없습니다.`)
+      throw new Error(`NO_ENTITY: solto_entities — entity_type missing for ${entityCh} code`)
     }
 
     // 채번
@@ -271,12 +313,14 @@ export const createPi = createAction(
     let totalAmount = 0
     let totalQty = 0
     const lines: {
+      order_id: string
       item_id: string
       color_id: string
       po_number: string | null
       qty_m: number
       unit_price: number
       total_amount: number
+      location: string
     }[] = []
     let currency = 'USD'
     for (const o of orders) {
@@ -297,19 +341,26 @@ export const createPi = createAction(
       const lineAmt = price * qty
       totalAmount += lineAmt
       totalQty += qty
+      // 라인별 location — 공장 국가 기준. 공장 미배정 시 SP 법인 entity 추정값.
+      const factoryCountry = ((o as unknown as { factory?: { country?: string } | null }).factory)?.country
+      const lineLocation =
+        factoryCountry === 'VN' ? 'Vietnam' : factoryCountry === 'KR' ? 'Korea' : entityCh === 'V' ? 'Vietnam' : 'Korea'
       lines.push({
+        order_id: o.order_id as string,
         item_id: o.item_id as string,
         color_id: o.color_id as string,
         po_number: (o.po_number as string) ?? null,
         qty_m: qty,
         unit_price: price,
         total_amount: lineAmt,
+        location: lineLocation,
       })
     }
 
     // invoices INSERT
+    // invoice_id VARCHAR(30) — invoice_number를 그대로 PK로 사용 (UUID 36자 초과 회피).
     const today = new Date().toISOString().slice(0, 10)
-    const invoiceId = crypto.randomUUID()
+    const invoiceId = piNumber
     const { data: pi, error: piErr } = await supabase
       .from('invoices')
       .insert({
@@ -322,7 +373,8 @@ export const createPi = createAction(
         currency,
         total_amount: totalAmount,
         payment_terms: (orders[0]?.business_partners as { payment_terms?: string } | null)?.payment_terms ?? null,
-        status: input.pi_status ?? 'FIRM',
+        status: 'ISSUED',
+        pi_status: input.pi_status ?? 'FIRM',
         created_by: ctx.userId ?? null,
       })
       .select()
@@ -401,12 +453,32 @@ export const renderPiPdfAndUpload = createAction(
     const r = await getPi({ invoice_id: input.invoice_id })
     if (!r.success) throw new Error(r.error.message)
     const { pi, lines } = r.data
-    const ent = pi.solto_entities as { legal_name?: string; address?: string; tax_id?: string; bank_account?: string } | null
+    const ent = pi.solto_entities as {
+      legal_name?: string
+      address?: string
+      tax_id?: string
+      bank_account?: string
+      bank_name?: string
+      bank_branch?: string
+      bank_address?: string
+      bank_account_no?: string
+      director_name?: string
+      director_title?: string
+    } | null
     const bp = pi.business_partners as { legal_name?: string; address?: string; contact_name?: string; contact_email?: string; payment_terms?: string } | null
+    // 다라인 Bank Info — INT-008 양식 그대로 (5라인)
+    const bankLines: string[] = []
+    if (ent?.bank_name) bankLines.push(`BANK NAME: ${ent.bank_name}`)
+    if (ent?.bank_branch) bankLines.push(`             (${ent.bank_branch})`)
+    if (ent?.bank_address) bankLines.push(`ADD: ${ent.bank_address}`)
+    if (ent?.bank_account_no) bankLines.push(`A/C NO: ${ent.bank_account_no}`)
+    if (ent?.legal_name) bankLines.push(`             ${ent.legal_name}`)
+    const bankBlock = bankLines.length > 0 ? bankLines.join('\n') : ent?.bank_account
 
     // dynamic import — node 환경 전용
     // 라인 location + X-MILL 추출 (sales_orders 조인)
     type LineExt = (typeof lines)[number] & {
+      location?: string | null
       sales_orders?: { confirmed_xmill?: string | null; brand?: string | null } | null
     }
     const linesExt = lines as unknown as LineExt[]
@@ -429,17 +501,28 @@ export const renderPiPdfAndUpload = createAction(
       (pi as { brand?: string }).brand
     const defaultPaymentTerms =
       brand === 'COACH' || brand === 'KS'
-        ? 'T/T after shipment within 90 days'
-        : 'T/T after shipment within 60 days'
+        ? 'T/T AFTER SHIPMENT within 90 days'
+        : 'T/T AFTER SHIPMENT within 60 days'
+    // BP.payment_terms가 코드("TT_60"/"TT_90")인 경우 풀텍스트로 변환
+    const bpPaymentRaw = bp?.payment_terms ?? null
+    const bpPaymentText =
+      bpPaymentRaw && /^TT_\d+$/.test(bpPaymentRaw)
+        ? `T/T AFTER SHIPMENT within ${bpPaymentRaw.slice(3)} days`
+        : bpPaymentRaw
 
-    // Location 분기 — solto_entities 코드 K/V/G
+    // Location 분기 — 라인별 저장된 location 사용. fallback: entity 코드.
     const entityCode = (pi.solto_entities as { code?: string } | null)?.code as
       | 'K'
       | 'V'
       | 'G'
       | undefined
-    const location =
-      entityCode === 'V' ? 'VIETNAM' : entityCode === 'G' ? 'KOREA (Domestic)' : 'KOREA'
+    const fallbackLocation =
+      entityCode === 'V' ? 'Vietnam' : entityCode === 'G' ? 'Korea (Domestic)' : 'Korea'
+    // 헤더 terms 영역엔 가장 흔한 location 표시 (혼합 시 'Korea/Vietnam')
+    const uniqLocations = Array.from(
+      new Set(linesExt.map((l) => l.location ?? fallbackLocation).filter(Boolean)),
+    )
+    const headerLocation = uniqLocations.length > 1 ? uniqLocations.join('/') : uniqLocations[0] ?? fallbackLocation
 
     const { renderPiPdf } = await import('@/lib/pdf/render')
     const buffer = await renderPiPdf({
@@ -447,23 +530,28 @@ export const renderPiPdfAndUpload = createAction(
       issue_date: pi.invoice_date as string,
       entity: {
         name: ent?.legal_name ?? 'SOLTO INDUSTRIES CO., LTD.',
-        address: ent?.address ?? '',
-        tel: '',
+        address: ent?.address ?? '4/5 Floor, KAIMA BLDG, 14, Teheran-ro 81-gil, Gangnam-gu, Seoul, Republic of Korea, 06168',
+        tel: '(822) 2658-2042',
+        fax: '(822) 2658-3717',
         business_no: ent?.tax_id ?? undefined,
-        bank_info: ent?.bank_account ?? undefined,
+        bank_info: bankBlock ?? undefined,
       },
       to: {
         legal_name: bp?.legal_name ?? '',
         address: bp?.address ?? undefined,
         attention: bp?.contact_name ?? undefined,
         contact_email: bp?.contact_email ?? undefined,
+        po_numbers: Array.from(
+          new Set(linesExt.map((l) => l.po_number).filter((p): p is string => !!p)),
+        ),
       },
+      pi_status: ((pi as unknown as { pi_status?: 'FIRM' | 'TENTATIVE' }).pi_status) ?? 'FIRM',
       lines: linesExt.map((l, i) => {
         const item = l.items as { common_name?: string } | null
         const cv = l.color_variants as { color_name_en?: string } | null
         return {
           no: i + 1,
-          location,
+          location: l.location ?? fallbackLocation,
           description: item?.common_name ?? (l.item_id as string),
           color: cv?.color_name_en ?? (l.color_id as string) ?? undefined,
           qty: Number(l.qty_m ?? 0),
@@ -478,18 +566,19 @@ export const renderPiPdfAndUpload = createAction(
         amount: Number(pi.total_amount ?? 0),
         currency: pi.currency ?? 'USD',
       },
-      // INT-008 #66~68 — 9개 조건 자동 채움
+      // INT-008 #66~68 — 9개 조건 자동 채움 (실제 양식 매칭)
+      // payment_terms BP 마스터 코드(TT_60 등) → 풀텍스트 변환
       terms: {
-        location,
+        location: headerLocation,
         price_term: 'FOB',
         time_of_shipment: timeOfShipment,
-        payment_terms: bp?.payment_terms ?? defaultPaymentTerms,
+        payment_terms: bpPaymentText ?? defaultPaymentTerms,
         validity: `Good until THE END OF ${new Date().getFullYear()}`,
-        inspection: 'In factory before shipment by buyer',
+        inspection: '',
         packing: 'Standard export packing (Loose packing)',
-        manufacturer: ent?.legal_name ?? 'SOLTO INDUSTRIES CO., LTD.',
-        additional_conditions: 'Shipment tolerance for quantity & amount is +2% acceptable',
-        bank: ent?.bank_account ?? undefined,
+        manufacturer: '',
+        additional_conditions: 'Shipment tolerance for quantity & amount is +3% acceptable',
+        bank: bankBlock ?? undefined,
       },
     })
 
@@ -544,8 +633,8 @@ export const exportPiExcel = createAction(
     const brand = (linesExt.find((l) => l.sales_orders?.brand)?.sales_orders?.brand as string | undefined) ?? 'MK'
     const defaultPaymentTerms =
       brand === 'COACH' || brand === 'KS'
-        ? 'T/T after shipment within 90 days'
-        : 'T/T after shipment within 60 days'
+        ? 'T/T AFTER SHIPMENT within 90 days'
+        : 'T/T AFTER SHIPMENT within 60 days'
 
     const headerRows: (string | number)[][] = [
       ['SOLTO INDUSTRIES CO., LTD.'],

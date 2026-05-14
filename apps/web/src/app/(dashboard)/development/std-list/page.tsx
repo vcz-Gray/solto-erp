@@ -12,8 +12,7 @@ import {
     Button,
     ErpTabs,
     Modal,
-    EmptyState,
-} from '@solto/ui'
+    EmptyState, DateInput} from '@solto/ui'
 import { Plus, Send, AlertTriangle } from 'lucide-react'
 import { formatDate } from '@solto/shared'
 import { getColorStandards, upsertColorStd, markFactoryDispatched } from '@/actions/dev-quality'
@@ -600,6 +599,7 @@ export default function StdListPage() {
                 />
             ) : (
                 <ErpDataTable
+                isLoading={isLoading}
                     data={rows}
                     columns={columns}
                     getRowId={(r) => String(r.std_id)}
@@ -754,10 +754,9 @@ function StdEditModal({
                     </div>
                     <div>
                         <label className="text-sm">{t('field_approval_date', 'Approval date')}</label>
-                        <input
-                            type="date"
+                        <DateInput
                             value={approvalDate}
-                            onChange={(e) => setApprovalDate(e.target.value)}
+                            onChange={(v) => setApprovalDate(v)}
                             className="erp-select w-full"
                         />
                     </div>
@@ -867,10 +866,9 @@ function DispatchModal({
                 </div>
                 <div>
                     <label className="text-sm">{t('field_dispatch_date', 'Dispatch date')}</label>
-                    <input
-                        type="date"
+                    <DateInput
                         value={date}
-                        onChange={(e) => setDate(e.target.value)}
+                        onChange={(v) => setDate(v)}
                         className="erp-select w-full"
                     />
                 </div>

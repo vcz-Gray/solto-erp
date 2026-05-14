@@ -25,6 +25,8 @@ export interface WeeklyOrderRow extends SalesOrderRow {
   factory_name: string | null
   /** SP 마스터의 display_color — 위클리 행 배경 자동 매핑 */
   sp_display_color: string | null
+  /** 사용자 커스텀 필드 (sparse jsonb) */
+  custom_fields: Record<string, unknown> | null
 }
 
 // ============================================================
@@ -65,7 +67,7 @@ export const getWeeklyOrders = createAction(
          business_partners:sp_id ( kr_display_name, legal_name, display_color ),
          items:item_id ( common_name ),
          color_variants:color_id ( color_name_en, color_name_zh_cn ),
-         factory_details:factory_id ( factory_name )`,
+         factory:factory_id ( kr_display_name, legal_name )`,
         { count: 'exact' },
       )
       .is('deleted_at', null)
@@ -98,7 +100,7 @@ export const getWeeklyOrders = createAction(
       const bp = r.business_partners as { kr_display_name?: string; legal_name?: string; display_color?: string } | null
       const item = r.items as { common_name?: string } | null
       const cv = r.color_variants as { color_name_en?: string; color_name_zh_cn?: string } | null
-      const fac = r.factory_details as { factory_name?: string } | null
+      const fac = (r as { factory?: { kr_display_name?: string; legal_name?: string } | null }).factory ?? null
       const masked = {
         ...r,
         buying_price: ctx.canViewBuyingPrice ? r.buying_price : null,
@@ -111,7 +113,8 @@ export const getWeeklyOrders = createAction(
         sp_display_color: bp?.display_color ?? null,
         item_name: item?.common_name ?? null,
         color_name: cv?.color_name_en ?? cv?.color_name_zh_cn ?? null,
-        factory_name: fac?.factory_name ?? null,
+        factory_name: fac?.kr_display_name ?? fac?.legal_name ?? null,
+        custom_fields: ((r as unknown as { custom_fields?: Record<string, unknown> | null }).custom_fields) ?? {},
       }
     })
 
@@ -185,7 +188,10 @@ export const updateOrder = createAction(
     },
     ctx,
   ) => {
-    if (!EDITABLE_FIELDS.has(input.field)) {
+    // 커스텀 필드: field === 'custom__<key>' → custom_fields JSONB 머지
+    const isCustom = input.field.startsWith('custom__')
+    const customKey = isCustom ? input.field.slice('custom__'.length) : null
+    if (!isCustom && !EDITABLE_FIELDS.has(input.field)) {
       throw new Error(`FIELD_NOT_EDITABLE: ${input.field}`)
     }
     const supabase = getSupabase()
@@ -206,9 +212,17 @@ export const updateOrder = createAction(
     }
 
     const update: Record<string, unknown> = {
-      [input.field]: input.value,
       updated_at: new Date().toISOString(),
       updated_by: ctx.userId ?? null,
+    }
+    if (isCustom && customKey) {
+      const existing = ((before as unknown as { custom_fields?: Record<string, unknown> | null }).custom_fields) ?? {}
+      const next = { ...existing }
+      if (input.value == null || input.value === '') delete next[customKey]
+      else next[customKey] = input.value
+      update.custom_fields = next
+    } else {
+      update[input.field] = input.value
     }
 
     const { data: after, error } = await supabase
@@ -219,14 +233,17 @@ export const updateOrder = createAction(
       .single()
     if (error) throw error
 
-    // order_events
+    // order_events + audit_log
+    const beforeVal = isCustom && customKey
+      ? ((before as unknown as { custom_fields?: Record<string, unknown> | null }).custom_fields ?? {})[customKey] ?? null
+      : (before as Record<string, unknown>)[input.field]
     await logOrderEvent({
       order_id: input.order_id,
       event_type: input.field === 'status' ? 'STATUS_CHANGED' : 'UPDATED',
       user_id: ctx.userId ?? null,
       from_status: input.field === 'status' ? (before.status as string) : null,
       to_status: input.field === 'status' ? (input.value as string) : null,
-      field_changes: [{ field: input.field, from: (before as Record<string, unknown>)[input.field], to: input.value }],
+      field_changes: [{ field: input.field, from: beforeVal, to: input.value }],
       notes: input.reason ?? null,
     })
 
@@ -235,7 +252,7 @@ export const updateOrder = createAction(
       record_id: input.order_id,
       action: 'UPDATE',
       user_id: ctx.userId ?? null,
-      before: { [input.field]: (before as Record<string, unknown>)[input.field] },
+      before: { [input.field]: beforeVal },
       after: { [input.field]: input.value },
     })
 
@@ -461,7 +478,7 @@ export const markShippedWithoutStd = createAction(
   { requiredRoles: WRITE_ROLES },
   async (input: { order_id: string; reason: string }, ctx) => {
     if (!input.reason?.trim()) {
-      throw new Error('REASON_REQUIRED: 미 인증 발송 사유를 입력해주세요')
+      throw new Error('REASON_REQUIRED: Provide reason for uncertified shipment')
     }
     const supabase = getSupabase()
     const { error } = await supabase

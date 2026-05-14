@@ -202,13 +202,13 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
 
     const submit = useMutation({
         mutationFn: async () => {
-            if (!factoryId) throw new Error('공장을 선택하세요')
-            if (groups.length === 0) throw new Error('그룹이 없습니다')
+            if (!factoryId) throw new Error('Select factory')
+            if (groups.length === 0) throw new Error('No groups')
             for (const g of groups) {
-                if (!g.item_id) throw new Error('각 그룹에 아이템을 선택하세요')
+                if (!g.item_id) throw new Error('Select item for each group')
                 for (const l of g.lines) {
-                    if (!l.color_id) throw new Error('각 라인에 컬러를 선택하세요')
-                    if (!Number(l.qty_m)) throw new Error('각 라인에 수량을 입력하세요')
+                    if (!l.color_id) throw new Error('Select color for each line')
+                    if (!Number(l.qty_m)) throw new Error('Enter qty for each line')
                 }
             }
             const r = await createProductionOrder({

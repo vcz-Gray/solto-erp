@@ -247,7 +247,7 @@ async function parseWithLLM(file: File): Promise<ParsedPOResult> {
       image_url: { url: `data:${mime};base64,${base64}`, detail: 'high' },
     })
   } else if (mime === 'application/pdf') {
-    throw new Error('PDF 파싱은 PDF→텍스트 변환 후 호출하세요 (po-parser.ts 메인 경로 사용).')
+    throw new Error('PDF parsing requires text extraction first (use po-parser.ts main path).')
   } else {
     userContent.push({
       type: 'text',

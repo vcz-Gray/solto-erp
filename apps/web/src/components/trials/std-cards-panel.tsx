@@ -255,6 +255,7 @@ export function StdCardsPanel() {
         <p className="text-sm text-muted-foreground">{t('loading', 'Loading...')}</p>
       ) : (
         <ErpDataTable
+          isLoading={isLoading}
           data={rows}
           columns={columns}
           getRowId={(r) => String(r.dist_id)}
