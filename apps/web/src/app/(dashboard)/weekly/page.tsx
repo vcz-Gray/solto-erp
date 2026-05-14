@@ -21,6 +21,9 @@ import {
     PageHeader,
     ErpTabs,
     type AggregationType,
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
 } from '@solto/ui';
 import { useT } from '@/i18n/use-t';
 import { formatCurrency, formatDateTime } from '@solto/shared';
@@ -38,16 +41,22 @@ import {
     WeeklyColumnConfig,
     type CustomColumn,
 } from '@/components/weekly/weekly-column-config';
+import { saveWeeklyViewState } from '@/actions/weekly-config';
+import { lookupInvoiceIdByNumber } from '@/actions/invoices';
+import { splitOrder } from '@/actions/orders';
+import { Split, Loader2 } from 'lucide-react';
+import { RowLabelButton, ROW_LABEL_BG, useRowLabels } from '@/components/weekly/row-label-popover';
 
-const STATUS_ICONS: Record<string, string> = {
-    DRAFT: '⚪',
-    CONFIRMED: '🔵',
-    IN_PRODUCTION: '🟡',
-    READY_TO_SHIP: '🟠',
-    PARTIALLY_SHIPPED: '🟠',
-    SHIPPED: '🟢',
-    CLOSED: '🟢',
-    CANCELLED: '🔴',
+// 라벨은 common_status.* i18n 키에서 조회. 색상만 클라이언트 유지.
+const STATUS_BG: Record<string, string> = {
+    DRAFT: 'bg-slate-200 text-slate-700',
+    CONFIRMED: 'bg-blue-100 text-blue-700',
+    IN_PRODUCTION: 'bg-amber-100 text-amber-800',
+    READY_TO_SHIP: 'bg-orange-100 text-orange-800',
+    PARTIALLY_SHIPPED: 'bg-orange-100 text-orange-800',
+    SHIPPED: 'bg-green-100 text-green-700',
+    CLOSED: 'bg-green-100 text-green-700',
+    CANCELLED: 'bg-red-100 text-red-700',
 };
 const BRAND_COLORS: Record<string, string> = {
     MK: 'badge-blue',
@@ -72,7 +81,8 @@ function fmtCur(value: number | null | undefined, currency: string | null | unde
 }
 
 export default function WeeklyPage() {
-    const t = useT('weekly');
+    const t = useT('weekly')
+    const tCommonStatus = useT('common_status');
     const router = useRouter();
     const qc = useQueryClient();
 
@@ -115,6 +125,89 @@ export default function WeeklyPage() {
     const [historyOrder, setHistoryOrder] = useState<WeeklyOrderRow | null>(null);
     const [historyEvents, setHistoryEvents] = useState<HistoryEvent[] | null>(null);
 
+    // 멀티 정렬 상태 (사용자 마지막 뷰/프리셋에서 복원)
+    const [sorting, setSorting] = useState<Array<{ id: string; desc: boolean }>>([]);
+
+    // ─── Sub-line 즉시 분할 ───
+    // 규칙:
+    //   - 부모 첫 분할 (자식 0개) → 자식 2개 생성 (반반 분할, 사용자가 인라인 편집으로 조정)
+    //   - 부모 추가 분할 또는 자식에서 분할 → 자식 1개 (복제) 생성
+    const [pendingSplits, setPendingSplits] = useState<Set<string>>(new Set());
+    const splitMut = useMutation({
+        mutationFn: async (row: WeeklyOrderRow) => {
+            const isParent = !((row as unknown as { parent_order_id: string | null }).parent_order_id);
+            const isSplitAlready = !!(row as unknown as { is_split?: boolean }).is_split;
+            const srcQty = Number(row.order_qty_m ?? 0) || 1;
+
+            // 부모 첫 분할: 반반 → 자식 2개
+            if (isParent && !isSplitAlready) {
+                const a = Math.max(1, Math.round(srcQty / 2));
+                const b = Math.max(1, srcQty - a);
+                const r1 = await splitOrder({
+                    source_order_id: row.order_id,
+                    split_reason: 'MANUAL',
+                    order_qty_m: a,
+                });
+                if (!r1.success) throw new Error(r1.error.message);
+                const r2 = await splitOrder({
+                    source_order_id: row.order_id,
+                    split_reason: 'MANUAL',
+                    order_qty_m: b,
+                });
+                if (!r2.success) throw new Error(r2.error.message);
+                // 데이터가 실제로 반영될 때까지 refetch 를 기다린 후 종료 (스피너 유지)
+                await qc.refetchQueries({ queryKey: ['weekly'] });
+                return { count: 2 };
+            }
+            // 그 외: 1개 복제
+            const r = await splitOrder({
+                source_order_id: row.order_id,
+                split_reason: 'MANUAL',
+                order_qty_m: srcQty,
+            });
+            if (!r.success) throw new Error(r.error.message);
+            await qc.refetchQueries({ queryKey: ['weekly'] });
+            return { count: 1 };
+        },
+        onSuccess: (res) => {
+            toast.success(
+                res.count === 2
+                    ? t('split_done_two', 'Sub-line 2개 생성 (반반 분할) — 인라인 편집으로 조정하세요')
+                    : t('split_done_one', 'Sub-line 1개 추가 — 인라인 편집으로 조정하세요'),
+            );
+        },
+        onError: (e: Error) => toast.error(e.message),
+    });
+    const handleSplit = (row: WeeklyOrderRow) => {
+        const isParent = !((row as unknown as { parent_order_id: string | null }).parent_order_id);
+        const isSplitAlready = !!(row as unknown as { is_split?: boolean }).is_split;
+        const msg =
+            isParent && !isSplitAlready
+                ? t(
+                      'confirm_split_two',
+                      `${row.item_name ?? row.order_id} (${row.order_qty_m}m) 을(를) sub-line 2개로 분할합니다. 계속할까요?`,
+                  )
+                : t(
+                      'confirm_split_one',
+                      `${row.item_name ?? row.order_id} (${row.order_qty_m}m) 을(를) 복제하여 sub-line 추가합니다. 계속할까요?`,
+                  );
+        if (!window.confirm(msg)) return;
+        setPendingSplits((s) => {
+            const n = new Set(s);
+            n.add(row.order_id);
+            return n;
+        });
+        splitMut.mutate(row, {
+            onSettled: () => {
+                setPendingSplits((s) => {
+                    const n = new Set(s);
+                    n.delete(row.order_id);
+                    return n;
+                });
+            },
+        });
+    };
+
     // ─── 데이터 조회 ───
     const { data, isLoading, isFetching } = useQuery({
         queryKey: ['weekly', { viewTab, statusFilter, seasonFilter, factoryFilter, spFilter }],
@@ -137,6 +230,46 @@ export default function WeeklyPage() {
     });
 
     const orders = data?.orders ?? [];
+
+    // ─── Sub-line 트리 변환 (부모 → 자식 배열) ───
+    type WeeklyTreeRow = WeeklyOrderRow & { __children?: WeeklyOrderRow[]; __allocated_qty?: number };
+    const orderTree = useMemo<WeeklyTreeRow[]>(() => {
+        const byParent = new Map<string, WeeklyOrderRow[]>();
+        const parents: WeeklyOrderRow[] = [];
+        for (const o of orders) {
+            const pid = (o as unknown as { parent_order_id: string | null }).parent_order_id;
+            if (pid) {
+                const list = byParent.get(pid) ?? [];
+                list.push(o);
+                byParent.set(pid, list);
+            } else {
+                parents.push(o);
+            }
+        }
+        return parents.map((p) => {
+            const children = (byParent.get(p.order_id) ?? []).sort(
+                (a, b) =>
+                    Number((a as unknown as { sub_line_no?: number }).sub_line_no ?? 0) -
+                    Number((b as unknown as { sub_line_no?: number }).sub_line_no ?? 0),
+            );
+            const allocated = children.reduce((s, c) => s + Number(c.order_qty_m ?? 0), 0);
+            return { ...p, __children: children, __allocated_qty: allocated } as WeeklyTreeRow;
+        });
+    }, [orders]);
+
+    const getSubRows = (row: WeeklyTreeRow) => row.__children ?? undefined;
+
+    // ─── 행 라벨 (Mac Finder 태그 UX) ───
+    const allOrderIds = useMemo(() => {
+        const ids: string[] = [];
+        for (const p of orderTree) {
+            ids.push(p.order_id);
+            for (const c of p.__children ?? []) ids.push(c.order_id);
+        }
+        return ids;
+    }, [orderTree]);
+    const rowLabelsQ = useRowLabels('sales_orders', allOrderIds);
+    const rowLabels = rowLabelsQ.data?.success ? rowLabelsQ.data.data : {};
 
     // 드롭다운 옵션 (현재 데이터 기준)
     const seasons = useMemo(
@@ -221,20 +354,77 @@ export default function WeeklyPage() {
     // ─── 컬럼 정의 (D08 38필드) ───
     const columns: ErpColumnDef<WeeklyOrderRow>[] = useMemo(
         () => [
+            // ─── 행 도구 (라벨 + 분할) — 펼침 버튼은 좌측 거터에서 처리 ───
+            {
+                id: '__row_tools',
+                header: '',
+                cell: ({ row }) => {
+                    const isPending = pendingSplits.has(row.original.order_id);
+                    return (
+                        <div className="flex items-center justify-center gap-0.5">
+                            <RowLabelButton
+                                tableName="sales_orders"
+                                recordId={row.original.order_id}
+                                current={rowLabels[row.original.order_id]?.color ?? null}
+                                tooltip={t('tooltip_label', 'Set row label color')}
+                            />
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation()
+                                            handleSplit(row.original)
+                                        }}
+                                        disabled={isPending}
+                                        className="h-5 w-5 rounded inline-flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-primary disabled:opacity-60 disabled:cursor-wait"
+                                        aria-label={t('action_split', 'Split into sub-line')}
+                                    >
+                                        {isPending ? (
+                                            <Loader2 className="h-3 w-3 animate-spin" />
+                                        ) : (
+                                            <Split className="h-3 w-3" />
+                                        )}
+                                    </button>
+                                </TooltipTrigger>
+                                <TooltipContent side="right">
+                                    {isPending
+                                        ? t('tooltip_splitting', 'Splitting…')
+                                        : t('tooltip_split', 'Split into sub-line')}
+                                </TooltipContent>
+                            </Tooltip>
+                        </div>
+                    )
+                },
+                enableSorting: false,
+                enableColumnFilter: false,
+                meta: { width: '56px', align: 'center', sticky: 'left' },
+            },
             // ─── 고정 5컬럼 ───
             {
                 id: 'status',
                 accessorKey: 'status',
                 header: t('col_status', 'Status'),
-                cell: ({ row }) => (
-                    <span title={row.original.status ?? ''}>
-                        {STATUS_ICONS[row.original.status as string] ?? '⚪'}
-                    </span>
-                ),
+                cell: ({ row }) => {
+                    const s = row.original.status as string | null;
+                    if (!s) return <span className="text-xs text-muted-foreground">-</span>;
+                    const cls = STATUS_BG[s] ?? 'bg-muted text-muted-foreground';
+                    const label = tCommonStatus(s.toLowerCase(), s);
+                    return (
+                        <span
+                            className={`badge-status text-[10px] font-medium px-1.5 py-0.5 rounded ${cls}`}
+                            title={s}
+                        >
+                            {label}
+                        </span>
+                    );
+                },
                 meta: {
                     label: t('col_status', 'Status'),
-                    width: '60px',
+                    width: '110px',
                     align: 'center',
+                    formatFilterValue: (v: unknown) =>
+                        v == null || v === '' ? '' : tCommonStatus(String(v).toLowerCase(), String(v)),
                 },
             },
             {
@@ -264,7 +454,7 @@ export default function WeeklyPage() {
                         </p>
                     </div>
                 ),
-                meta: { label: t('col_sp', 'SP'), width: '160px' },
+                meta: { label: t('col_sp', 'SP'), width: '240px' },
             },
             {
                 id: 'item_name',
@@ -280,7 +470,7 @@ export default function WeeklyPage() {
                         </p>
                     </div>
                 ),
-                meta: { label: t('col_item', 'Item'), width: '180px' },
+                meta: { label: t('col_item', 'Item'), width: '240px' },
             },
             {
                 id: 'color_name',
@@ -302,7 +492,7 @@ export default function WeeklyPage() {
                 cell: ({ getValue }) => (
                     <span className="text-xs font-mono">{String(getValue() ?? '')}</span>
                 ),
-                meta: { label: t('col_po', 'PO #'), width: '140px' },
+                meta: { label: t('col_po', 'PO #'), width: '170px' },
             },
             {
                 id: 'division',
@@ -317,13 +507,57 @@ export default function WeeklyPage() {
                 id: 'order_qty_m',
                 accessorKey: 'order_qty_m',
                 header: t('col_qty_m', 'Qty (m)'),
-                cell: ({ getValue }) => (
-                    <span className="cell-mono">{Number(getValue()).toLocaleString()}</span>
-                ),
+                cell: ({ row, getValue }) => {
+                    const parent = row.original as WeeklyOrderRow & {
+                        __allocated_qty?: number
+                        is_split?: boolean
+                    }
+                    const qty = Number(getValue() ?? 0)
+                    const subNo = (row.original as { sub_line_no?: number }).sub_line_no
+                    // 자식 행: 순번 + 수량
+                    if ((row.original as { parent_order_id?: string | null }).parent_order_id) {
+                        return (
+                            <span className="cell-mono inline-flex items-center gap-1">
+                                {subNo != null && (
+                                    <span className="text-[9px] font-mono text-muted-foreground bg-muted px-1 rounded">
+                                        #{subNo}
+                                    </span>
+                                )}
+                                {qty.toLocaleString()}
+                            </span>
+                        )
+                    }
+                    // 부모 행: 자식이 있으면 할당 칩
+                    const allocated = parent.__allocated_qty ?? 0
+                    if (parent.is_split && allocated > 0) {
+                        const remaining = qty - allocated
+                        const status =
+                            remaining === 0 ? 'COMPLETE' : remaining > 0 ? 'UNDER' : 'OVER'
+                        const cls =
+                            status === 'COMPLETE'
+                                ? 'bg-green-100 text-success'
+                                : status === 'UNDER'
+                                  ? 'bg-yellow-100 text-warning'
+                                  : 'bg-red-100 text-danger'
+                        const icon = status === 'COMPLETE' ? '🟢' : status === 'UNDER' ? '🟡' : '🔴'
+                        return (
+                            <div className="flex flex-col items-end gap-0.5 leading-tight">
+                                <span className="cell-mono font-semibold">{qty.toLocaleString()}</span>
+                                <span
+                                    className={`text-[10px] font-mono px-1 rounded ${cls}`}
+                                    title={`할당 ${allocated} / 원본 ${qty} · ${status === 'OVER' ? '초과' : '잔여'} ${Math.abs(remaining)}m`}
+                                >
+                                    {icon} {allocated.toLocaleString()}/{qty.toLocaleString()}
+                                </span>
+                            </div>
+                        )
+                    }
+                    return <span className="cell-mono">{qty.toLocaleString()}</span>
+                },
                 meta: {
                     label: t('col_qty_m', 'Qty (m)'),
                     align: 'right',
-                    width: '80px',
+                    width: '110px',
                     editable: true,
                     editType: 'number',
                 },
@@ -471,17 +705,35 @@ export default function WeeklyPage() {
                 id: 'pi_issued',
                 accessorKey: 'pi_issued',
                 header: t('col_pi', 'PI'),
-                cell: ({ row }) => (
-                    <span className="text-xs">
-                        {row.original.pi_issued ? '✅' : '-'}
-                        {row.original.pi_number && (
-                            <span className="text-muted-foreground ml-1 font-mono">
-                                {row.original.pi_number}
-                            </span>
-                        )}
-                    </span>
-                ),
-                meta: { label: t('col_pi', 'PI'), align: 'center', width: '120px' },
+                cell: ({ row }) => {
+                    const piNo = row.original.pi_number
+                    if (!row.original.pi_issued || !piNo) {
+                        return <span className="text-xs text-muted-foreground">-</span>
+                    }
+                    return (
+                        <button
+                            type="button"
+                            onClick={async (e) => {
+                                e.stopPropagation()
+                                const r = await lookupInvoiceIdByNumber({ pi_number: piNo })
+                                if (!r.success) {
+                                    toast.error(r.error.message)
+                                    return
+                                }
+                                if (!r.data) {
+                                    toast.error(t('pi_not_found', `PI ${piNo} 을(를) 찾을 수 없습니다`))
+                                    return
+                                }
+                                router.push(`/pi/${r.data}`)
+                            }}
+                            className="text-xs font-mono text-primary hover:underline"
+                            title={t('open_pi_detail', 'Open PI detail')}
+                        >
+                            {piNo}
+                        </button>
+                    )
+                },
+                meta: { label: t('col_pi', 'PI'), align: 'center', width: '140px' },
             },
 
             // ─── 추가 컬럼 (기본 hidden, 컬럼 설정에서 토글) ───
@@ -844,7 +1096,7 @@ export default function WeeklyPage() {
                 },
             })),
         ],
-        [t, customColumns],
+        [t, customColumns, rowLabels, pendingSplits],
     );
 
     // ─── 행 색상 자동 매핑 (D08e §3) ───
@@ -900,6 +1152,13 @@ export default function WeeklyPage() {
                 const ids = rows.map((r) => r.order_id).join(',');
                 router.push(`/shipment/create?order_ids=${ids}`);
             },
+        },
+        { divider: true },
+        {
+            label: t('split_row', 'Sub-line으로 분할…'),
+            icon: Split,
+            enabled: (rows) => rows.length === 1,
+            onClick: (rows) => rows[0] && handleSplit(rows[0]),
         },
         { divider: true },
         {
@@ -987,6 +1246,8 @@ export default function WeeklyPage() {
         const filtered = columns.filter((c) => {
             const id = c.id ?? (c as { accessorKey?: string }).accessorKey
             if (!id) return true
+            // 시스템 컬럼(__로 시작)은 항상 표시
+            if (id.startsWith('__')) return true
             return visibleColumns.includes(id)
         })
         const byId = new Map(
@@ -1018,21 +1279,43 @@ export default function WeeklyPage() {
             return w
         }
         const sample = orders.slice(0, 200)
-        return [...pinned, ...ordered].map((c) => {
+        // 시스템 컬럼(__row_tools 등)을 항상 맨 앞 + sticky 로 강제 배치
+        const sysCols = ordered.filter((c) => {
+            const id = c.id ?? (c as { accessorKey?: string }).accessorKey
+            return typeof id === 'string' && id.startsWith('__')
+        })
+        const nonSysOrdered = ordered.filter((c) => !sysCols.includes(c))
+        return [...sysCols, ...pinned, ...nonSysOrdered].map((c) => {
             const id = c.id ?? (c as { accessorKey?: string }).accessorKey
             if (!id) return c
+            // 시스템 컬럼: 원본 meta(width/sticky) 보존
+            if (typeof id === 'string' && id.startsWith('__')) {
+                const meta = (c as { meta?: Record<string, unknown> }).meta ?? {}
+                return { ...c, meta: { ...meta, sticky: 'left' } }
+            }
             const isPinned = pinnedColumns.includes(id)
             const meta = (c as { meta?: Record<string, unknown> }).meta ?? {}
             const label = String((meta as { label?: string }).label ?? id)
             const headerWidth = visualPx(label) + HEADER_CHROME + PAD
             let contentWidth = 0
             const accKey = (c as { accessorKey?: string }).accessorKey
-            if (accKey) {
+            // 두 줄 셀(이름 + 코드)인 경우 부수 키도 측정 + 표시 필드가 accessorKey 와 다른 경우 override
+            const SECONDARY: Record<string, string[]> = {
+                sp_name: ['sp_id'],
+                item_name: ['item_id'],
+                pi_issued: ['pi_number'], // 셀은 pi_number 텍스트 표시
+            }
+            const measureKeys: string[] = []
+            if (accKey) measureKeys.push(accKey)
+            if (id && SECONDARY[id]) measureKeys.push(...SECONDARY[id])
+            if (measureKeys.length > 0) {
                 for (const row of sample) {
-                    const v = (row as unknown as Record<string, unknown>)[accKey]
-                    if (v == null) continue
-                    const w = visualPx(String(v))
-                    if (w > contentWidth) contentWidth = w
+                    for (const k of measureKeys) {
+                        const v = (row as unknown as Record<string, unknown>)[k]
+                        if (v == null) continue
+                        const w = visualPx(String(v))
+                        if (w > contentWidth) contentWidth = w
+                    }
                 }
                 contentWidth += CELL_PAD
             }
@@ -1056,14 +1339,122 @@ export default function WeeklyPage() {
             />
 
             <ErpDataTable
-                data={orders}
+                data={orderTree}
                 columns={visibleAndPinnedColumns as typeof columns}
                 isLoading={isLoading}
                 fitToViewport
+                initialSorting={sorting}
+                treeGutter={{
+                    width: 28,
+                    renderCell: (row) => {
+                        const original = row.original as {
+                            parent_order_id?: string | null;
+                            sub_line_no?: number | null;
+                            order_id: string;
+                        };
+                        const isChild = !!original.parent_order_id;
+                        const canExpand = row.getCanExpand();
+                        const isOpen = canExpand && row.getIsExpanded();
+                        // 동일 부모 내 형제 행 수 / 이 행의 순번 — 연결선이 마지막 자식에서 끊기게
+                        const parentRow = isChild
+                            ? orderTree.find((p) => p.order_id === original.parent_order_id)
+                            : null;
+                        const siblings = parentRow?.__children ?? [];
+                        const isLastChild =
+                            isChild &&
+                            siblings.length > 0 &&
+                            siblings[siblings.length - 1]?.order_id === original.order_id;
+
+                        // 부모(자식 있음, 펼침)는 버튼 아래로 수직선이 자식까지 연결
+                        const parentExpandedConnector = canExpand && isOpen;
+
+                        return (
+                            <span aria-hidden={!canExpand} className="block w-full h-full relative">
+                                {/* 수직선 — 부모(자식 있음 펼침): 중앙~하단 */}
+                                {parentExpandedConnector && (
+                                    <span
+                                        className="absolute bg-slate-400"
+                                        style={{ left: '50%', top: '50%', width: 1, bottom: 0 }}
+                                    />
+                                )}
+                                {/* 수직선 — 자식: 상단~(중앙 또는 하단) */}
+                                {isChild && (
+                                    <span
+                                        className="absolute bg-slate-400"
+                                        style={{
+                                            left: '50%',
+                                            top: 0,
+                                            width: 1,
+                                            height: isLastChild ? '50%' : '100%',
+                                        }}
+                                    />
+                                )}
+                                {/* 수평선 — 자식: 중앙에서 셀 우측 끝까지 (다음 컬럼 경계까지 닿게) */}
+                                {isChild && (
+                                    <span
+                                        className="absolute bg-slate-400"
+                                        style={{ left: '50%', top: '50%', height: 1, right: 0 }}
+                                    />
+                                )}
+                                {/* +/− 버튼 — 항상 렌더 (자식 없으면 비활성화로 시각 일관성 유지) */}
+                                <button
+                                    type="button"
+                                    disabled={!canExpand}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (canExpand) row.toggleExpanded();
+                                    }}
+                                    className={`absolute h-[14px] w-[14px] inline-flex items-center justify-center rounded-[3px] border bg-white leading-none ${
+                                        canExpand
+                                            ? 'border-slate-400 text-slate-700 hover:bg-slate-50 cursor-pointer'
+                                            : 'border-slate-200 text-slate-300 cursor-default'
+                                    } ${isChild ? 'hidden' : ''}`}
+                                    style={{
+                                        fontSize: 11,
+                                        lineHeight: 1,
+                                        paddingBottom: 1,
+                                        left: '50%',
+                                        top: '50%',
+                                        transform: 'translate(-50%, -50%)',
+                                    }}
+                                    aria-label={isOpen ? 'Collapse' : 'Expand'}
+                                    title={canExpand ? (isOpen ? 'Collapse' : 'Expand') : undefined}
+                                >
+                                    {isOpen ? '−' : '+'}
+                                </button>
+                            </span>
+                        );
+                    },
+                }}
+                onSortingStateChange={(next) => {
+                    setSorting(next);
+                    // 헤더 팝오버 등으로 변경된 정렬도 사용자 마지막 뷰에 영속화 (debounce 600ms)
+                    const w = window as unknown as { __solto_sort_t?: ReturnType<typeof setTimeout> };
+                    if (w.__solto_sort_t) clearTimeout(w.__solto_sort_t);
+                    w.__solto_sort_t = setTimeout(() => {
+                        void saveWeeklyViewState({
+                            filters: {},
+                            columnOrder,
+                            visibleColumns,
+                            customColumns,
+                            pinnedColumns,
+                            columnAggregations,
+                            sorting: next,
+                        });
+                    }, 600);
+                }}
                 aggregations={columnAggregations}
                 onAggregationsChange={setColumnAggregations}
                 getRowId={(o) => o.order_id}
-                getRowClassName={getRowClassName}
+                getSubRows={getSubRows}
+                getRowClassName={(r) => {
+                    const base = getRowClassName(r);
+                    const lbl = rowLabels[r.order_id]?.color;
+                    const labelBg = lbl ? ` ${ROW_LABEL_BG[lbl]}` : '';
+                    const pendingCls = pendingSplits.has(r.order_id) ? ' opacity-60 animate-pulse' : '';
+                    // 자식 시각화는 좌측 거터의 연결선이 담당 — 행 배경은 기본 유지
+                    return base + labelBg + pendingCls;
+                }}
                 pagination="virtual"
                 rowHeight={36}
                 enableRowSelection
@@ -1141,6 +1532,7 @@ export default function WeeklyPage() {
                             customColumns={customColumns}
                             pinnedColumns={pinnedColumns}
                             columnAggregations={columnAggregations}
+                            currentSorting={sorting}
                             currentFilters={{
                                 brand: viewTab !== 'all' ? viewTab : '',
                                 status: statusFilter ?? '',
@@ -1154,6 +1546,7 @@ export default function WeeklyPage() {
                                 setCustomColumns(snap.customColumns)
                                 setPinnedColumns(snap.pinnedColumns)
                                 setColumnAggregations(snap.columnAggregations as Record<string, AggregationType>)
+                                setSorting(snap.sorting ?? [])
                                 const f = snap.filters ?? {}
                                 if (f.brand === 'MK' || f.brand === 'COACH' || f.brand === 'KS' || f.brand === 'DOMESTIC') {
                                     setViewTab(f.brand as typeof viewTab)
@@ -1176,6 +1569,21 @@ export default function WeeklyPage() {
                     title: t('empty_title', 'No orders'),
                     description: t('empty_desc', 'Adjust filters or create from PO/manual.'),
                 }}
+                labels={{
+                    columnFilter: {
+                        sortAsc: t('filter_sort_asc', '↑ 오름차순'),
+                        sortDesc: t('filter_sort_desc', '↓ 내림차순'),
+                        clearSort: t('filter_sort_clear', '한 번 더 눌러 해제'),
+                        activeSortHeading: t('filter_sort_active', '정렬 순서 (드래그로 변경)'),
+                        searchPlaceholder: t('filter_search', '값 검색…'),
+                        all: t('filter_all', '(전체)'),
+                        empty: t('filter_empty', '값 없음'),
+                        blank: t('filter_blank', '(빈 값)'),
+                        only: t('filter_only', '단독'),
+                        clear: t('filter_clear', '필터 해제'),
+                        triggerAria: t('filter_trigger', '필터 / 정렬'),
+                    },
+                }}
             />
 
             <ChangeHistoryPanel
@@ -1189,6 +1597,7 @@ export default function WeeklyPage() {
                 events={historyEvents}
                 emptyMessage={t('history_empty', 'No history.')}
             />
+
         </div>
     );
 }

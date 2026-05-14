@@ -101,7 +101,7 @@ export default function BSPage() {
           bs_region: group[0]?.bs_region ?? '-',
           brand: group[0]?.brand ?? '-',
           factory_id: null,
-          item_id: '소계',
+          item_id: t('lbl_subtotal', '소계'),
           color_id: null,
           qty_m: qty,
           thickness: null,
@@ -118,7 +118,7 @@ export default function BSPage() {
           highlight_color: null,
           etd: null,
           invoices: group[0]?.invoices,
-          items: { common_name: '소계' },
+          items: { common_name: t('lbl_subtotal', '소계') },
           factory: null,
           __subtotal: true,
         }
@@ -173,7 +173,7 @@ export default function BSPage() {
       header: t('col_item', 'ITEM'),
       cell: ({ row }) => {
         if (row.original.__subtotal) {
-          return <span className="text-xs font-bold">소계</span>
+          return <span className="text-xs font-bold">{t('lbl_subtotal', '소계')}</span>
         }
         if (row.original.line_type === 'COST') {
           return (
@@ -237,7 +237,7 @@ export default function BSPage() {
       header: t('col_buyer', 'BUYER'),
       cell: ({ row }) => {
         if (row.original.line_type === 'DOMESTIC') {
-          return <span className="badge-status badge-purple text-[10px]">G-code (국내)</span>
+          return <span className="badge-status badge-purple text-[10px]">{t('badge_g_domestic', 'G-code (국내)')}</span>
         }
         if (row.original.line_type === 'COST') return <span className="text-muted-foreground">-</span>
         return <span className="text-xs truncate block max-w-[120px]">SP</span>
@@ -291,7 +291,7 @@ export default function BSPage() {
             type="button"
             onClick={() => setHighlightTarget(row.original)}
             className="text-xs text-muted-foreground hover:text-yellow-600"
-            title="강조 토글"
+            title={t('highlight_toggle', '강조 토글')}
           >
             <Highlighter className="size-3" />
           </button>
@@ -559,10 +559,10 @@ function CostLineDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            취소
+            {t('btn_cancel', '취소')}
           </Button>
           <Button onClick={() => submit.mutate()} disabled={submit.isPending}>
-            추가
+            {t('btn_add', '추가')}
           </Button>
         </DialogFooter>
       </DialogContent>

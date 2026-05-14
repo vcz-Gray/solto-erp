@@ -15,6 +15,7 @@ import { useT } from '@/i18n/use-t'
 import { ConfidenceBadge, confidenceCardClasses, Button } from '@solto/ui'
 import { ItemSearchModal, type ItemHit } from '@/components/po/parse/item-search-modal'
 import { ColorSearchModal, type ColorHit } from '@/components/po/parse/color-search-modal'
+import { PriceMasterSelect } from '@/components/master/price-master-select'
 
 export interface ParseLineState {
   line_number: number
@@ -22,6 +23,7 @@ export interface ParseLineState {
   raw_color: string | null
   raw_qty: number | null
   raw_unit_price: number | null
+  raw_currency: string | null
 
   matched_item_id: string | null
   matched_item_name: string | null
@@ -32,6 +34,12 @@ export interface ParseLineState {
   suggestions: { item_id: string; item_name: string; similarity: number; match_reason: string }[]
   warnings: { type: string; message: string }[]
 
+  // INT-010 §4.2: master 단가 선택 결과 (필수)
+  selected_price_list_item_id: number | null
+  selected_price: number | null
+  selected_currency: string | null
+  selected_price_source: 'NEW' | 'ML' | 'CARRY_OVER' | 'SURCHARGE' | null
+
   extracted_division: string | null
   // 사용자가 수정한 후 추적
   user_confirmed: boolean
@@ -40,10 +48,11 @@ export interface ParseLineState {
 
 interface Props {
   line: ParseLineState
+  spId?: string | null
   onChange: (next: ParseLineState) => void
 }
 
-export function LineCard({ line, onChange }: Props) {
+export function LineCard({ line, spId, onChange }: Props) {
   const t = useT('po_parse')
   const [itemModal, setItemModal] = useState(false)
   const [colorModal, setColorModal] = useState(false)
@@ -56,10 +65,14 @@ export function LineCard({ line, onChange }: Props) {
       matched_item_id: it.item_id,
       matched_item_name: it.common_name,
       match_confidence: 1.0,
-      // 아이템이 바뀌면 컬러 매칭 초기화
+      // 아이템이 바뀌면 컬러 매칭 + 단가 선택 초기화 (다른 아이템의 master 단가 무의미)
       matched_color_id: null,
       matched_color_name: null,
       color_confidence: 0,
+      selected_price_list_item_id: null,
+      selected_price: null,
+      selected_currency: null,
+      selected_price_source: null,
       register_alias: line.raw_description.toLowerCase() !== (it.common_name ?? '').toLowerCase(),
     })
   }
@@ -81,7 +94,6 @@ export function LineCard({ line, onChange }: Props) {
     })
   }
   function setQty(v: number) { onChange({ ...line, raw_qty: v }) }
-  function setPrice(v: number) { onChange({ ...line, raw_unit_price: v }) }
 
   return (
     <>
@@ -169,14 +181,28 @@ export function LineCard({ line, onChange }: Props) {
             />
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">{t('unit_price', 'Unit Price')}</label>
-            <input
-              type="number"
-              step="0.01"
-              value={line.raw_unit_price ?? ''}
-              onChange={(e) => setPrice(Number(e.target.value))}
-              className="erp-select w-full mt-1 font-mono"
-            />
+            <label className="text-xs text-muted-foreground">
+              {t('unit_price', 'Unit Price (master)')}
+            </label>
+            <div className="mt-1">
+              <PriceMasterSelect
+                itemId={line.matched_item_id}
+                bpId={spId}
+                qtyM={line.raw_qty}
+                value={line.selected_price_list_item_id}
+                onChange={(v) =>
+                  onChange({
+                    ...line,
+                    selected_price_list_item_id: v?.pli_id ?? null,
+                    selected_price: v?.price ?? null,
+                    selected_currency: v?.currency ?? null,
+                    selected_price_source: v?.price_source ?? null,
+                  })
+                }
+                poRawPrice={line.raw_unit_price}
+                poRawCurrency={line.raw_currency}
+              />
+            </div>
           </div>
         </div>
 

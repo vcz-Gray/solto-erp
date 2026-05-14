@@ -177,7 +177,7 @@ export default function StpoDetailPage() {
                             order.factory_id}
                         {order.season ? ` · ${order.season}` : ''}
                         {' · '}
-                        라인 {lines.length}개 / 그룹 {Object.keys(groupedLines).length}개
+                        {t('subtitle_lines_groups', '라인 {n}개 / 그룹 {g}개', { n: lines.length, g: Object.keys(groupedLines).length })}
                     </span>
                 }
                 actions={
@@ -209,7 +209,7 @@ export default function StpoDetailPage() {
                 targetType="STPO"
                 targetId={order.po_id}
                 title={`${order.po_id} · ${order.business_partners?.kr_display_name ?? order.factory_id}`}
-                summary={`${formatNumber(total)}m (신규 ${formatNumber(newProd)}m) · ${currency} ${formatNumber(totalAmount)}`}
+                summary={t('approval_summary', '{t}m (신규 {n}m) · {c} {a}', { t: formatNumber(total), n: formatNumber(newProd), c: currency, a: formatNumber(totalAmount) })}
                 amount={totalAmount}
                 currency={currency}
                 canSubmit={order.status === 'DRAFT'}
@@ -243,10 +243,10 @@ export default function StpoDetailPage() {
             <div className="grid grid-cols-2 gap-6">
                 {/* Header info */}
                 <div className="card-elevated p-5 space-y-3">
-                    <h3 className="text-sm font-semibold">발주 정보</h3>
+                    <h3 className="text-sm font-semibold">{t('h_order_info', '발주 정보')}</h3>
                     <Field label="PO #" value={order.po_id} mono />
                     <Field
-                        label="공장"
+                        label={t('lbl_factory', '공장')}
                         value={`${order.business_partners?.kr_display_name ?? '-'} (${order.factory_id})`}
                     />
                     <Field
@@ -257,14 +257,14 @@ export default function StpoDetailPage() {
                             '-'
                         }
                     />
-                    <Field label="시즌 (EMBOSS)" value={order.season ?? '-'} />
+                    <Field label={t('lbl_season', '시즌 (EMBOSS)')} value={order.season ?? '-'} />
                     <Field
                         label="DELIVERY / PACKING / PAYMENT"
                         value={`${order.delivery_to ?? '-'} · ${order.packing_note || 'STANDARD EXPORT PACKING'} · ${order.payment_terms_code ?? '-'}`}
                     />
                     {originalOrder && (
                         <Field
-                            label="원 PO"
+                            label={t('lbl_orig_po', '원 PO')}
                             value={
                                 <Link
                                     href={`/weekly?po=${originalOrder.po_number}`}
@@ -276,7 +276,7 @@ export default function StpoDetailPage() {
                         />
                     )}
                     <Field
-                        label="발행일"
+                        label={t('lbl_issued_date', '발행일')}
                         value={order.issued_date ? formatDate(order.issued_date) : '-'}
                     />
                 </div>
@@ -285,7 +285,7 @@ export default function StpoDetailPage() {
                 <div className="card-elevated p-5 space-y-3">
                     <h3 className="text-sm font-semibold">REMARKS</h3>
                     {remarks.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">REMARKS 없음</p>
+                        <p className="text-sm text-muted-foreground">{t('remarks_none', 'REMARKS 없음')}</p>
                     ) : (
                         <ol className="text-sm space-y-1">
                             {remarks.map((r) => (
@@ -303,7 +303,7 @@ export default function StpoDetailPage() {
                         <label className="text-xs text-muted-foreground">COLOR STD</label>
                         <p className="text-sm mt-0.5">{order.color_std_note ?? '-'}</p>
                         {order.non_phthalate && (
-                            <p className="text-sm font-semibold mt-1">NON PHTHALATE 작업 요망</p>
+                            <p className="text-sm font-semibold mt-1">{t('non_phthalate', 'NON PHTHALATE 작업 요망')}</p>
                         )}
                     </div>
                 </div>
@@ -312,7 +312,7 @@ export default function StpoDetailPage() {
             {/* 라인 그룹 */}
             <div className="space-y-4">
                 <h3 className="text-sm font-semibold">
-                    라인 ({lines.length}개 / {Object.keys(groupedLines).length}그룹)
+                    {t('h_lines', '라인')} ({t('count_lines_groups', '{n}개 / {g}그룹', { n: lines.length, g: Object.keys(groupedLines).length })})
                 </h3>
                 {Object.entries(groupedLines).map(([groupNo, groupLines]) => {
                     const first = groupLines[0]!
@@ -325,23 +325,23 @@ export default function StpoDetailPage() {
                         <div key={groupNo} className="card-elevated p-4 space-y-2">
                             <div className="flex items-center justify-between text-sm">
                                 <span className="font-semibold">
-                                    그룹 {groupNo} · {first.description_category ?? '-'} ·{' '}
+                                    {t('lbl_group', '그룹')} {groupNo} · {first.description_category ?? '-'} ·{' '}
                                     {first.items?.common_name ?? first.item_id}
                                 </span>
                                 <span className="font-mono text-xs text-muted-foreground">
                                     {first.unit_price != null
                                         ? `${first.currency} ${first.unit_price} ${first.unit_price_term_code ?? ''}`
-                                        : '단가 미설정'}
+                                        : t('unit_price_unset', '단가 미설정')}
                                 </span>
                             </div>
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="text-left text-xs text-muted-foreground border-b">
-                                        <th className="py-1.5">컬러</th>
-                                        <th className="py-1.5 text-right">수량 (m)</th>
+                                        <th className="py-1.5">{t('th_color', '컬러')}</th>
+                                        <th className="py-1.5 text-right">{t('th_qty_m', '수량 (m)')}</th>
                                         <th className="py-1.5 text-right">Stock</th>
-                                        <th className="py-1.5 text-right">신규</th>
-                                        <th className="py-1.5 text-right">금액</th>
+                                        <th className="py-1.5 text-right">{t('th_new', '신규')}</th>
+                                        <th className="py-1.5 text-right">{t('th_amount', '금액')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -372,7 +372,7 @@ export default function StpoDetailPage() {
                                         )
                                     })}
                                     <tr className="border-t-2 font-semibold">
-                                        <td className="py-1.5 text-right">소계</td>
+                                        <td className="py-1.5 text-right">{t('lbl_subtotal', '소계')}</td>
                                         <td className="py-1.5 text-right font-mono">
                                             {formatNumber(groupTotal)}
                                         </td>
@@ -513,7 +513,7 @@ function LotRow({ lot, onUpdated }: { lot: Lot; onUpdated: () => void }) {
                         const v = e.target.value || null
                         if (v !== lot.process_status) update.mutate({ process_status: v })
                     }}
-                    placeholder="출고완료 / 검사완료 / AIR"
+                    placeholder={t('ph_process_status', '출고완료 / 검사완료 / AIR')}
                     className="erp-select w-32 text-xs"
                 />
             </td>
@@ -574,10 +574,10 @@ function AddLotForm({
                         onChange={(e) => setLotNumber(e.target.value)}
                         className="erp-select w-full text-sm"
                     >
-                        <option value="STOCK">STOCK / 재고</option>
-                        <option value="1차">1차 (1ST LOT)</option>
-                        <option value="2차">2차 (2ND LOT)</option>
-                        <option value="3차">3차 (3RD LOT)</option>
+                        <option value="STOCK">{t('lot_opt_stock', 'STOCK / 재고')}</option>
+                        <option value="1차">{t('lot_opt_1', '1차 (1ST LOT)')}</option>
+                        <option value="2차">{t('lot_opt_2', '2차 (2ND LOT)')}</option>
+                        <option value="3차">{t('lot_opt_3', '3차 (3RD LOT)')}</option>
                     </select>
                 </div>
                 <div>

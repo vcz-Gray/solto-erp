@@ -16,12 +16,12 @@ import { ArrowLeft, FileText, Palette, FlaskConical, BookOpen, Package, Send } f
 import { useState } from 'react'
 
 const TABS = [
-  { key: 'standards', label: 'STD 이력', icon: FileText },
-  { key: 'trials', label: '트라이얼', icon: Palette },
-  { key: 'tests', label: '테스트', icon: FlaskConical },
-  { key: 'fds', label: 'FDS', icon: BookOpen },
-  { key: 'orders', label: '최근 오더', icon: Package },
-  { key: 'std_cards', label: 'STD Card', icon: Send },
+  { key: 'standards', labelKey: 'tab_standards', labelKo: 'STD 이력', icon: FileText },
+  { key: 'trials', labelKey: 'tab_trials', labelKo: '트라이얼', icon: Palette },
+  { key: 'tests', labelKey: 'tab_tests', labelKo: '테스트', icon: FlaskConical },
+  { key: 'fds', labelKey: 'tab_fds', labelKo: 'FDS', icon: BookOpen },
+  { key: 'orders', labelKey: 'tab_orders', labelKo: '최근 오더', icon: Package },
+  { key: 'std_cards', labelKey: 'tab_std_cards', labelKo: 'STD Card', icon: Send },
 ] as const
 
 type TabKey = (typeof TABS)[number]['key']
@@ -155,7 +155,7 @@ export default function ItemDossierPage() {
             >
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Icon className="size-3" />
-                {T.label}
+                {t(T.labelKey, T.labelKo)}
               </div>
               <p className="text-2xl font-bold mt-1">{n}</p>
             </button>
@@ -168,11 +168,11 @@ export default function ItemDossierPage() {
           <table className="w-full text-xs">
             <thead className="text-left text-muted-foreground border-b">
               <tr>
-                <th className="p-2">시즌</th>
-                <th className="p-2">컬러</th>
-                <th className="p-2">상태</th>
+                <th className="p-2">{t('th_season', '시즌')}</th>
+                <th className="p-2">{t('th_color', '컬러')}</th>
+                <th className="p-2">{t('th_status', '상태')}</th>
                 <th className="p-2">Trial</th>
-                <th className="p-2">승인일</th>
+                <th className="p-2">{t('th_approval_date', '승인일')}</th>
                 <th className="p-2">L/DIP</th>
                 <th className="p-2">Mill</th>
               </tr>
@@ -205,8 +205,8 @@ export default function ItemDossierPage() {
           <table className="w-full text-xs">
             <thead className="text-left text-muted-foreground border-b">
               <tr>
-                <th className="p-2">시즌</th>
-                <th className="p-2">컬러</th>
+                <th className="p-2">{t('th_season', '시즌')}</th>
+                <th className="p-2">{t('th_color', '컬러')}</th>
                 <th className="p-2">Trial #</th>
                 <th className="p-2">Status</th>
                 <th className="p-2">Division</th>
@@ -242,7 +242,7 @@ export default function ItemDossierPage() {
           <table className="w-full text-xs">
             <thead className="text-left text-muted-foreground border-b">
               <tr>
-                <th className="p-2">날짜</th>
+                <th className="p-2">{t('th_date', '날짜')}</th>
                 <th className="p-2">Category</th>
                 <th className="p-2">Brand</th>
                 <th className="p-2">Result</th>
@@ -270,7 +270,7 @@ export default function ItemDossierPage() {
           <table className="w-full text-xs">
             <thead className="text-left text-muted-foreground border-b">
               <tr>
-                <th className="p-2">시즌</th>
+                <th className="p-2">{t('th_season', '시즌')}</th>
                 <th className="p-2">FOB</th>
                 <th className="p-2">EX-FTY</th>
                 <th className="p-2">Article</th>

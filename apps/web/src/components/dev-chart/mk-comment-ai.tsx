@@ -16,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@solto/ui'
 import { Sparkles, ChevronDown, ChevronRight, Check, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
+import { useT } from '@/i18n/use-t'
 import {
   analyzeMkComment,
   applyMkComment,
@@ -59,6 +60,7 @@ interface Props {
 }
 
 export function MkCommentAiSection({ currentDevId, onApplied }: Props) {
+  const t = useT('dev_chart')
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
   const [raw, setRaw] = useState('')
@@ -115,7 +117,7 @@ export function MkCommentAiSection({ currentDevId, onApplied }: Props) {
       return r.data
     },
     onSuccess: (d) => {
-      toast.success(`개발차트에 자동 반영됨 — ${d.trial_no}차 등록`)
+      toast.success(t('toast_applied', '개발차트에 자동 반영됨 — {n}차 등록', { n: d.trial_no }))
       setApplied({ trial_no: d.trial_no, next: d.next_pending_trial_no })
       qc.invalidateQueries({ queryKey: ['dev-charts'] })
       qc.invalidateQueries({ queryKey: ['dev-trials'] })
@@ -136,9 +138,9 @@ export function MkCommentAiSection({ currentDevId, onApplied }: Props) {
       >
         {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
         <Sparkles className="size-4 text-blue-600" />
-        <span className="text-xs font-semibold">MK Comment AI 분석 → 개발차트 자동 반영</span>
+        <span className="text-xs font-semibold">{t('section_title', 'MK Comment AI 분석 → 개발차트 자동 반영')}</span>
         <span className="text-[10px] text-muted-foreground ml-auto">
-          (Phase 2: Gmail Inbox 자동 인입)
+          {t('section_hint_phase2', '(Phase 2: Gmail Inbox 자동 인입)')}
         </span>
       </button>
 
@@ -146,14 +148,13 @@ export function MkCommentAiSection({ currentDevId, onApplied }: Props) {
         <div className="p-4 pt-0 space-y-3">
           <p className="text-[10px] text-amber-700 bg-amber-50 dark:bg-amber-950/20 p-2 rounded">
             <AlertTriangle className="size-3 inline mr-1" />
-            폴백 흐름: 메일 본문/이미지를 붙여넣으면 AI 분석 → 개발차트 자동 매칭 → 트라이얼 자동 등록 +
-            STD 자동 갱신 + 다음 차수 슬롯 생성 (D06 §3.5)
+            {t('fallback_desc', '폴백 흐름: 메일 본문/이미지를 붙여넣으면 AI 분석 → 개발차트 자동 매칭 → 트라이얼 자동 등록 + STD 자동 갱신 + 다음 차수 슬롯 생성 (D06 §3.5)')}
           </p>
 
           <textarea
             value={raw}
             onChange={(e) => setRaw(e.target.value)}
-            placeholder="MK NY 영문 코멘트 붙여넣기...&#10;&#10;예시:&#10;Base: OK&#10;Tonal Dots: too dark, needs to be lighter&#10;Optic White: OK&#10;&#10;Please resubmit with corrected tonal dots."
+            placeholder={t('ph_comment_paste', 'MK NY 영문 코멘트 붙여넣기...\n\n예시:\nBase: OK\nTonal Dots: too dark, needs to be lighter\nOptic White: OK\n\nPlease resubmit with corrected tonal dots.')}
             className="erp-input w-full min-h-[140px] font-mono text-xs"
           />
           <div className="flex items-center justify-between">
@@ -164,7 +165,7 @@ export function MkCommentAiSection({ currentDevId, onApplied }: Props) {
               disabled={!raw.trim() || analyzeMut.isPending}
             >
               <Sparkles className="size-3" />
-              {analyzeMut.isPending ? 'AI 분석 중…' : 'AI 분석'}
+              {analyzeMut.isPending ? t('btn_analyzing', 'AI 분석 중…') : t('btn_analyze', 'AI 분석')}
             </Button>
           </div>
 
@@ -176,21 +177,21 @@ export function MkCommentAiSection({ currentDevId, onApplied }: Props) {
                     CLASSIFICATION_BADGE[analysis.classification] ?? 'bg-gray-100'
                   }`}
                 >
-                  {CLASSIFICATION_LABEL[analysis.classification] ?? analysis.classification}
+                  {t(`cls_${analysis.classification.toLowerCase()}`, CLASSIFICATION_LABEL[analysis.classification] ?? analysis.classification)}
                 </span>
                 <span className="text-[10px] text-muted-foreground">
-                  신뢰도 {(analysis.confidence * 100).toFixed(0)}%
+                  {t('confidence', '신뢰도')} {(analysis.confidence * 100).toFixed(0)}%
                 </span>
                 {analysis.trial_round_hint && (
                   <span className="text-[10px] text-muted-foreground">
-                    추정 {analysis.trial_round_hint}차
+                    {t('estimated_round', '추정 {n}차', { n: analysis.trial_round_hint })}
                   </span>
                 )}
               </div>
 
               <div className="rounded border bg-blue-50 dark:bg-blue-950/30 p-2 space-y-1">
                 <p className="text-[10px] font-semibold text-blue-700 dark:text-blue-300 uppercase">
-                  공장 전달용 요약 (한국어)
+                  {t('summary_label', '공장 전달용 요약 (한국어)')}
                 </p>
                 <p className="text-xs whitespace-pre-wrap">{analysis.summary_kr}</p>
                 {analysis.action_items_kr?.length > 0 && (
@@ -229,16 +230,16 @@ export function MkCommentAiSection({ currentDevId, onApplied }: Props) {
               {!currentDevId && (
                 <div className="space-y-1.5">
                   <p className="text-[10px] font-semibold text-muted-foreground uppercase">
-                    매칭된 개발차트 후보
+                    {t('matched_candidates', '매칭된 개발차트 후보')}
                     {analysis.item_hint && ` (item: ${analysis.item_hint})`}
                     {analysis.color_hint && ` (color: ${analysis.color_hint})`}
                   </p>
                   {matchQ.isLoading && (
-                    <p className="text-[10px] text-muted-foreground">검색 중…</p>
+                    <p className="text-[10px] text-muted-foreground">{t('searching', '검색 중…')}</p>
                   )}
                   {matchQ.data && matchQ.data.length === 0 && (
                     <p className="text-[10px] text-amber-700">
-                      매칭 후보 없음. 개발차트 먼저 등록하거나 수동 검색 필요.
+                      {t('no_match', '매칭 후보 없음. 개발차트 먼저 등록하거나 수동 검색 필요.')}
                     </p>
                   )}
                   {matchQ.data &&
@@ -259,7 +260,7 @@ export function MkCommentAiSection({ currentDevId, onApplied }: Props) {
                               D-{String(c.dev_id).padStart(4, '0')} · {c.item_name_raw ?? c.item_id}
                             </span>
                             <span className="text-muted-foreground">
-                              {c.season} · {c.brand} · {c.latest_trial_no ?? 0}차
+                              {c.season} · {c.brand} · {t('trial_n', '{n}차', { n: c.latest_trial_no ?? 0 })}
                             </span>
                           </div>
                           <p className="text-muted-foreground">
@@ -275,8 +276,8 @@ export function MkCommentAiSection({ currentDevId, onApplied }: Props) {
                 {applied && (
                   <span className="text-xs text-green-700 flex items-center gap-1">
                     <Check className="size-3" />
-                    {applied.trial_no}차 등록 완료
-                    {applied.next && ` (다음 ${applied.next}차 슬롯 자동 생성)`}
+                    {t('registered_round', '{n}차 등록 완료', { n: applied.trial_no })}
+                    {applied.next && ` ${t('next_slot', '(다음 {n}차 슬롯 자동 생성)', { n: applied.next })}`}
                   </span>
                 )}
                 <Button
@@ -285,10 +286,10 @@ export function MkCommentAiSection({ currentDevId, onApplied }: Props) {
                   disabled={!activeDevId || applyMut.isPending || !!applied}
                 >
                   {applyMut.isPending
-                    ? '반영 중…'
+                    ? t('btn_applying', '반영 중…')
                     : currentDevId
-                      ? '이 개발차트에 자동 반영'
-                      : '선택한 차트에 자동 반영'}
+                      ? t('btn_apply_current', '이 개발차트에 자동 반영')
+                      : t('btn_apply_selected', '선택한 차트에 자동 반영')}
                 </Button>
               </div>
             </div>

@@ -436,9 +436,20 @@ export const createShipmentsFromProposals = createAction(
         if (e2) throw e2
       }
       created.push(shipment_id)
+
+      // D02 E11 BOOKING — 연결된 sales_orders: IN_PRODUCTION → READY_TO_SHIP
+      const orderIds = Array.from(new Set(p.orders.map((o) => o.order_id).filter(Boolean)))
+      if (orderIds.length > 0) {
+        await supabase
+          .from('sales_orders')
+          .update({ status: 'READY_TO_SHIP', updated_at: new Date().toISOString() })
+          .in('order_id', orderIds)
+          .in('status', ['CONFIRMED', 'IN_PRODUCTION'])
+      }
     }
 
     revalidatePath('/shipment')
+    revalidatePath('/weekly')
     return { created }
   },
 )
@@ -474,6 +485,32 @@ export const updateShipmentStatus = createAction(
       .select()
       .single()
     if (error) throw error
+
+    // D02 E13 SHIPPED — shipment 가 SHIPPED 면 연결된 sales_orders 캐스케이드
+    if (input.status === 'SHIPPED') {
+      const { data: lines } = await supabase
+        .from('shipment_lines')
+        .select('order_id, qty_m')
+        .eq('shipment_id', input.shipment_id)
+      const ids = Array.from(
+        new Set(
+          ((lines ?? []) as Array<{ order_id?: string | null }>)
+            .map((l) => l.order_id)
+            .filter((id): id is string => !!id),
+        ),
+      )
+      if (ids.length > 0) {
+        // 인보이스 발행이 partial/full 결정의 진실의 원천 (logistics.ts:899-928 createInvoice 처리)
+        // 여기서는 일단 READY_TO_SHIP → PARTIALLY_SHIPPED 로만 끌어올림 (인보이스 발행 시 SHIPPED 로 최종 확정).
+        await supabase
+          .from('sales_orders')
+          .update({ status: 'PARTIALLY_SHIPPED', updated_at: new Date().toISOString() })
+          .in('order_id', ids)
+          .in('status', ['CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP'])
+      }
+      revalidatePath('/weekly')
+    }
+
     revalidatePath(`/shipment/${input.shipment_id}`)
     revalidatePath('/shipment')
     return data

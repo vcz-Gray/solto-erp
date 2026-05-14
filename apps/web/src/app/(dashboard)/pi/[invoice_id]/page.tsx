@@ -120,7 +120,7 @@ export default function PiDetailPage() {
           <span className="badge-status bg-muted">{pi.status}</span>
           {isSent && (
             <span className="text-xs text-success">
-              ✉ {t('sent_at', 'Sent at')} {formatDateTime(pi.email_sent_at!)}
+              {t('sent_at', 'Sent at')} {formatDateTime(pi.email_sent_at!)}
             </span>
           )}
         </div>

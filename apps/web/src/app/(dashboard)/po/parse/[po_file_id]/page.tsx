@@ -105,7 +105,16 @@ export default function PoParsePage() {
         }
         if (result?.lines) {
             setLines(
-                result.lines.map((l) => ({ ...l, user_confirmed: false, register_alias: false })),
+                result.lines.map((l) => ({
+                    ...l,
+                    raw_currency: (l as { raw_currency?: string | null }).raw_currency ?? null,
+                    selected_price_list_item_id: null,
+                    selected_price: null,
+                    selected_currency: null,
+                    selected_price_source: null,
+                    user_confirmed: false,
+                    register_alias: false,
+                })),
             );
         } else {
             setLines([]);
@@ -130,17 +139,28 @@ export default function PoParsePage() {
                 throw new Error(t('missing_header', 'Header (SP / PO# / brand) is incomplete.'));
             }
             const valid = lines.filter(
-                (l) => l.matched_item_id && l.matched_color_id && (l.raw_qty ?? 0) > 0,
+                (l) =>
+                    l.matched_item_id &&
+                    l.matched_color_id &&
+                    (l.raw_qty ?? 0) > 0 &&
+                    l.selected_price_list_item_id,
             );
             if (valid.length === 0) {
-                throw new Error(t('no_valid_lines', 'No valid lines to confirm.'));
+                throw new Error(
+                    t(
+                        'no_valid_lines',
+                        '확정 가능한 라인이 없습니다. (아이템/컬러/수량/master 단가 모두 필요)',
+                    ),
+                );
             }
             const payload: ConfirmLine[] = valid.map((l) => ({
                 line_number: l.line_number,
                 item_id: l.matched_item_id!,
                 color_id: l.matched_color_id,
                 qty: l.raw_qty!,
-                unit_price: l.raw_unit_price ?? 0,
+                price_list_item_id: l.selected_price_list_item_id!,
+                raw_unit_price: l.raw_unit_price ?? null,
+                raw_currency: l.raw_currency ?? null,
                 division: l.extracted_division ?? null,
                 register_alias: l.register_alias,
                 raw_description: l.raw_description,
@@ -358,6 +378,7 @@ export default function PoParsePage() {
                                     <LineCard
                                         key={idx}
                                         line={line}
+                                        spId={header?.sp_id ?? null}
                                         onChange={(next) =>
                                             setLines((prev) =>
                                                 prev.map((l, i) => (i === idx ? next : l)),

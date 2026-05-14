@@ -46,7 +46,7 @@ export const getMyNotifications = createAction(
     const pageSize = input.pageSize ?? Math.min(input.limit ?? 20, 100)
     const from = (page - 1) * pageSize
     const to = from + pageSize - 1
-    let q = (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+    let q = (supabase as unknown as { from: (n: string) => any })
       .from('notifications')
       .select('*', { count: 'exact' })
       .eq('user_id', userId)
@@ -56,7 +56,7 @@ export const getMyNotifications = createAction(
     if (input.type) q = q.eq('type', input.type)
     const { data, error, count } = await q
     if (error) throw error
-    const { count: unreadCount } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+    const { count: unreadCount } = await (supabase as unknown as { from: (n: string) => any })
       .from('notifications')
       .select('id', { count: 'exact', head: true })
       .eq('user_id', userId)
@@ -77,7 +77,7 @@ export const markNotificationRead = createAction(
   async (input: { id: string }, ctx) => {
     if (!ctx.userId) throw new Error('UNAUTHENTICATED')
     const supabase = await createServerSupabaseClient()
-    const { error } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+    const { error } = await (supabase as unknown as { from: (n: string) => any })
       .from('notifications')
       .update({ is_read: true, read_at: new Date().toISOString() })
       .eq('id', input.id)
@@ -93,7 +93,7 @@ export const markAllNotificationsRead = createAction(
   async (_input: Record<string, never>, ctx) => {
     if (!ctx.userId) throw new Error('UNAUTHENTICATED')
     const supabase = await createServerSupabaseClient()
-    const { error } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+    const { error } = await (supabase as unknown as { from: (n: string) => any })
       .from('notifications')
       .update({ is_read: true, read_at: new Date().toISOString() })
       .eq('user_id', ctx.userId)

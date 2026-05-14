@@ -545,7 +545,6 @@ export const getPoFileSignedUrl = createAction(
 // 파싱 결과 확정 → 위클리(sales_orders) 반영 — D09 §2.5/2.6
 // ──────────────────────────────────────────────────────────
 
-import { getActivePrice } from '@/actions/master-data';
 import { logOrderEvent } from '@/lib/audit';
 
 export interface ConfirmLine {
@@ -553,8 +552,11 @@ export interface ConfirmLine {
     item_id: string;
     color_id?: string | null;
     qty: number;
-    unit_price: number;
-    currency?: string;
+    /** PO 원본 단가 (참고용, sales_orders.po_raw_unit_price 에 저장) */
+    raw_unit_price?: number | null;
+    raw_currency?: string | null;
+    /** master price_list_items 선택 (필수, INT-010 §4.2). 없으면 확정 차단 */
+    price_list_item_id: number;
     division?: string | null;
     thickness?: string | null;
     delivery_date?: string | null;
@@ -705,22 +707,31 @@ export const confirmPoToWeekly = createAction(
         }[] = [];
 
         for (const line of input.lines) {
-            // selling_price: 사용자가 입력한 unit_price 우선, 없거나 0이면 master price lookup
-            let sellingPrice = line.unit_price;
-            let sellingCurrency = line.currency ?? 'USD';
-            if (!sellingPrice || sellingPrice <= 0) {
-                const priceRes = await getActivePrice({
-                    item_id: line.item_id,
-                    bp_id: spId,
-                    qty_m: line.qty,
-                    incoterm: undefined,
-                    price_list_type: 'SELLING',
-                });
-                if (priceRes.success && priceRes.data) {
-                    sellingPrice = priceRes.data.price;
-                    sellingCurrency = priceRes.data.currency;
-                }
+            // INT-010 §4.2: 단가는 master 등록분에서만. price_list_item_id 필수.
+            if (!line.price_list_item_id) {
+                throw new Error(
+                    `MISSING_PRICE_LIST_ITEM: line ${line.line_number} — master 단가를 선택하세요`,
+                );
             }
+            const { data: pli, error: pliErr } = await supabase
+                .from('price_list_items')
+                .select('pli_id, item_id, price, price_source, price_lists!inner(currency)')
+                .eq('pli_id', line.price_list_item_id)
+                .single();
+            if (pliErr || !pli) {
+                throw new Error(
+                    `INVALID_PRICE_LIST_ITEM: line ${line.line_number} pli_id=${line.price_list_item_id}`,
+                );
+            }
+            if (pli.item_id !== line.item_id) {
+                throw new Error(
+                    `PRICE_ITEM_MISMATCH: line ${line.line_number} — 선택한 단가가 다른 아이템(${pli.item_id}) 용`,
+                );
+            }
+            const sellingPrice = Number(pli.price);
+            const sellingCurrency =
+                (pli.price_lists as unknown as { currency?: string } | null)?.currency ?? 'USD';
+            const priceSource = (pli.price_source ?? 'NEW') as string;
 
             if (!line.color_id) {
                 throw new Error(`MISSING_COLOR: line ${line.line_number} has no color selected`);
@@ -740,6 +751,11 @@ export const confirmPoToWeekly = createAction(
                 unit: 'm',
                 selling_price: sellingPrice,
                 selling_currency: sellingCurrency,
+                price_list_item_id: line.price_list_item_id,
+                price_source: priceSource,
+                price_snapshot_at: new Date().toISOString(),
+                po_raw_unit_price: line.raw_unit_price ?? null,
+                po_raw_currency: line.raw_currency ?? null,
                 order_date: new Date().toISOString().slice(0, 10),
                 sp_request_date: line.delivery_date ?? null,
                 ship_to_destination: line.destination ?? null,

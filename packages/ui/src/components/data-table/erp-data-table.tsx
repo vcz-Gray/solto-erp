@@ -28,11 +28,15 @@ import {
   type VisibilityState,
   type Row,
   type Table as TanStackTable,
+  type ExpandedState,
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
   getSortedRowModel,
   getPaginationRowModel,
+  getExpandedRowModel,
+  getFacetedUniqueValues,
+  getFacetedRowModel,
   useReactTable,
 } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -57,7 +61,6 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical } from 'lucide-react'
 import {
-  ArrowUpDown,
   ArrowUp,
   ArrowDown,
   Settings2,
@@ -69,6 +72,7 @@ import {
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { AGGREGATION_OPTIONS, computeAggregation, type AggregationType } from './aggregations'
+import { ColumnFilterPopover } from './column-filter-popover'
 import { Input } from '../ui/input'
 import { Button } from '../ui/button'
 import { Checkbox } from '../ui/checkbox'
@@ -126,6 +130,8 @@ export interface ErpColumnMeta<T> {
   editValueGetter?: (row: T) => string | number | null
   /** 편집 input → 저장값 파싱 */
   editValueParser?: (raw: string) => unknown
+  /** 헤더 필터 팝오버 값 표시 변환 (예: status 'DRAFT' → '초안') */
+  formatFilterValue?: (v: unknown) => string
 }
 
 // ColumnDef에 meta 첨부
@@ -249,6 +255,26 @@ export interface ErpDataTableProps<T> {
   /** 컴팩트 디자인 */
   dense?: boolean
 
+  /** 트리 모드 — sub-line 부모/자식 행 표시 (TanStack expanded row model). 부모 행은 children 을 통해 렌더링됨. */
+  getSubRows?: (row: T) => T[] | undefined
+  /** 트리 모드 기본 전체 펼침 (기본 true) */
+  defaultExpandAll?: boolean
+
+  /** 초기 멀티 정렬 상태 (프리셋/사용자 마지막 뷰에서 복원) */
+  initialSorting?: SortingState
+  /** 정렬 변경 콜백 — 외부에 persist 하려면 구독 */
+  onSortingStateChange?: (next: SortingState) => void
+
+  /**
+   * 트리 거터 — 테이블 컬럼 외부, 좌측 sticky 영역.
+   * 부모/자식 펼침 버튼·연결선·라인 번호 등을 컬럼 정렬을 깨지 않고 표시.
+   * 컬럼이 아니므로 헤더/정렬/필터/리사이즈 영향 없음.
+   */
+  treeGutter?: {
+    width?: number // 기본 28
+    renderCell: (row: Row<T>) => React.ReactNode
+  }
+
   /** 외부 컨테이너 className */
   className?: string
 
@@ -271,6 +297,20 @@ export interface ErpDataTableProps<T> {
     page?: (current: number, total: number) => string
     prev?: string
     next?: string
+    /** 헤더 컬럼 필터 팝오버 i18n */
+    columnFilter?: {
+      sortAsc: string
+      sortDesc: string
+      clearSort: string
+      activeSortHeading: string
+      searchPlaceholder: string
+      all: string
+      empty: string
+      blank: string
+      only: string
+      clear: string
+      triggerAria: string
+    }
   }
 }
 
@@ -313,6 +353,11 @@ export function ErpDataTable<T>({
   aggregations,
   onAggregationsChange,
   dense,
+  getSubRows,
+  defaultExpandAll = true,
+  initialSorting,
+  onSortingStateChange,
+  treeGutter,
   className,
   headerActions,
   headerExtra,
@@ -327,7 +372,21 @@ export function ErpDataTable<T>({
   // 검색만 URL 동기화 (정렬은 무한 루프 위험 있어 로컬 state)
   const [urlSearch, setUrlSearch] = useQueryState(`${urlPrefix}q`, parseAsString)
   const [localSearch, setLocalSearch] = React.useState('')
-  const [sorting, setSorting] = React.useState<SortingState>([])
+  const [sorting, setSorting] = React.useState<SortingState>(initialSorting ?? [])
+  // initialSorting 이 늦게(쿼리 응답 후) 들어오는 경우 한번 동기화
+  const lastSeedRef = React.useRef<string>(JSON.stringify(initialSorting ?? []))
+  React.useEffect(() => {
+    const next = JSON.stringify(initialSorting ?? [])
+    if (next !== lastSeedRef.current) {
+      lastSeedRef.current = next
+      setSorting(initialSorting ?? [])
+    }
+  }, [initialSorting])
+  // 외부 구독자에게 변경 알림
+  React.useEffect(() => {
+    onSortingStateChange?.(sorting)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sorting])
 
   const globalFilter = urlEnabled ? (urlSearch ?? '') : localSearch
   const setGlobalFilter = (v: string | ((prev: string) => string)) => {
@@ -402,6 +461,28 @@ export function ErpDataTable<T>({
     return [selectionCol, ...maskedColumns]
   }, [maskedColumns, enableRowSelection])
 
+  // 트리(sub-line) 확장 상태 — getSubRows 가 주어진 경우만 활성
+  const [expanded, setExpanded] = React.useState<ExpandedState>(
+    getSubRows && defaultExpandAll ? true : {},
+  )
+  // 데이터에 새 행(부모/자식)이 추가되면 expanded=true 로 복원 (분할 직후 자동 노출)
+  const totalRowCount = React.useMemo(() => {
+    if (!getSubRows) return data.length
+    let n = data.length
+    for (const d of data) {
+      const subs = getSubRows(d as T)
+      if (subs) n += subs.length
+    }
+    return n
+  }, [data, getSubRows])
+  const prevTotalRef = React.useRef(totalRowCount)
+  React.useEffect(() => {
+    if (totalRowCount > prevTotalRef.current && getSubRows && defaultExpandAll) {
+      setExpanded(true)
+    }
+    prevTotalRef.current = totalRowCount
+  }, [totalRowCount, getSubRows, defaultExpandAll])
+
   const table = useReactTable({
     data,
     columns: finalColumns,
@@ -413,6 +494,7 @@ export function ErpDataTable<T>({
       columnOrder,
       rowSelection,
       globalFilter,
+      ...(getSubRows ? { expanded } : {}),
     },
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
@@ -421,9 +503,14 @@ export function ErpDataTable<T>({
     onColumnOrderChange: setColumnOrder,
     onRowSelectionChange: setRowSelection,
     onGlobalFilterChange: setGlobalFilter,
+    onExpandedChange: setExpanded,
+    getSubRows,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
+    getExpandedRowModel: getSubRows ? getExpandedRowModel() : undefined,
+    getFacetedRowModel: getFacetedRowModel(),
+    getFacetedUniqueValues: getFacetedUniqueValues(),
     getPaginationRowModel:
       pagination && pagination !== 'virtual' ? getPaginationRowModel() : undefined,
     enableRowSelection,
@@ -434,6 +521,13 @@ export function ErpDataTable<T>({
       size: 140,
       minSize: 50,
       maxSize: 1000,
+      // Excel-style 헤더 필터: 값 키 배열 매칭. ColumnFilterPopover 가 이 형식으로 setFilterValue 호출.
+      filterFn: (row, columnId, filterValue) => {
+        if (!filterValue || !Array.isArray(filterValue) || filterValue.length === 0) return true
+        const v = row.getValue(columnId)
+        const key = v == null || v === '' ? '__BLANK__' : String(v)
+        return (filterValue as string[]).includes(key)
+      },
     },
     getRowId,
     initialState: {
@@ -453,9 +547,11 @@ export function ErpDataTable<T>({
 
   // Sticky 좌측 컬럼이 여러 개일 때 누적 left 오프셋 계산
   // (모두 left:0이면 겹침 — 각 컬럼의 left = 앞선 sticky 컬럼들의 width 합)
+  // 트리 거터가 있으면 sticky 컬럼 시작점을 거터 너비만큼 오른쪽으로 밀어
+  // 가로 스크롤 시 sticky 컬럼이 거터 뒤로 가려지지 않도록 함.
   const stickyLeftOffsets = React.useMemo<Record<string, number>>(() => {
     const map: Record<string, number> = {}
-    let acc = 0
+    let acc = treeGutter ? (treeGutter.width ?? 28) : 0
     for (const col of visibleColumns) {
       const meta = col.columnDef.meta as ErpColumnMeta<T> | undefined
       if (meta?.sticky === 'left') {
@@ -464,7 +560,7 @@ export function ErpDataTable<T>({
       }
     }
     return map
-  }, [visibleColumns, columnSizing])
+  }, [visibleColumns, columnSizing, treeGutter])
 
   // ── 키보드 내비게이션 ──────────────────────────────────────
   const moveActiveCell = React.useCallback(
@@ -887,6 +983,7 @@ export function ErpDataTable<T>({
             fitToViewport={fitToViewport}
             aggregations={aggregations}
             onAggregationsChange={onAggregationsChange}
+            treeGutter={treeGutter}
             emptyState={emptyState}
             labels={labels}
             activeCell={activeCell}
@@ -1015,6 +1112,10 @@ interface BodyProps<T> {
   fitToViewport?: boolean
   aggregations?: Record<string, AggregationType>
   onAggregationsChange?: (next: Record<string, AggregationType>) => void
+  treeGutter?: {
+    width?: number
+    renderCell: (row: Row<T>) => React.ReactNode
+  }
 }
 
 function Body<T>({
@@ -1046,6 +1147,7 @@ function Body<T>({
   fitToViewport,
   aggregations,
   onAggregationsChange,
+  treeGutter,
 }: BodyProps<T>) {
   const parentRef = React.useRef<HTMLDivElement>(null)
   const rows = table.getRowModel().rows
@@ -1106,10 +1208,12 @@ function Body<T>({
                   <BodyHeaderCell
                     key={header.id}
                     header={header}
+                    table={table}
                     canReorder={!!canReorder}
                     canResize={!!canResize}
                     stickyLeft={stickyLeftOffsets[header.column.id]}
                     dropTarget={columnDropTarget}
+                    filterLabels={labels?.columnFilter}
                   />
                 )
               })}
@@ -1268,6 +1372,129 @@ function Body<T>({
     )
   }
 
+  const gutterW = treeGutter?.width ?? 28
+  // 합계 행은 aggregations prop 만 있으면 무조건 그려짐 (renderSummaryRow 와 동일 규칙)
+  const hasSummary = !!aggregations
+  const summaryH = dense ? 26 : 30
+
+  // 트리 거터 — 테이블 컬럼 외부 좌측 sticky 스트립
+  const renderGutter = () => {
+    if (!treeGutter) return null
+    // 가상 모드: 동일한 vRow.start translateY로 위치
+    if (virtual) {
+      return (
+        <div
+          style={{
+            position: 'sticky',
+            left: 0,
+            top: 0,
+            width: gutterW,
+            flexShrink: 0,
+            zIndex: 32,
+            background: 'hsl(var(--background))',
+            borderRight: '1px solid hsl(var(--border))',
+          }}
+        >
+          {/* 헤더 placeholder */}
+          <div
+            style={{
+              position: 'sticky',
+              top: 0,
+              height: rowHeight,
+              zIndex: 33,
+              background: 'hsl(var(--muted))',
+              borderBottom: '1px solid hsl(var(--border))',
+            }}
+          />
+          {/* summary placeholder (요약 행이 있으면 동일 높이) */}
+          {hasSummary ? (
+            <div
+              style={{
+                position: 'sticky',
+                top: rowHeight,
+                height: summaryH,
+                zIndex: 33,
+                background: 'rgb(241 245 249)',
+                borderBottom: '1px solid hsl(var(--border))',
+              }}
+            />
+          ) : null}
+          <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+            {virtualizer.getVirtualItems().map((vRow) => {
+              const row = rows[vRow.index]
+              if (!row) return null
+              return (
+                <div
+                  key={row.id}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: gutterW,
+                    height: vRow.size,
+                    transform: `translateY(${vRow.start}px)`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {treeGutter.renderCell(row)}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )
+    }
+    // 비가상 모드
+    return (
+      <div
+        style={{
+          position: 'sticky',
+          left: 0,
+          width: gutterW,
+          flexShrink: 0,
+          zIndex: 32,
+          background: 'hsl(var(--background))',
+          borderRight: '1px solid hsl(var(--border))',
+        }}
+      >
+        <div
+          style={{
+            position: 'sticky',
+            top: 0,
+            height: rowHeight,
+            zIndex: 33,
+            background: 'hsl(var(--muted))',
+            borderBottom: '1px solid hsl(var(--border))',
+          }}
+        />
+        {hasSummary ? (
+          <div
+            style={{
+              height: summaryH,
+              background: 'rgb(241 245 249)',
+              borderBottom: '1px solid hsl(var(--border))',
+            }}
+          />
+        ) : null}
+        {rows.map((row) => (
+          <div
+            key={row.id}
+            style={{
+              height: rowHeight,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {treeGutter.renderCell(row)}
+          </div>
+        ))}
+      </div>
+    )
+  }
+
   if (virtual) {
     return (
       <div
@@ -1279,22 +1506,25 @@ function Body<T>({
             : { maxHeight: '70vh' }
         }
       >
-        <div style={{ width: totalWidth, minWidth: '100%' }}>
-          {renderHeader()}
-          {renderSummaryRow()}
-          <div role="rowgroup" style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-            {virtualizer.getVirtualItems().map((vRow) => {
-              const row = rows[vRow.index]
-              if (!row) return null
-              return renderRow(row, vRow.index, {
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                width: '100%',
-                height: vRow.size,
-                transform: `translateY(${vRow.start}px)`,
-              })
-            })}
+        <div style={{ display: 'flex', width: totalWidth + (treeGutter ? gutterW : 0), minWidth: '100%' }}>
+          {renderGutter()}
+          <div style={{ width: totalWidth, minWidth: 0 }}>
+            {renderHeader()}
+            {renderSummaryRow()}
+            <div role="rowgroup" style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+              {virtualizer.getVirtualItems().map((vRow) => {
+                const row = rows[vRow.index]
+                if (!row) return null
+                return renderRow(row, vRow.index, {
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  height: vRow.size,
+                  transform: `translateY(${vRow.start}px)`,
+                })
+              })}
+            </div>
           </div>
         </div>
       </div>
@@ -1307,11 +1537,14 @@ function Body<T>({
       className="overflow-auto"
       style={fitToViewport ? { height: fitHeight ?? undefined } : undefined}
     >
-      <div style={{ width: totalWidth, minWidth: '100%' }}>
-        {renderHeader()}
-        {renderSummaryRow()}
-        <div role="rowgroup">
-          {rows.map((row, rowIndex) => renderRow(row, rowIndex))}
+      <div style={{ display: 'flex', width: totalWidth + (treeGutter ? gutterW : 0), minWidth: '100%' }}>
+        {renderGutter()}
+        <div style={{ width: totalWidth, minWidth: 0 }}>
+          {renderHeader()}
+          {renderSummaryRow()}
+          <div role="rowgroup">
+            {rows.map((row, rowIndex) => renderRow(row, rowIndex))}
+          </div>
         </div>
       </div>
     </div>
@@ -1324,16 +1557,20 @@ function Body<T>({
 
 function BodyHeaderCell<T>({
   header,
+  table,
   canReorder,
   canResize,
   stickyLeft,
   dropTarget,
+  filterLabels,
 }: {
   header: Header<T, unknown>
+  table: TanStackTable<T>
   canReorder: boolean
   canResize: boolean
   stickyLeft?: number
   dropTarget: ColumnDropTarget | null
+  filterLabels?: Parameters<typeof ColumnFilterPopover>[0]['labels']
 }) {
   const meta = header.column.columnDef.meta as ErpColumnMeta<T> | undefined
   const sticky = meta?.sticky === 'left'
@@ -1397,21 +1634,24 @@ function BodyHeaderCell<T>({
             {...(canReorder ? sortable.listeners : {})}
             className={cn(
               'inline-flex items-center gap-1 min-w-0 truncate',
-              canReorder ? 'cursor-grab active:cursor-grabbing' : canSort && 'cursor-pointer',
-              canSort && 'hover:text-foreground',
+              canReorder ? 'cursor-grab active:cursor-grabbing' : '',
             )}
-            onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
           >
             <span className="truncate whitespace-nowrap">{flexRender(header.column.columnDef.header, header.getContext())}</span>
-            {canSort &&
-              (sorted === 'asc' ? (
-                <ArrowUp className="h-3 w-3 shrink-0" />
-              ) : sorted === 'desc' ? (
-                <ArrowDown className="h-3 w-3 shrink-0" />
-              ) : (
-                <ArrowUpDown className="h-3 w-3 opacity-30 shrink-0" />
-              ))}
+            {sorted === 'asc' ? (
+              <ArrowUp className="h-3 w-3 shrink-0 text-primary" />
+            ) : sorted === 'desc' ? (
+              <ArrowDown className="h-3 w-3 shrink-0 text-primary" />
+            ) : null}
           </span>
+          {header.column.getCanFilter() && !header.column.id.startsWith('__') && (
+            <ColumnFilterPopover
+              column={header.column}
+              table={table}
+              label={typeof header.column.columnDef.header === 'string' ? header.column.columnDef.header : header.column.id}
+              labels={filterLabels}
+            />
+          )}
         </>
       )}
 

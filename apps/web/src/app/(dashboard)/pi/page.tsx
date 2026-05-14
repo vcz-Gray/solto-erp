@@ -33,7 +33,18 @@ export default function PiPage() {
       id: 'invoice_number',
       accessorKey: 'invoice_number',
       header: t('col_pi_no', 'PI #'),
-      cell: ({ getValue }) => <span className="text-xs font-mono font-medium">{String(getValue())}</span>,
+      cell: ({ getValue, row }) => (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            router.push(`/pi/${row.original.invoice_id}`)
+          }}
+          className="text-xs font-mono font-medium text-primary hover:underline"
+        >
+          {String(getValue())}
+        </button>
+      ),
       meta: { label: t('col_pi_no', 'PI #'), sticky: 'left', width: '160px' },
     },
     {

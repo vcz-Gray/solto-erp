@@ -11,7 +11,7 @@ import { createServiceRoleClient } from '@solto/supabase/admin'
 export interface AuditEntry {
   table_name: string
   record_id: string
-  action: 'INSERT' | 'UPDATE' | 'DELETE' | 'EXECUTE'
+  action: 'INSERT' | 'UPDATE' | 'DELETE' | 'EXECUTE' | 'SPLIT' | 'UNSPLIT'
   user_id?: string | null
   before?: Record<string, unknown> | null
   after?: Record<string, unknown> | null
@@ -51,7 +51,7 @@ export async function logAudit(entry: AuditEntry): Promise<void> {
  */
 export interface OrderEvent {
   order_id: string
-  event_type: 'CREATED' | 'UPDATED' | 'STATUS_CHANGED' | 'PI_ISSUED' | 'PI_EMAIL_SENT' | 'PI_CANCELLED' | 'STPO_CREATED' | 'CANCELLED' | 'CONFIRMED' | 'SHIPPED_WITHOUT_STD'
+  event_type: 'CREATED' | 'UPDATED' | 'STATUS_CHANGED' | 'PI_ISSUED' | 'PI_EMAIL_SENT' | 'PI_CANCELLED' | 'STPO_CREATED' | 'CANCELLED' | 'CONFIRMED' | 'SHIPPED_WITHOUT_STD' | 'SPLIT' | 'UNSPLIT'
   user_id?: string | null
   from_status?: string | null
   to_status?: string | null

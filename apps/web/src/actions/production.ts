@@ -192,6 +192,8 @@ export interface StpoLineInput {
   color_id: string
   qty_m: number
   stock_qty_m?: number
+  /** 발주 소스 sales_order — D02 워크플로 상태 전이용 (NULL 가능) */
+  order_id?: string | null
 }
 
 export interface StpoGroupInput {
@@ -260,6 +262,7 @@ export const createProductionOrder = createAction(
       unit_price_term_code: string
       currency: string
       line_no: number
+      order_id?: string
     }> = []
 
     input.groups.forEach((g, gIdx) => {
@@ -276,6 +279,8 @@ export const createProductionOrder = createAction(
           unit_price_term_code: g.unit_price_term_code ?? 'FOB',
           currency: g.currency ?? 'USD',
           line_no: lIdx + 1,
+          // D02 워크플로 상태 전이용 sales_order 링크
+          ...(l.order_id ? { order_id: l.order_id } : {}),
         })
       })
     })
@@ -323,8 +328,30 @@ export const issueProductionOrder = createAction(
       .select()
       .single()
     if (error) throw error
+
+    // D02 E06 STPO_ISSUED — 연결된 sales_orders: CONFIRMED → IN_PRODUCTION
+    const { data: lines } = await supabase
+      .from('production_order_lines')
+      .select('order_id')
+      .eq('po_id', input.po_id)
+    const orderIds = Array.from(
+      new Set(
+        ((lines ?? []) as Array<{ order_id?: string | null }>)
+          .map((l) => l.order_id)
+          .filter((id): id is string => !!id),
+      ),
+    )
+    if (orderIds.length > 0) {
+      await supabase
+        .from('sales_orders')
+        .update({ status: 'IN_PRODUCTION', updated_at: new Date().toISOString() })
+        .in('order_id', orderIds)
+        .eq('status', 'CONFIRMED')
+    }
+
     revalidatePath(`/production/stpo/${input.po_id}`)
     revalidatePath('/production/stpo')
+    revalidatePath('/weekly')
     return data
   },
 )

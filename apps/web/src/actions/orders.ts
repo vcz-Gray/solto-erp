@@ -9,6 +9,7 @@ import { createAction } from '@/lib/action-wrapper'
 import { createServiceRoleClient } from '@solto/supabase/admin'
 import { getBrandFilter } from '@/lib/rbac'
 import { logAudit, logOrderEvent } from '@/lib/audit'
+import { assertAllowedTransition } from '@/lib/order-status-fsm'
 import { revalidatePath } from 'next/cache'
 import type { Database } from '@solto/supabase'
 
@@ -18,7 +19,7 @@ type SalesOrderRow = Database['public']['Tables']['sales_orders']['Row']
 const READ_ROLES = ['admin', 'executive', 'mk_order', 'coach_order', 'vn_sales', 'vn_pdt_mk', 'vn_pdt_quality', 'shipping', 'accounting']
 const WRITE_ROLES = ['admin', 'mk_order', 'coach_order']
 
-export interface WeeklyOrderRow extends SalesOrderRow {
+export interface WeeklyOrderRow extends Omit<SalesOrderRow, 'custom_fields'> {
   sp_name: string | null
   item_name: string | null
   color_name: string | null
@@ -211,6 +212,11 @@ export const updateOrder = createAction(
       }
     }
 
+    // 상태 전이 가드 (D02 FSM) — 인라인 편집으로 잘못된 전이 차단
+    if (input.field === 'status') {
+      assertAllowedTransition(before.status as string | null, String(input.value))
+    }
+
     const update: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
       updated_by: ctx.userId ?? null,
@@ -323,6 +329,203 @@ export const createOrder = createAction(
 )
 
 // ============================================================
+// Sub-line 분할 — INT-010 §1.3, §4.4, §7.2-7.3
+// 부모 또는 형제(자식) 어느 행이든 source 로 카피 → 신규 자식 생성.
+// 부모 row 수량은 PO 진실의 원천으로 불변.
+// ============================================================
+
+const SPLIT_REASONS = ['PRICE', 'SHIPMENT', 'FACTORY', 'DELIVERY', 'DESTINATION', 'STOCK', 'COLOR', 'MANUAL'] as const
+export type SplitReason = (typeof SPLIT_REASONS)[number]
+
+export const splitOrder = createAction(
+  { requiredRoles: WRITE_ROLES },
+  async (
+    input: {
+      source_order_id: string
+      split_reason: SplitReason
+      split_note?: string | null
+      // 신규 자식의 조정 가능 필드 (모두 optional, 미지정 시 source 값 그대로 복사)
+      order_qty_m: number
+      price_list_item_id?: number | null
+      color_id?: string | null
+      division?: string | null
+      sp_request_date?: string | null
+      ship_to_destination?: string | null
+      factory_id?: string | null
+      thickness?: string | null
+    },
+    ctx,
+  ) => {
+    if (!SPLIT_REASONS.includes(input.split_reason)) {
+      throw new Error(`INVALID_SPLIT_REASON: ${input.split_reason}`)
+    }
+    if (!(input.order_qty_m > 0)) {
+      throw new Error('INVALID_QTY: order_qty_m must be > 0')
+    }
+    const supabase = getSupabase()
+
+    // 1) source 행 조회 (부모 또는 자식 모두 허용)
+    const { data: source, error: srcErr } = await supabase
+      .from('sales_orders')
+      .select('*')
+      .eq('order_id', input.source_order_id)
+      .single()
+    if (srcErr || !source) throw new Error(`SOURCE_NOT_FOUND: ${input.source_order_id}`)
+
+    // 2) 부모 결정 — source 가 부모면 자기 자신, 자식이면 그 부모
+    const parentOrderId = (source as { parent_order_id: string | null }).parent_order_id ?? source.order_id
+
+    // 3) master 단가 재해석 (지정 시) — INT-010 §4.2
+    let sellingPrice = (source as { selling_price: number | null }).selling_price
+    let sellingCurrency = (source as { selling_currency: string | null }).selling_currency
+    let priceListItemId = (source as { price_list_item_id: number | null }).price_list_item_id
+    let priceSource = (source as { price_source: string | null }).price_source
+    if (input.price_list_item_id && input.price_list_item_id !== priceListItemId) {
+      const { data: pli, error: pliErr } = await supabase
+        .from('price_list_items')
+        .select('pli_id, item_id, price, price_source, price_lists!inner(currency)')
+        .eq('pli_id', input.price_list_item_id)
+        .single()
+      if (pliErr || !pli) throw new Error(`INVALID_PRICE_LIST_ITEM: ${input.price_list_item_id}`)
+      if (pli.item_id !== (source as { item_id: string }).item_id) {
+        throw new Error('PRICE_ITEM_MISMATCH: 선택한 단가가 source 와 다른 아이템')
+      }
+      sellingPrice = Number(pli.price)
+      sellingCurrency = (pli.price_lists as unknown as { currency?: string } | null)?.currency ?? 'USD'
+      priceListItemId = pli.pli_id
+      priceSource = pli.price_source ?? 'NEW'
+    }
+
+    // 4) 자식 신규 order_id 생성 + 순번 계산
+    const { data: sibs } = await supabase
+      .from('sales_orders')
+      .select('sub_line_no')
+      .eq('parent_order_id', parentOrderId)
+    const nextNo =
+      ((sibs ?? []).reduce((m, r) => Math.max(m, Number((r as { sub_line_no?: number }).sub_line_no ?? 0)), 0) || 0) +
+      1
+    const childId = `SO-${new Date().getFullYear()}-${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 100).toString().padStart(2, '0')}`
+
+    // 5) 자식 INSERT (source 값 복사 + 사용자 조정값 덮어쓰기)
+    const src = source as Record<string, unknown>
+    const childPayload: Record<string, unknown> = {
+      order_id: childId,
+      parent_order_id: parentOrderId,
+      source_order_id: input.source_order_id,
+      sub_line_no: nextNo,
+      split_reason: input.split_reason,
+      split_note: input.split_note ?? null,
+      brand: src.brand,
+      sp_id: src.sp_id,
+      po_number: src.po_number,
+      item_id: src.item_id,
+      color_id: input.color_id ?? src.color_id,
+      order_qty_m: input.order_qty_m,
+      shipped_qty_m: 0,
+      unit: 'm',
+      selling_price: sellingPrice,
+      selling_currency: sellingCurrency,
+      price_list_item_id: priceListItemId,
+      price_source: priceSource,
+      price_snapshot_at: new Date().toISOString(),
+      po_raw_unit_price: src.po_raw_unit_price,
+      po_raw_currency: src.po_raw_currency,
+      division: input.division !== undefined ? input.division : src.division,
+      thickness: input.thickness !== undefined ? input.thickness : src.thickness,
+      sp_request_date: input.sp_request_date !== undefined ? input.sp_request_date : src.sp_request_date,
+      ship_to_destination:
+        input.ship_to_destination !== undefined ? input.ship_to_destination : src.ship_to_destination,
+      factory_id: input.factory_id !== undefined ? input.factory_id : src.factory_id,
+      order_date: new Date().toISOString().slice(0, 10),
+      // 자식은 부모/형제 status 상속 (PI 발행된 라인을 분할하면 자식도 CONFIRMED)
+      status: (src.status as string | null) ?? 'DRAFT',
+      created_by: ctx.userId ?? null,
+    }
+
+    const { data: child, error: insErr } = await supabase
+      .from('sales_orders')
+      .insert(childPayload as never)
+      .select()
+      .single()
+    if (insErr) throw insErr
+
+    // 6) 감사 로그 + order_events
+    await logOrderEvent({
+      order_id: childId,
+      event_type: 'SPLIT',
+      user_id: ctx.userId ?? null,
+      notes: `Split from ${input.source_order_id} (reason=${input.split_reason})${input.split_note ? ` — ${input.split_note}` : ''}`,
+    })
+    await logAudit({
+      table_name: 'sales_orders',
+      record_id: childId,
+      action: 'SPLIT',
+      user_id: ctx.userId ?? null,
+      before: { source_order_id: input.source_order_id },
+      after: { parent_order_id: parentOrderId, qty: input.order_qty_m, reason: input.split_reason },
+    })
+
+    revalidatePath('/weekly')
+    return child
+  },
+)
+
+/** 자식 라인 삭제 → 부모.is_split 자동 갱신은 트리거가 처리 */
+export const unsplitOrder = createAction(
+  { requiredRoles: WRITE_ROLES },
+  async (input: { child_order_id: string }, ctx) => {
+    const supabase = getSupabase()
+    const { data: child, error: getErr } = await supabase
+      .from('sales_orders')
+      .select('order_id, parent_order_id, status')
+      .eq('order_id', input.child_order_id)
+      .single()
+    if (getErr || !child) throw new Error(`CHILD_NOT_FOUND: ${input.child_order_id}`)
+    if (!child.parent_order_id) throw new Error('NOT_A_CHILD: this row is not a sub-line')
+
+    // soft delete (deleted_at 사용 — 트리거가 부모 is_split 동기화)
+    const { error: delErr } = await supabase
+      .from('sales_orders')
+      .update({ deleted_at: new Date().toISOString() })
+      .eq('order_id', input.child_order_id)
+    if (delErr) throw delErr
+
+    await logOrderEvent({
+      order_id: input.child_order_id,
+      event_type: 'UNSPLIT',
+      user_id: ctx.userId ?? null,
+      notes: `Sub-line removed (parent ${child.parent_order_id})`,
+    })
+    revalidatePath('/weekly')
+    return { ok: true }
+  },
+)
+
+/** 부모 행의 자식 할당 합계/잔여/상태 조회 (위클리 부모 칩 표시용) */
+export const getOrderAllocation = createAction(
+  { requiredRoles: READ_ROLES },
+  async (input: { parent_order_id: string }) => {
+    const supabase = getSupabase()
+    const { data, error } = await (supabase as unknown as {
+      from: (n: string) => ReturnType<typeof supabase.from>
+    })
+      .from('sales_order_allocation')
+      .select('*')
+      .eq('parent_order_id', input.parent_order_id)
+      .maybeSingle()
+    if (error) throw error
+    return data as {
+      parent_order_id: string
+      parent_qty: number
+      allocated_qty: number
+      remaining_qty: number
+      child_count: number
+      allocation_status: 'NONE' | 'UNDER' | 'COMPLETE' | 'OVER'
+    } | null
+  },
+)
+
+// ============================================================
 // 오더 이력 — order_events + audit_log 통합
 // ============================================================
 
@@ -360,16 +563,24 @@ export const bulkAction = createAction(
 
     if (input.action === 'CREATE_PI') {
       // 라우팅 권한만 확인 — 실제 PI 생성은 Phase 5의 createPi가 처리.
-      // 여기선 단일 SP/브랜드 검증만.
+      // 여기선 단일 SP/브랜드 + 분할 부모 라인 차단 검증.
       const supabase = getSupabase()
       const { data, error } = await supabase
         .from('sales_orders')
-        .select('order_id, sp_id, brand, pi_issued')
+        .select('order_id, sp_id, brand, pi_issued, is_split, parent_order_id')
         .in('order_id', input.order_ids)
       if (error) throw error
       const issued = (data ?? []).filter((o) => o.pi_issued)
       if (issued.length > 0) {
         throw new Error(`ALREADY_ISSUED: ${issued.length} order(s) already have PI`)
+      }
+      const splitParents = (data ?? []).filter(
+        (o) => (o as { is_split?: boolean }).is_split && !(o as { parent_order_id?: string }).parent_order_id,
+      )
+      if (splitParents.length > 0) {
+        throw new Error(
+          `SPLIT_PARENT_NOT_ALLOWED: 분할된 부모 라인은 PI 발행 대상이 아닙니다 (자식 sub-line 선택 필요): ${splitParents.map((o) => o.order_id).join(', ')}`,
+        )
       }
       const sps = new Set((data ?? []).map((o) => o.sp_id))
       const brands = new Set((data ?? []).map((o) => o.brand))
@@ -384,6 +595,22 @@ export const bulkAction = createAction(
     }
 
     if (input.action === 'CREATE_STPO' || input.action === 'SEND_ALLOCATION') {
+      // STPO 발주는 자식 sub-line 단위로만 가능 — 분할 부모 라인 차단
+      if (input.action === 'CREATE_STPO') {
+        const supabase = getSupabase()
+        const { data: chk } = await supabase
+          .from('sales_orders')
+          .select('order_id, is_split, parent_order_id')
+          .in('order_id', input.order_ids)
+        const blocked = (chk ?? []).filter(
+          (o) => (o as { is_split?: boolean }).is_split && !(o as { parent_order_id?: string }).parent_order_id,
+        )
+        if (blocked.length > 0) {
+          throw new Error(
+            `SPLIT_PARENT_NOT_ALLOWED: STPO 발주는 자식 sub-line 단위로만 가능합니다: ${blocked.map((o) => o.order_id).join(', ')}`,
+          )
+        }
+      }
       // 추후 Phase에서 구현. 현재는 200 + 메시지로 응답.
       await logAudit({
         table_name: 'sales_orders',

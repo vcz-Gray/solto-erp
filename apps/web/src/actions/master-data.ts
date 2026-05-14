@@ -1222,6 +1222,88 @@ export const getActivePrice = createAction(
   },
 )
 
+/**
+ * 활성 단가 후보 목록 — 위클리/PO 확정 단가 드롭다운용
+ *
+ * D04/INT-010 §4.2~§4.4: 단가는 master 등록분만 사용. 사용자 임의 입력 금지.
+ * 반환: 해당 item × bp 의 현재 활성(valid_from ≤ today ≤ valid_to) 단가 전체.
+ * 정렬: SURCHARGE → NEW → CARRY_OVER → ML, 같은 source 내 effective_from desc.
+ */
+export const listActivePrices = createAction(
+  { public: true },
+  async (input: {
+    item_id: string
+    bp_id?: string | null
+    qty_m?: number | null
+    destination_country?: string | null
+    incoterm?: string | null
+    price_list_type?: string // 기본 SELLING
+  }): Promise<
+    Array<{
+      pli_id: number
+      price: number
+      currency: string
+      price_source: 'NEW' | 'ML' | 'CARRY_OVER' | 'SURCHARGE'
+      min_qty: number | null
+      destination_country: string | null
+      incoterm: string | null
+      valid_from: string
+      valid_to: string | null
+      notes: string | null
+    }>
+  > => {
+    const supabase = getSupabase()
+    const today = new Date().toISOString().slice(0, 10)
+    const desiredType = input.price_list_type ?? 'SELLING'
+
+    const { data, error } = await supabase
+      .from('price_list_items')
+      .select(
+        `pli_id, price, price_source, bp_id, min_qty, destination_country, incoterm,
+         price_lists!inner ( price_list_type, currency, valid_from, valid_to )`,
+      )
+      .eq('item_id', input.item_id)
+      .eq('price_lists.price_list_type', desiredType)
+      .lte('price_lists.valid_from', today)
+    if (error) throw error
+
+    type Row = NonNullable<typeof data>[number]
+    const rows = (data ?? []).filter((r: Row) => {
+      const pl = r.price_lists as { valid_to?: string | null }
+      if (pl?.valid_to && pl.valid_to < today) return false
+      // bp 필터: 입력된 bp 또는 디폴트(bp_id null) 만 허용. 타 bp 전용가는 제외.
+      if (input.bp_id && r.bp_id && r.bp_id !== input.bp_id) return false
+      if (input.destination_country && r.destination_country && r.destination_country !== input.destination_country) return false
+      if (input.incoterm && r.incoterm && r.incoterm !== input.incoterm) return false
+      if (input.qty_m != null && r.min_qty != null && input.qty_m < r.min_qty) return false
+      return true
+    })
+
+    const sourceOrder: Record<string, number> = { SURCHARGE: 4, NEW: 3, CARRY_OVER: 2, ML: 1 }
+    const result = rows.map((r: Row) => {
+      const pl = r.price_lists as { currency?: string; valid_from?: string; valid_to?: string | null }
+      return {
+        pli_id: r.pli_id,
+        price: Number(r.price),
+        currency: pl?.currency ?? 'USD',
+        price_source: (r.price_source ?? 'NEW') as 'NEW' | 'ML' | 'CARRY_OVER' | 'SURCHARGE',
+        min_qty: r.min_qty ?? null,
+        destination_country: r.destination_country ?? null,
+        incoterm: r.incoterm ?? null,
+        valid_from: pl?.valid_from ?? today,
+        valid_to: pl?.valid_to ?? null,
+        notes: null,
+      }
+    })
+    result.sort((a, b) => {
+      const ds = (sourceOrder[b.price_source] ?? 0) - (sourceOrder[a.price_source] ?? 0)
+      if (ds !== 0) return ds
+      return (b.valid_from ?? '').localeCompare(a.valid_from ?? '')
+    })
+    return result
+  },
+)
+
 /** 가격 변경 이력 (audit_log 기반) */
 export const getPriceHistory = createAction(
   { requiredRoles: ['admin', 'executive', 'accounting'] },

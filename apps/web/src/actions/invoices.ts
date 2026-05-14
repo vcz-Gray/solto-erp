@@ -17,6 +17,24 @@ const getSupabase = () => createServiceRoleClient()
 const PI_BUCKET = 'pi-pdfs'
 
 // ─────────────────────────────────────────────────
+// PI 번호 → invoice_id 변환 (위클리 PI 셀 클릭 시 라우팅용)
+// ─────────────────────────────────────────────────
+
+export const lookupInvoiceIdByNumber = createAction(
+  { public: true },
+  async (input: { pi_number: string }) => {
+    const supabase = getSupabase()
+    const { data, error } = await supabase
+      .from('invoices')
+      .select('invoice_id')
+      .eq('invoice_number', input.pi_number)
+      .maybeSingle()
+    if (error) throw error
+    return data?.invoice_id ?? null
+  },
+)
+
+// ─────────────────────────────────────────────────
 // 미발행 오더 조회 — PI 생성 Step 1
 // ─────────────────────────────────────────────────
 
@@ -36,6 +54,7 @@ export const getUnissuedOrders = createAction(
       )
       .eq('pi_issued', false)
       .neq('status', 'CANCELLED')
+      .eq('is_split', false)  // INT-010: 분할된 부모 라인 제외 (자식 sub-line 만 발행 대상)
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .limit(500)
@@ -249,6 +268,17 @@ export const createPi = createAction(
     const issued = orders.filter((o) => o.pi_issued)
     if (issued.length > 0) throw new Error(`ALREADY_ISSUED: ${issued.length}`)
 
+    // INT-010 §1.3/§4.5: 분할된 부모 라인은 PI 에 포함 불가 (자식 라인 단위로 발행)
+    const splitParents = orders.filter(
+      (o) => (o as { is_split?: boolean }).is_split === true && (o as { parent_order_id?: string | null }).parent_order_id == null,
+    )
+    if (splitParents.length > 0) {
+      const ids = splitParents.map((o) => o.order_id).join(', ')
+      throw new Error(
+        `SPLIT_PARENT_NOT_ALLOWED: 분할된 부모 라인은 PI 에 포함할 수 없습니다 (자식 sub-line 을 선택하세요): ${ids}`,
+      )
+    }
+
     // INT-005 §2: PENDING / STD 만료 오더 차단 (allow_pending 우회 시 통과)
     if (!input.allow_pending) {
       const pairs = orders
@@ -390,7 +420,7 @@ export const createPi = createAction(
       throw new Error(`invoice_lines insert failed: ${lErr.message}`)
     }
 
-    // sales_orders 갱신
+    // sales_orders 갱신 — pi 메타 일괄 + D02 E04 status DRAFT → CONFIRMED 전이
     const { error: uErr } = await supabase
       .from('sales_orders')
       .update({
@@ -402,6 +432,14 @@ export const createPi = createAction(
         updated_by: ctx.userId ?? null,
       })
       .in('order_id', input.order_ids)
+    if (!uErr) {
+      // DRAFT 인 행만 CONFIRMED 로 전이 (IN_PRODUCTION 이상 상태는 보존)
+      await supabase
+        .from('sales_orders')
+        .update({ status: 'CONFIRMED', updated_at: new Date().toISOString() })
+        .in('order_id', input.order_ids)
+        .eq('status', 'DRAFT')
+    }
     if (uErr) {
       // rollback
       await supabase.from('invoice_lines').delete().eq('invoice_id', pi.invoice_id)
@@ -799,7 +837,12 @@ export const cancelPi = createAction(
     if (!pi) throw new Error('PI_NOT_FOUND')
     if (pi.email_sent_at) throw new Error('ALREADY_SENT: cannot cancel after email sent')
 
-    // sales_orders 롤백
+    // sales_orders 롤백 — CONFIRMED 였던 행만 DRAFT 로 되돌리고 pi 메타 클리어
+    await supabase
+      .from('sales_orders')
+      .update({ status: 'DRAFT', updated_at: new Date().toISOString() })
+      .eq('pi_number', pi.invoice_number ?? '')
+      .eq('status', 'CONFIRMED')
     await supabase
       .from('sales_orders')
       .update({ pi_issued: false, pi_issued_date: null, pi_number: null, invoice_number: null })

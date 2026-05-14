@@ -48,11 +48,11 @@ interface RemarkRow {
 }
 
 const PAYMENT_TERMS_CODES = [
-    { code: 'TT_60', label: 'T/T 60일 (TT_60)' },
-    { code: 'TT_90', label: 'T/T 90일 (TT_90)' },
-    { code: 'TT_30', label: 'T/T 30일 (TT_30)' },
-    { code: 'TT_BEFORE', label: '선불 (TT_BEFORE)' },
-    { code: 'CUSTOM', label: '기타 (CUSTOM)' },
+    { code: 'TT_60', label: 'T/T 60일 (TT_60)', en: 'T/T 60d (TT_60)' },
+    { code: 'TT_90', label: 'T/T 90일 (TT_90)', en: 'T/T 90d (TT_90)' },
+    { code: 'TT_30', label: 'T/T 30일 (TT_30)', en: 'T/T 30d (TT_30)' },
+    { code: 'TT_BEFORE', label: '선불 (TT_BEFORE)', en: 'Prepaid (TT_BEFORE)' },
+    { code: 'CUSTOM', label: '기타 (CUSTOM)', en: 'Other (CUSTOM)' },
 ]
 
 const INCOTERMS = [
@@ -255,13 +255,13 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                 {/* 헤더 */}
                 <div className="grid grid-cols-4 gap-3">
                     <div>
-                        <label className="text-sm">공장 *</label>
+                        <label className="text-sm">{t('lbl_factory', '공장 *')}</label>
                         <select
                             value={factoryId}
                             onChange={(e) => setFactoryId(e.target.value)}
                             className="erp-select w-full"
                         >
-                            <option value="">— 선택 —</option>
+                            <option value="">{t('opt_select', '— 선택 —')}</option>
                             {factories.map((f) => (
                                 <option key={f.bp_id} value={f.bp_id}>
                                     [{f.country ?? '-'}] {f.kr_display_name ?? f.legal_name}
@@ -270,7 +270,7 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                         </select>
                     </div>
                     <div>
-                        <label className="text-sm">시즌 (EMBOSS)</label>
+                        <label className="text-sm">{t('lbl_season', '시즌 (EMBOSS)')}</label>
                         <input
                             value={season}
                             onChange={(e) => setSeason(e.target.value.toUpperCase())}
@@ -279,7 +279,7 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                         />
                     </div>
                     <div>
-                        <label className="text-sm">DELIVERY</label>
+                        <label className="text-sm">{t('lbl_delivery', 'DELIVERY')}</label>
                         <input
                             value={deliveryTo}
                             onChange={(e) => setDeliveryTo(e.target.value)}
@@ -287,7 +287,7 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                         />
                     </div>
                     <div>
-                        <label className="text-sm">결제 조건 (PAYMENT_TERMS)</label>
+                        <label className="text-sm">{t('lbl_payment_terms', '결제 조건 (PAYMENT_TERMS)')}</label>
                         <select
                             value={paymentTermsCode}
                             onChange={(e) => setPaymentTermsCode(e.target.value)}
@@ -295,7 +295,7 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                         >
                             {PAYMENT_TERMS_CODES.map((p) => (
                                 <option key={p.code} value={p.code}>
-                                    {p.label}
+                                    {t(`pt_${p.code.toLowerCase()}`, p.label)}
                                 </option>
                             ))}
                         </select>
@@ -304,24 +304,24 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
 
                 <div className="grid grid-cols-2 gap-3">
                     <div>
-                        <label className="text-sm">ATTN 덮어쓰기 (옵션)</label>
+                        <label className="text-sm">{t('lbl_attn_override', 'ATTN 덮어쓰기 (옵션)')}</label>
                         <input
                             value={attnOverride}
                             onChange={(e) => setAttnOverride(e.target.value)}
                             placeholder={
                                 factoryDetail
-                                    ? `자동: factory.contact_name 사용`
-                                    : '먼저 공장 선택'
+                                    ? t('ph_attn_auto', '자동: factory.contact_name 사용')
+                                    : t('ph_attn_pick_factory', '먼저 공장 선택')
                             }
                             className="erp-select w-full"
                         />
                     </div>
                     <div>
-                        <label className="text-sm">패킹 (예외만 입력)</label>
+                        <label className="text-sm">{t('lbl_packing', '패킹 (예외만 입력)')}</label>
                         <input
                             value={packingNote}
                             onChange={(e) => setPackingNote(e.target.value)}
-                            placeholder="표준 STANDARD EXPORT PACKING"
+                            placeholder={t('ph_packing_std', '표준 STANDARD EXPORT PACKING')}
                             className="erp-select w-full"
                         />
                     </div>
@@ -330,9 +330,9 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                 {/* 그룹 */}
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-semibold">라인 (다중 그룹/컬러)</h3>
+                        <h3 className="text-sm font-semibold">{t('h_lines', '라인 (다중 그룹/컬러)')}</h3>
                         <Button size="sm" variant="secondary" onClick={addGroup}>
-                            <Plus /> 그룹 추가
+                            <Plus /> {t('btn_add_group', '그룹 추가')}
                         </Button>
                     </div>
 
@@ -359,7 +359,7 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                         <h3 className="text-sm font-semibold">
                             REMARKS{' '}
                             <span className="text-xs text-muted-foreground font-normal">
-                                (아이템 선택 시 1·2·4번 자동, 6번은 빨간 강조)
+                                {t('remarks_hint', '(아이템 선택 시 1·2·4번 자동, 6번은 빨간 강조)')}
                             </span>
                         </h3>
                         <Button
@@ -376,12 +376,12 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                                 ])
                             }
                         >
-                            <Plus /> 항목 추가
+                            <Plus /> {t('btn_add_remark', '항목 추가')}
                         </Button>
                     </div>
                     {remarks.length === 0 ? (
                         <p className="text-xs text-muted-foreground p-3 border border-dashed rounded">
-                            아이템을 선택하면 자동으로 채워집니다.
+                            {t('remarks_empty', '아이템을 선택하면 자동으로 채워집니다.')}
                         </p>
                     ) : (
                         <ol className="space-y-1.5">
@@ -407,7 +407,7 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                                                 setRemarks(next)
                                             }}
                                         />
-                                        강조
+                                        {t('lbl_warning', '강조')}
                                     </label>
                                     <button
                                         type="button"
@@ -431,7 +431,7 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                         value={colorStdNote}
                         onChange={(e) => setColorStdNote(e.target.value)}
                         className="erp-select w-full text-sm"
-                        placeholder="STD와 동일하게 작업해주세요."
+                        placeholder={t('ph_color_std', 'STD와 동일하게 작업해주세요.')}
                     />
                     <label className="text-sm inline-flex items-center gap-2">
                         <input
@@ -439,16 +439,16 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                             checked={nonPhthalate}
                             onChange={(e) => setNonPhthalate(e.target.checked)}
                         />
-                        NON PHTHALATE 작업 요망
+                        {t('lbl_non_phthalate', 'NON PHTHALATE 작업 요망')}
                     </label>
                 </div>
 
                 {/* 합계 */}
                 <div className="rounded-md border-l-4 border-l-info bg-info-soft/30 p-3 flex items-center justify-between">
                     <span className="text-sm">
-                        TOTAL QTY: <strong className="font-mono">{totals.qty.toFixed(1)}m</strong>
+                        {t('lbl_total_qty', 'TOTAL QTY')}: <strong className="font-mono">{totals.qty.toFixed(1)}m</strong>
                         {' · '}
-                        라인 <strong>{totals.lineCount}</strong>개
+                        {t('lbl_lines', '라인')} <strong>{totals.lineCount}</strong>{t('unit_count', '개')}
                     </span>
                     <span className="text-sm font-mono font-bold">
                         ${totals.amount.toFixed(2)}
@@ -456,15 +456,15 @@ export function CreateStpoModal({ open, onClose, onCreated }: Props) {
                 </div>
 
                 <p className="text-xs text-muted-foreground">
-                    ⓘ 결재선은 저장 후 상세 페이지의 결재 카드에서 지정합니다.
+                    {t('approval_hint', 'ⓘ 결재선은 저장 후 상세 페이지의 결재 카드에서 지정합니다.')}
                 </p>
 
                 <div className="flex justify-end gap-2 pt-2">
                     <Button variant="secondary" type="button" onClick={onClose}>
-                        취소
+                        {t('btn_cancel', '취소')}
                     </Button>
                     <Button onClick={() => submit.mutate()} disabled={submit.isPending}>
-                        {submit.isPending ? '생성 중...' : '발주서 생성'}
+                        {submit.isPending ? t('state_creating', '생성 중...') : t('btn_create_po', '발주서 생성')}
                     </Button>
                 </div>
             </div>
@@ -501,6 +501,7 @@ function GroupCard({
     onRemoveLine: (lIdx: number) => void
     canRemove: boolean
 }) {
+    const t = useT('stpo')
     const { data: colors = [] } = useQuery({
         queryKey: ['stpo-colors', group.item_id],
         enabled: !!group.item_id,
@@ -514,21 +515,21 @@ function GroupCard({
     return (
         <div className="rounded-md border p-3 bg-card space-y-3">
             <div className="flex items-center justify-between">
-                <h4 className="text-sm font-semibold">그룹 {groupIndex + 1}</h4>
+                <h4 className="text-sm font-semibold">{t('lbl_group', '그룹')} {groupIndex + 1}</h4>
                 {canRemove && (
                     <button
                         type="button"
                         onClick={onRemoveGroup}
                         className="text-xs text-muted-foreground hover:text-danger inline-flex items-center gap-1"
                     >
-                        <Trash2 className="h-3 w-3" /> 그룹 삭제
+                        <Trash2 className="h-3 w-3" /> {t('btn_remove_group', '그룹 삭제')}
                     </button>
                 )}
             </div>
 
             <div className="grid grid-cols-4 gap-2">
                 <div>
-                    <label className="text-xs">DESCRIPTION 카테고리</label>
+                    <label className="text-xs">{t('lbl_desc_category', 'DESCRIPTION 카테고리')}</label>
                     <select
                         value={group.description_category}
                         onChange={(e) => onUpdateGroup({ description_category: e.target.value })}
@@ -541,20 +542,20 @@ function GroupCard({
                     </select>
                 </div>
                 <div className="col-span-2">
-                    <label className="text-xs">아이템 *</label>
+                    <label className="text-xs">{t('lbl_item', '아이템 *')}</label>
                     <button
                         type="button"
                         onClick={onSearchItem}
                         className="erp-select w-full text-left text-sm inline-flex items-center justify-between"
                     >
                         <span className={group.item_name ? 'font-medium' : 'text-muted-foreground'}>
-                            {group.item_name ?? '아이템 검색...'}
+                            {group.item_name ?? t('ph_item_search', '아이템 검색...')}
                         </span>
                         <Search className="h-3.5 w-3.5 text-muted-foreground" />
                     </button>
                 </div>
                 <div>
-                    <label className="text-xs">단가 *</label>
+                    <label className="text-xs">{t('lbl_unit_price', '단가 *')}</label>
                     <input
                         type="number"
                         step="0.0001"
@@ -564,7 +565,7 @@ function GroupCard({
                     />
                 </div>
                 <div>
-                    <label className="text-xs">INCOTERM</label>
+                    <label className="text-xs">{t('lbl_incoterm', 'INCOTERM')}</label>
                     <select
                         value={group.unit_price_term_code}
                         onChange={(e) => onUpdateGroup({ unit_price_term_code: e.target.value })}
@@ -578,7 +579,7 @@ function GroupCard({
                     </select>
                 </div>
                 <div>
-                    <label className="text-xs">통화</label>
+                    <label className="text-xs">{t('lbl_currency', '통화')}</label>
                     <select
                         value={group.currency}
                         onChange={(e) => onUpdateGroup({ currency: e.target.value })}
@@ -594,11 +595,11 @@ function GroupCard({
             <table className="w-full text-sm">
                 <thead>
                     <tr className="text-left text-xs text-muted-foreground border-b">
-                        <th className="py-1">컬러</th>
-                        <th className="py-1 text-right">수량 (m)</th>
-                        <th className="py-1 text-right">Stock (ML)</th>
-                        <th className="py-1 text-right">신규 (m)</th>
-                        <th className="py-1 text-right">금액</th>
+                        <th className="py-1">{t('th_color', '컬러')}</th>
+                        <th className="py-1 text-right">{t('th_qty_m', '수량 (m)')}</th>
+                        <th className="py-1 text-right">{t('th_stock_ml', 'Stock (ML)')}</th>
+                        <th className="py-1 text-right">{t('th_new_m', '신규 (m)')}</th>
+                        <th className="py-1 text-right">{t('th_amount', '금액')}</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -621,7 +622,7 @@ function GroupCard({
             </table>
 
             <Button size="sm" variant="secondary" onClick={onAddLine}>
-                <Plus /> 컬러 추가
+                <Plus /> {t('btn_add_color', '컬러 추가')}
             </Button>
         </div>
     )
@@ -648,6 +649,7 @@ function LineRow({
     onRemove: () => void
     canRemove: boolean
 }) {
+    const t = useT('stpo')
     const { data: ml } = useQuery({
         queryKey: ['stpo-ml', itemId, line.color_id, factoryId],
         enabled: !!itemId && !!line.color_id,
@@ -677,7 +679,7 @@ function LineRow({
                     className="erp-select w-full text-sm"
                     disabled={!itemId}
                 >
-                    <option value="">{itemId ? '— 선택 —' : '아이템 먼저 선택'}</option>
+                    <option value="">{itemId ? t('opt_select', '— 선택 —') : t('opt_pick_item_first', '아이템 먼저 선택')}</option>
                     {colors.map((c) => (
                         <option key={c.color_id} value={c.color_id}>
                             {c.color_name_en}
@@ -701,7 +703,7 @@ function LineRow({
                     value={line.stock_qty_m}
                     onChange={(e) => onUpdate({ stock_qty_m: e.target.value })}
                     className="erp-select w-24 text-sm font-mono text-right"
-                    title={ml ? `ML 가용: ${ml.totalAvailable.toFixed(1)}m` : ''}
+                    title={ml ? t('title_ml_avail', 'ML 가용: {n}m', { n: ml.totalAvailable.toFixed(1) }) : ''}
                 />
             </td>
             <td className="py-1.5 text-right">

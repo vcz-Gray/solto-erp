@@ -27,7 +27,7 @@ export default function LabelsPage() {
 
   const validate = async (template: LabelInput['template']) => {
     if (!formItemId) {
-      setWarnings([{ field: 'item', level: 'error', message: '아이템을 선택하세요.' }])
+      setWarnings([{ field: 'item', level: 'error', message: t('err_select_item', '아이템을 선택하세요.') }])
       return
     }
     setValidating(true)
@@ -48,7 +48,7 @@ export default function LabelsPage() {
 
   const generate = async (template: LabelInput['template'], busyKey: string) => {
     if (!formItemId) {
-      setGenError('아이템을 선택하세요.')
+      setGenError(t('err_select_item', '아이템을 선택하세요.'))
       return
     }
     setGenError(null)
@@ -68,7 +68,7 @@ export default function LabelsPage() {
         setWarnings(w)
         const hasError = w.some((x) => x.level === 'error')
         if (hasError) {
-          setGenError('검증 오류가 있어 발행을 중단했습니다. 경고 목록을 확인하세요.')
+          setGenError(t('err_validation_blocked', '검증 오류가 있어 발행을 중단했습니다. 경고 목록을 확인하세요.'))
           setGenBusy(null)
           return
         }
@@ -312,7 +312,7 @@ export default function LabelsPage() {
                   }`}
                 >
                   [{w.level.toUpperCase()}] {w.field}: {w.message}
-                  {w.actual && <span className="text-muted-foreground"> (현재: {w.actual})</span>}
+                  {w.actual && <span className="text-muted-foreground"> ({t('current_value', '현재')}: {w.actual})</span>}
                 </p>
               ))}
             </div>
@@ -323,14 +323,14 @@ export default function LabelsPage() {
               disabled={validating || !!genBusy}
               className="h-8 px-4 rounded border text-xs hover:bg-muted disabled:opacity-50"
             >
-              {validating ? '검증 중…' : `🔍 ${t('validate_btn', '검증')}`}
+              {validating ? t('state_validating', '검증 중…') : `🔍 ${t('validate_btn', '검증')}`}
             </button>
             <button
               onClick={() => generate(formBrand, 'main')}
               disabled={!!genBusy}
               className="h-8 px-4 rounded bg-primary text-primary-foreground text-xs disabled:opacity-50"
             >
-              {genBusy === 'main' ? '생성 중…' : `${t('generate_pdf', 'Generate PDF')} (${formBrand})`}
+              {genBusy === 'main' ? t('state_generating', '생성 중…') : `${t('generate_pdf', 'Generate PDF')} (${formBrand})`}
             </button>
             {formBrand === 'COACH' && (
               <button
@@ -338,7 +338,7 @@ export default function LabelsPage() {
                 disabled={!!genBusy}
                 className="h-8 px-4 rounded bg-blue-600 text-white text-xs disabled:opacity-50"
               >
-                {genBusy === 'sub' ? '생성 중…' : t('label_submission_set', 'Submission Form')}
+                {genBusy === 'sub' ? t('state_generating', '생성 중…') : t('label_submission_set', 'Submission Form')}
               </button>
             )}
           </div>

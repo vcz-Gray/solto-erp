@@ -19,6 +19,7 @@ import {
   getWeeklyViewConfig,
   saveWeeklyViewState,
   saveWeeklyPreset,
+  updateWeeklyPreset,
 } from '@/actions/weekly-config'
 import { useT } from '@/i18n/use-t'
 import {
@@ -39,48 +40,49 @@ import { CSS } from '@dnd-kit/utilities'
 
 export interface ColumnDef {
   id: string
-  label: string
+  /** i18n 키 (namespace=weekly_config). 라벨 표시 시 t(labelKey, defaultLabel) 호출 */
+  labelKey: string
+  defaultLabel: string
   group: 'A' | 'B' | 'C' | 'D' | 'E' | 'F'
-  groupLabel: string
 }
 
-// D09 §3.6a 기본 18개 + §3.6 확장 컬럼
+// D09 §3.6a 기본 18개 + §3.6 확장 컬럼 — 라벨은 i18n 으로 (weekly_config.col_*)
 export const WEEKLY_COLUMNS: ColumnDef[] = [
-  // 식별
-  { id: 'status', label: '상태', group: 'A', groupLabel: '식별' },
-  { id: 'brand', label: '브랜드', group: 'A', groupLabel: '식별' },
-  { id: 'sp_name', label: 'SP', group: 'A', groupLabel: '식별' },
-  { id: 'item_name', label: '아이템', group: 'A', groupLabel: '식별' },
-  { id: 'color_name', label: '컬러', group: 'A', groupLabel: '식별' },
-  { id: 'po_number', label: 'PO#', group: 'A', groupLabel: '식별' },
-  { id: 'division', label: '구분', group: 'A', groupLabel: '식별' },
-  { id: 'season', label: '시즌', group: 'A', groupLabel: '식별' },
-  // 수량
-  { id: 'order_qty_m', label: '오더 수량', group: 'B', groupLabel: '수량' },
-  { id: 'shipped_qty_m', label: '출고 수량', group: 'B', groupLabel: '수량' },
-  { id: 'open_qty_m', label: '잔여 수량', group: 'B', groupLabel: '수량' },
-  // 가격
-  { id: 'selling_price', label: 'Selling', group: 'C', groupLabel: '가격' },
-  { id: 'buying_price', label: 'Buying', group: 'C', groupLabel: '가격' },
-  // 일정
-  { id: 'confirmed_xmill', label: '공장 납기', group: 'D', groupLabel: '일정' },
-  { id: 'sp_request_date', label: 'SP 납기', group: 'D', groupLabel: '일정' },
-  { id: 'po_received_date', label: 'PO 접수', group: 'D', groupLabel: '일정' },
-  { id: 'actual_etd', label: '실출하', group: 'D', groupLabel: '일정' },
-  // 문서
-  { id: 'factory_name', label: '공장', group: 'E', groupLabel: '문서' },
-  { id: 'ship_to_destination', label: '목적지', group: 'E', groupLabel: '문서' },
-  { id: 'ship_mode', label: '운송', group: 'E', groupLabel: '문서' },
-  { id: 'invoice_number', label: 'INV#', group: 'E', groupLabel: '문서' },
-  { id: 'pi_issued', label: 'PI', group: 'E', groupLabel: '문서' },
-  { id: 'stpo_number', label: 'STPO', group: 'E', groupLabel: '문서' },
-  { id: 'bs_processed', label: 'B&S', group: 'E', groupLabel: '문서' },
-  { id: 'ml_qty_m', label: 'ML', group: 'E', groupLabel: '문서' },
-  // 품질/개발
-  { id: 'development_status', label: '개발상태', group: 'F', groupLabel: '품질' },
-  { id: 'physical_test_result', label: 'PHY TEST', group: 'F', groupLabel: '품질' },
-  { id: 'chemical_test_result', label: 'CHE TEST', group: 'F', groupLabel: '품질' },
-  { id: 'tc_number', label: 'TC#', group: 'F', groupLabel: '품질' },
+  // 식별 (A)
+  { id: 'status', labelKey: 'col_status', defaultLabel: '상태', group: 'A' },
+  { id: 'brand', labelKey: 'col_brand', defaultLabel: '브랜드', group: 'A' },
+  { id: 'sp_name', labelKey: 'col_sp', defaultLabel: 'SP', group: 'A' },
+  { id: 'item_name', labelKey: 'col_item', defaultLabel: '아이템', group: 'A' },
+  { id: 'color_name', labelKey: 'col_color', defaultLabel: '컬러', group: 'A' },
+  { id: 'po_number', labelKey: 'col_po', defaultLabel: 'PO#', group: 'A' },
+  { id: 'division', labelKey: 'col_division', defaultLabel: '구분', group: 'A' },
+  { id: 'season', labelKey: 'col_season', defaultLabel: '시즌', group: 'A' },
+  // 수량 (B)
+  { id: 'order_qty_m', labelKey: 'col_order_qty', defaultLabel: '오더 수량', group: 'B' },
+  { id: 'shipped_qty_m', labelKey: 'col_shipped_qty', defaultLabel: '출고 수량', group: 'B' },
+  { id: 'open_qty_m', labelKey: 'col_open_qty', defaultLabel: '잔여 수량', group: 'B' },
+  // 가격 (C)
+  { id: 'selling_price', labelKey: 'col_selling', defaultLabel: 'Selling', group: 'C' },
+  { id: 'buying_price', labelKey: 'col_buying', defaultLabel: 'Buying', group: 'C' },
+  // 일정 (D)
+  { id: 'confirmed_xmill', labelKey: 'col_factory_due', defaultLabel: '공장 납기', group: 'D' },
+  { id: 'sp_request_date', labelKey: 'col_sp_due', defaultLabel: 'SP 납기', group: 'D' },
+  { id: 'po_received_date', labelKey: 'col_po_received', defaultLabel: 'PO 접수', group: 'D' },
+  { id: 'actual_etd', labelKey: 'col_actual_etd', defaultLabel: '실출하', group: 'D' },
+  // 문서 (E)
+  { id: 'factory_name', labelKey: 'col_factory', defaultLabel: '공장', group: 'E' },
+  { id: 'ship_to_destination', labelKey: 'col_destination', defaultLabel: '목적지', group: 'E' },
+  { id: 'ship_mode', labelKey: 'col_ship_mode', defaultLabel: '운송', group: 'E' },
+  { id: 'invoice_number', labelKey: 'col_invoice', defaultLabel: 'INV#', group: 'E' },
+  { id: 'pi_issued', labelKey: 'col_pi', defaultLabel: 'PI', group: 'E' },
+  { id: 'stpo_number', labelKey: 'col_stpo', defaultLabel: 'STPO', group: 'E' },
+  { id: 'bs_processed', labelKey: 'col_bs', defaultLabel: 'B&S', group: 'E' },
+  { id: 'ml_qty_m', labelKey: 'col_ml', defaultLabel: 'ML', group: 'E' },
+  // 품질·개발 (F)
+  { id: 'development_status', labelKey: 'col_dev_status', defaultLabel: '개발상태', group: 'F' },
+  { id: 'physical_test_result', labelKey: 'col_phy_test', defaultLabel: 'PHY TEST', group: 'F' },
+  { id: 'chemical_test_result', labelKey: 'col_che_test', defaultLabel: 'CHE TEST', group: 'F' },
+  { id: 'tc_number', labelKey: 'col_tc', defaultLabel: 'TC#', group: 'F' },
 ]
 
 export interface CustomColumn {
@@ -98,8 +100,14 @@ interface PresetRow {
   column_order: string[]
   custom_columns: CustomColumn[]
   pinned_columns?: string[]
+  sorting?: SortEntry[]
   filters: Record<string, string>
   is_default: boolean
+}
+
+export interface SortEntry {
+  id: string
+  desc: boolean
 }
 
 export interface WeeklyConfigSnapshot {
@@ -109,6 +117,7 @@ export interface WeeklyConfigSnapshot {
   pinnedColumns: string[]
   columnAggregations: Record<string, string>
   filters: Record<string, string>
+  sorting: SortEntry[]
 }
 
 interface Props {
@@ -118,6 +127,8 @@ interface Props {
   pinnedColumns: string[]
   columnAggregations: Record<string, string>
   currentFilters: Record<string, string>
+  /** 현재 활성 정렬 — useReactTable 의 sorting state */
+  currentSorting: SortEntry[]
   onChange: (snapshot: WeeklyConfigSnapshot) => void
 }
 
@@ -127,14 +138,27 @@ function SortableRow({
   label,
   group,
   isPinned,
+  sortDir,
   onTogglePin,
+  onCycleSort,
+  labels,
 }: {
   id: string
   index: number
   label: string
   group: string
   isPinned: boolean
+  sortDir: 'asc' | 'desc' | null
   onTogglePin: () => void
+  onCycleSort: () => void
+  labels: {
+    drag: string
+    sortAsc: string
+    sortDesc: string
+    sortAdd: string
+    pin: string
+    unpin: string
+  }
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
   const style: React.CSSProperties = {
@@ -153,7 +177,7 @@ function SortableRow({
         className="cursor-grab text-muted-foreground hover:text-foreground p-0.5"
         {...attributes}
         {...listeners}
-        title="Drag to reorder"
+        title={labels.drag}
       >
         <GripVertical className="size-3" />
       </button>
@@ -162,11 +186,83 @@ function SortableRow({
       <span className="text-[10px] text-muted-foreground">[{group}]</span>
       <button
         type="button"
+        onClick={onCycleSort}
+        className={`px-1 rounded text-[11px] hover:bg-background ${sortDir ? 'text-primary font-semibold' : 'text-muted-foreground'}`}
+        title={sortDir === 'asc' ? labels.sortAsc : sortDir === 'desc' ? labels.sortDesc : labels.sortAdd}
+      >
+        {sortDir === 'asc' ? '↑' : sortDir === 'desc' ? '↓' : '↕'}
+      </button>
+      <button
+        type="button"
         onClick={onTogglePin}
         className={`p-1 rounded hover:bg-background ${isPinned ? 'text-primary' : 'text-muted-foreground'}`}
-        title={isPinned ? 'Unpin' : 'Pin to left'}
+        title={isPinned ? labels.unpin : labels.pin}
       >
         {isPinned ? <Pin className="size-3" /> : <PinOff className="size-3" />}
+      </button>
+    </div>
+  )
+}
+
+function SortPriorityRow({
+  id,
+  index,
+  label,
+  desc,
+  onFlip,
+  onRemove,
+  flipTitle,
+  removeTitle,
+  dragTitle,
+}: {
+  id: string
+  index: number
+  label: string
+  desc: boolean
+  onFlip: () => void
+  onRemove: () => void
+  flipTitle: string
+  removeTitle: string
+  dragTitle: string
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  }
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="flex items-center gap-2 text-xs py-1 px-2 rounded border bg-card"
+    >
+      <button
+        type="button"
+        className="cursor-grab text-muted-foreground hover:text-foreground p-0.5"
+        {...attributes}
+        {...listeners}
+        title={dragTitle}
+      >
+        <GripVertical className="size-3" />
+      </button>
+      <span className="font-mono text-[10px] text-muted-foreground w-4">{index + 1}</span>
+      <span className="flex-1 truncate">{label}</span>
+      <button
+        type="button"
+        onClick={onFlip}
+        className="px-1 text-[11px] text-primary"
+        title={flipTitle}
+      >
+        {desc ? '↓' : '↑'}
+      </button>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="text-muted-foreground hover:text-danger"
+        title={removeTitle}
+      >
+        <Trash2 className="size-3" />
       </button>
     </div>
   )
@@ -179,6 +275,7 @@ export function WeeklyColumnConfig({
   pinnedColumns,
   columnAggregations,
   currentFilters,
+  currentSorting,
   onChange,
 }: Props) {
   const t = useT('weekly_config')
@@ -188,6 +285,7 @@ export function WeeklyColumnConfig({
   const [draftOrder, setDraftOrder] = useState<string[]>(columnOrder)
   const [draftCustom, setDraftCustom] = useState<CustomColumn[]>(customColumns)
   const [draftPinned, setDraftPinned] = useState<string[]>(pinnedColumns)
+  const [draftSorting, setDraftSorting] = useState<SortEntry[]>(currentSorting)
   const [newCustomLabel, setNewCustomLabel] = useState('')
   const [newCustomGroup, setNewCustomGroup] = useState<'A' | 'B' | 'C' | 'D' | 'E' | 'F'>('F')
   const [presetName, setPresetName] = useState('')
@@ -208,6 +306,7 @@ export function WeeklyColumnConfig({
           pinned_columns?: string[]
           column_aggregations?: Record<string, string>
           filters?: Record<string, string>
+          sorting?: SortEntry[]
         } | null
         presets: PresetRow[]
       }
@@ -220,8 +319,9 @@ export function WeeklyColumnConfig({
       setDraftOrder(columnOrder)
       setDraftCustom(customColumns)
       setDraftPinned(pinnedColumns)
+      setDraftSorting(currentSorting)
     }
-  }, [open, visibleColumns, columnOrder, customColumns, pinnedColumns])
+  }, [open, visibleColumns, columnOrder, customColumns, pinnedColumns, currentSorting])
 
   // 초기 마운트 시 사용자 마지막 뷰 자동 복원
   useEffect(() => {
@@ -237,6 +337,7 @@ export function WeeklyColumnConfig({
           ? s.column_aggregations
           : columnAggregations,
       filters: s.filters && typeof s.filters === 'object' ? s.filters : currentFilters,
+      sorting: Array.isArray(s.sorting) ? s.sorting : currentSorting,
     }
     onChange(next)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -251,6 +352,7 @@ export function WeeklyColumnConfig({
         customColumns: snap.customColumns,
         pinnedColumns: snap.pinnedColumns,
         columnAggregations: snap.columnAggregations,
+        sorting: snap.sorting,
       })
       if (!r.success) throw new Error(r.error.message)
     },
@@ -258,11 +360,35 @@ export function WeeklyColumnConfig({
     onError: (e: Error) => toast.error(e.message),
   })
 
+  /** 사용자가 편집/저장 가능한 프리셋 목록 (개인 + 같은 스코프 가시 자가소유) */
+  const myPresets = (configQ.data?.presets ?? []).filter((p) => p.scope !== 'SYSTEM')
+
   const savePresetMut = useMutation({
     mutationFn: async () => {
-      if (!presetName.trim()) throw new Error(t('preset_name_required', '프리셋 이름을 입력하세요.'))
+      const name = presetName.trim()
+      if (!name) throw new Error(t('preset_name_required', '프리셋 이름을 입력하세요.'))
+      const existing = myPresets.find((p) => p.preset_name === name)
+      if (existing) {
+        const ok = window.confirm(
+          t('confirm_overwrite', `기존 프리셋 "${name}"이(가) 변경됩니다. 계속할까요?`, { name }),
+        )
+        if (!ok) throw new Error('CANCELLED')
+        const r = await updateWeeklyPreset({
+          presetId: existing.preset_id,
+          scope: presetScope,
+          filters: currentFilters,
+          columnOrder: draftOrder,
+          visibleColumns: draftVisible,
+          customColumns: draftCustom,
+          pinnedColumns: draftPinned,
+          columnAggregations,
+          sorting: draftSorting,
+        })
+        if (!r.success) throw new Error(r.error.message)
+        return { updated: true, name }
+      }
       const r = await saveWeeklyPreset({
-        presetName: presetName.trim(),
+        presetName: name,
         scope: presetScope,
         filters: currentFilters,
         columnOrder: draftOrder,
@@ -270,15 +396,24 @@ export function WeeklyColumnConfig({
         customColumns: draftCustom,
         pinnedColumns: draftPinned,
         columnAggregations,
+        sorting: draftSorting,
       })
       if (!r.success) throw new Error(r.error.message)
+      return { updated: false, name }
     },
-    onSuccess: () => {
-      toast.success(t('preset_saved', '프리셋 저장됨'))
+    onSuccess: (res) => {
+      toast.success(
+        res.updated
+          ? t('preset_updated', `프리셋 "${res.name}" 업데이트됨`, { name: res.name })
+          : t('preset_saved', `프리셋 "${res.name}" 저장됨`, { name: res.name }),
+      )
       setPresetName('')
       qc.invalidateQueries({ queryKey: ['weekly-config'] })
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => {
+      if (e.message === 'CANCELLED') return
+      toast.error(e.message)
+    },
   })
 
   const applyPreset = (p: PresetRow) => {
@@ -289,6 +424,7 @@ export function WeeklyColumnConfig({
       pinnedColumns: p.pinned_columns ?? [],
       columnAggregations: (p as { column_aggregations?: Record<string, string> }).column_aggregations ?? {},
       filters: p.filters ?? {},
+      sorting: Array.isArray(p.sorting) ? p.sorting : [],
     }
     onChange(snap)
     saveStateMut.mutate(snap)
@@ -303,10 +439,47 @@ export function WeeklyColumnConfig({
       pinnedColumns: draftPinned,
       columnAggregations,
       filters: currentFilters,
+      sorting: draftSorting,
     }
     onChange(snap)
     saveStateMut.mutate(snap)
     setOpen(false)
+  }
+
+  // 정렬 cycle: 없음 → ASC → DESC → 없음
+  const cycleSort = (id: string) => {
+    setDraftSorting((prev) => {
+      const idx = prev.findIndex((s) => s.id === id)
+      if (idx < 0) return [...prev, { id, desc: false }]
+      const current = prev[idx]!
+      if (!current.desc) {
+        const next = prev.slice()
+        next[idx] = { id, desc: true }
+        return next
+      }
+      return prev.filter((s) => s.id !== id)
+    })
+  }
+  const sortDirOf = (id: string): 'asc' | 'desc' | null => {
+    const s = draftSorting.find((x) => x.id === id)
+    if (!s) return null
+    return s.desc ? 'desc' : 'asc'
+  }
+  const flipSort = (id: string) => {
+    setDraftSorting((prev) => prev.map((s) => (s.id === id ? { ...s, desc: !s.desc } : s)))
+  }
+  const removeSort = (id: string) => {
+    setDraftSorting((prev) => prev.filter((s) => s.id !== id))
+  }
+  const onSortDragEnd = (e: DragEndEvent) => {
+    const { active, over } = e
+    if (!over || active.id === over.id) return
+    setDraftSorting((prev) => {
+      const oldIdx = prev.findIndex((s) => s.id === active.id)
+      const newIdx = prev.findIndex((s) => s.id === over.id)
+      if (oldIdx < 0 || newIdx < 0) return prev
+      return arrayMove(prev, oldIdx, newIdx)
+    })
   }
 
   const toggle = (id: string) => {
@@ -367,13 +540,16 @@ export function WeeklyColumnConfig({
     setDraftOrder(others)
   }
 
-  const allColumns: ColumnDef[] = [
-    ...WEEKLY_COLUMNS,
+  // 모든 컬럼 — i18n 라벨 해석 후 표시용 `label` 필드 합성
+  type ResolvedColumn = ColumnDef & { label: string }
+  const allColumns: ResolvedColumn[] = [
+    ...WEEKLY_COLUMNS.map((c) => ({ ...c, label: t(c.labelKey, c.defaultLabel) })),
     ...draftCustom.map((c) => ({
       id: c.key,
+      labelKey: '',
+      defaultLabel: c.label,
       label: c.label,
       group: (c.group as ColumnDef['group']) ?? 'F',
-      groupLabel: '커스텀',
     })),
   ]
   const groups = ['A', 'B', 'C', 'D', 'E', 'F'] as const
@@ -397,7 +573,7 @@ export function WeeklyColumnConfig({
             if (p) applyPreset(p)
           }}
           className="erp-select text-xs"
-          title="프리셋 적용"
+          title={t('preset_apply_title', '프리셋 적용')}
         >
           <option value="">{t('preset_dropdown', '프리셋 ▼')}</option>
           <optgroup label={t('preset_system', '시스템 기본')}>
@@ -446,38 +622,86 @@ export function WeeklyColumnConfig({
             )}
           </p>
 
-          {/* 가시성 체크박스 */}
+          {/* 가시성 체크박스 — 카테고리별 카드 가로 배치 */}
           <section className="space-y-2">
-            <h4 className="text-xs font-semibold">{t('section_visibility', '컬럼 가시성')}</h4>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-semibold">{t('section_visibility', '컬럼 가시성')}</h4>
+              <div className="flex gap-1 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => setDraftVisible(allColumns.map((c) => c.id))}
+                  className="px-2 py-0.5 rounded border hover:bg-muted"
+                >
+                  {t('check_all', '전체 선택')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraftVisible([])}
+                  className="px-2 py-0.5 rounded border hover:bg-muted"
+                >
+                  {t('uncheck_all', '전체 해제')}
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
               {groups.map((g) => {
                 const cols = allColumns.filter((c) => c.group === g)
                 if (cols.length === 0) return null
+                const checkedCount = cols.filter((c) => draftVisible.includes(c.id)).length
+                const allOn = checkedCount === cols.length
+                const toggleGroup = () => {
+                  if (allOn) {
+                    setDraftVisible(draftVisible.filter((id) => !cols.some((c) => c.id === id)))
+                  } else {
+                    const next = new Set(draftVisible)
+                    cols.forEach((c) => next.add(c.id))
+                    setDraftVisible(Array.from(next))
+                  }
+                }
                 return (
-                  <div key={g} className="space-y-2">
-                    <p className="text-xs font-semibold text-muted-foreground">
-                      {groupLabel(g)}
-                    </p>
-                    {cols.map((c) => (
-                      <label key={c.id} className="flex items-center gap-2 text-sm cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={draftVisible.includes(c.id)}
-                          onChange={() => toggle(c.id)}
-                        />
-                        <span>{c.label}</span>
-                        {draftCustom.some((cc) => cc.key === c.id) && (
-                          <button
-                            type="button"
-                            className="ml-auto text-muted-foreground hover:text-danger"
-                            onClick={() => removeCustom(c.id)}
-                            title={t('remove_custom', '커스텀 컬럼 제거')}
-                          >
-                            <Trash2 className="size-3" />
-                          </button>
-                        )}
-                      </label>
-                    ))}
+                  <div
+                    key={g}
+                    className="rounded-lg border bg-card flex flex-col"
+                  >
+                    <header className="flex items-center justify-between px-3 py-2 border-b bg-muted/30 rounded-t-lg">
+                      <p className="text-xs font-semibold">{groupLabel(g)}</p>
+                      <button
+                        type="button"
+                        onClick={toggleGroup}
+                        className="text-[10px] text-muted-foreground hover:text-primary"
+                        title={allOn ? t('group_uncheck', '그룹 해제') : t('group_check', '그룹 전체')}
+                      >
+                        {checkedCount}/{cols.length}
+                      </button>
+                    </header>
+                    <div className="p-2 space-y-1.5">
+                      {cols.map((c) => (
+                        <label
+                          key={c.id}
+                          className="flex items-center gap-2 text-xs cursor-pointer hover:bg-muted/30 rounded px-1 py-0.5"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={draftVisible.includes(c.id)}
+                            onChange={() => toggle(c.id)}
+                          />
+                          <span className="truncate flex-1">{c.label}</span>
+                          {draftCustom.some((cc) => cc.key === c.id) && (
+                            <button
+                              type="button"
+                              className="text-muted-foreground hover:text-danger shrink-0"
+                              onClick={(e) => {
+                                e.preventDefault()
+                                removeCustom(c.id)
+                              }}
+                              title={t('remove_custom', '커스텀 컬럼 제거')}
+                            >
+                              <Trash2 className="size-3" />
+                            </button>
+                          )}
+                        </label>
+                      ))}
+                    </div>
                   </div>
                 )
               })}
@@ -509,9 +733,19 @@ export function WeeklyColumnConfig({
                           id={id}
                           index={idx}
                           label={def?.label ?? id}
-                          group={def?.groupLabel ?? groupLabel(def?.group ?? '-')}
+                          group={groupLabel(def?.group ?? '-')}
                           isPinned={draftPinned.includes(id)}
+                          sortDir={sortDirOf(id)}
                           onTogglePin={() => togglePin(id)}
+                          onCycleSort={() => cycleSort(id)}
+                          labels={{
+                            drag: t('row_drag', '드래그로 순서 변경'),
+                            sortAsc: t('sort_cycle_asc', '오름차순 — 클릭하면 내림차순'),
+                            sortDesc: t('sort_cycle_desc', '내림차순 — 클릭하면 해제'),
+                            sortAdd: t('sort_cycle_add', '정렬 추가'),
+                            pin: t('pin_to_left', '좌측 고정'),
+                            unpin: t('unpin', '고정 해제'),
+                          }}
                         />
                       )
                     })}
@@ -520,6 +754,56 @@ export function WeeklyColumnConfig({
               )}
             </div>
           </section>
+
+          {/* 정렬 우선순위 */}
+          {draftSorting.length > 0 && (
+            <section className="space-y-2 border-t pt-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold">
+                  {t('section_sort_priority', '정렬 우선순위')}
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setDraftSorting([])}
+                  className="text-[10px] text-muted-foreground hover:text-danger"
+                >
+                  {t('clear_all_sorts', '모두 해제')}
+                </button>
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                {t(
+                  'sort_priority_help',
+                  '드래그로 우선순위 변경. 프리셋 저장 시 이 정렬도 함께 보존됩니다.',
+                )}
+              </p>
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onSortDragEnd}>
+                <SortableContext
+                  items={draftSorting.map((s) => s.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <div className="space-y-1">
+                    {draftSorting.map((s, idx) => {
+                      const def = allColumns.find((c) => c.id === s.id)
+                      return (
+                        <SortPriorityRow
+                          key={s.id}
+                          id={s.id}
+                          index={idx}
+                          label={def?.label ?? s.id}
+                          desc={s.desc}
+                          onFlip={() => flipSort(s.id)}
+                          onRemove={() => removeSort(s.id)}
+                          flipTitle={t('flip_direction', '방향 전환')}
+                          removeTitle={t('remove_sort', '정렬 제거')}
+                          dragTitle={t('row_drag', '드래그로 순서 변경')}
+                        />
+                      )
+                    })}
+                  </div>
+                </SortableContext>
+              </DndContext>
+            </section>
+          )}
 
           {/* 커스텀 컬럼 */}
           <section className="space-y-2 border-t pt-4">
@@ -573,15 +857,32 @@ export function WeeklyColumnConfig({
           <section className="border-t pt-4 space-y-2">
             <h4 className="text-xs font-semibold">{t('section_save_preset', '현재 설정을 프리셋으로 저장')}</h4>
             <p className="text-[10px] text-muted-foreground">
-              {t('save_preset_help', '필터·가시성·순서·고정·커스텀 컬럼이 함께 저장됩니다.')}
+              {t(
+                'save_preset_help',
+                '필터·가시성·순서·고정·정렬·커스텀 컬럼이 함께 저장됩니다. 기존 프리셋 이름 선택 시 덮어씁니다.',
+              )}
             </p>
             <div className="flex items-center gap-2">
-              <input
-                value={presetName}
-                onChange={(e) => setPresetName(e.target.value)}
-                placeholder={t('preset_name_placeholder', '프리셋 이름 (예: MK 출고 검토용)')}
-                className="erp-input flex-1 text-sm"
-              />
+              <div className="flex-1 relative">
+                <input
+                  list="weekly-preset-names"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  placeholder={t(
+                    'preset_name_placeholder',
+                    '새 프리셋 이름 입력 또는 기존 선택 ▼',
+                  )}
+                  className="erp-input w-full text-sm"
+                />
+                <datalist id="weekly-preset-names">
+                  {myPresets.map((p) => (
+                    <option key={p.preset_id} value={p.preset_name}>
+                      {p.scope === 'GROUP' ? '👥 ' : '👤 '}
+                      {p.preset_name}
+                    </option>
+                  ))}
+                </datalist>
+              </div>
               <select
                 value={presetScope}
                 onChange={(e) => setPresetScope(e.target.value as 'PRIVATE' | 'GROUP')}
@@ -595,7 +896,10 @@ export function WeeklyColumnConfig({
                 onClick={() => savePresetMut.mutate()}
                 disabled={savePresetMut.isPending || !presetName.trim()}
               >
-                <Save className="size-3" /> {t('save', '저장')}
+                <Save className="size-3" />{' '}
+                {myPresets.some((p) => p.preset_name === presetName.trim())
+                  ? t('overwrite', '덮어쓰기')
+                  : t('save', '저장')}
               </Button>
             </div>
           </section>

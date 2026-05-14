@@ -253,7 +253,7 @@ function LineEditModal({
                     <input
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="예: STPO 4단 결재"
+                        placeholder={t('ph_name_example', '예: STPO 4단 결재')}
                         className="erp-select w-full"
                     />
                 </div>
@@ -305,9 +305,9 @@ function LineEditModal({
                                         }
                                         className="erp-select text-xs w-24"
                                     >
-                                        <option value="APPROVE">결재</option>
-                                        <option value="CONSULT">합의</option>
-                                        <option value="REFERENCE">참조</option>
+                                        <option value="APPROVE">{t('step_approve', '결재')}</option>
+                                        <option value="CONSULT">{t('step_consult', '합의')}</option>
+                                        <option value="REFERENCE">{t('step_reference', '참조')}</option>
                                     </select>
                                     <div className="flex-1 min-w-0">
                                         <p className="text-sm font-medium truncate">

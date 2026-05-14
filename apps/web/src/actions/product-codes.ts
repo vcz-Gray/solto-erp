@@ -44,7 +44,7 @@ export const listTokens = createAction(
   { requiredRoles: READ_ROLES },
   async (input: { category?: string; search?: string }) => {
     const supabase = await createServerSupabaseClient()
-    let q = (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+    let q = (supabase as unknown as { from: (n: string) => any })
       .from('token_dictionary')
       .select('*')
       .order('priority', { ascending: false })
@@ -79,7 +79,7 @@ export const upsertToken = createAction(
       is_active: input.is_active ?? true,
     }
     if (input.token_id) {
-      const { data, error } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+      const { data, error } = await (supabase as unknown as { from: (n: string) => any })
         .from('token_dictionary')
         .update(payload)
         .eq('token_id', input.token_id)
@@ -88,7 +88,7 @@ export const upsertToken = createAction(
       if (error) throw error
       return data as unknown as TokenRow
     } else {
-      const { data, error } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+      const { data, error } = await (supabase as unknown as { from: (n: string) => any })
         .from('token_dictionary')
         .upsert(payload, { onConflict: 'token,category' })
         .select()
@@ -103,7 +103,7 @@ export const deleteToken = createAction(
   { requiredRoles: WRITE_ROLES },
   async (input: { token_id: number }) => {
     const supabase = await createServerSupabaseClient()
-    const { error } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+    const { error } = await (supabase as unknown as { from: (n: string) => any })
       .from('token_dictionary')
       .delete()
       .eq('token_id', input.token_id)
@@ -142,7 +142,7 @@ export const listQueue = createAction(
     const pageSize = input.pageSize ?? 50
     const from = (page - 1) * pageSize
     const to = from + pageSize - 1
-    let q = (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+    let q = (supabase as unknown as { from: (n: string) => any })
       .from('unmatched_alias_queue')
       .select(
         `*,
@@ -174,7 +174,7 @@ export const approveQueueItem = createAction(
     if (!ctx.userId) throw new Error('UNAUTHENTICATED')
     const supabase = await createServerSupabaseClient()
     // 큐 조회
-    const { data: q, error: qErr } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+    const { data: q, error: qErr } = await (supabase as unknown as { from: (n: string) => any })
       .from('unmatched_alias_queue')
       .select('*')
       .eq('queue_id', input.queue_id)
@@ -189,7 +189,7 @@ export const approveQueueItem = createAction(
         : q.source_sp_id
           ? { context_type: 'SP', context_id: q.source_sp_id as string }
           : { context_type: 'INTERNAL', context_id: 'AUTO' }
-      const { error: aliasErr } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+      const { error: aliasErr } = await (supabase as unknown as { from: (n: string) => any })
         .from('item_aliases')
         .upsert(
           {
@@ -207,7 +207,7 @@ export const approveQueueItem = createAction(
     }
 
     // 큐 처리
-    const { error: updErr } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+    const { error: updErr } = await (supabase as unknown as { from: (n: string) => any })
       .from('unmatched_alias_queue')
       .update({
         status: 'APPROVED',
@@ -226,7 +226,7 @@ export const rejectQueueItem = createAction(
   async (input: { queue_id: number; reason?: string }, ctx) => {
     if (!ctx.userId) throw new Error('UNAUTHENTICATED')
     const supabase = await createServerSupabaseClient()
-    const { error } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+    const { error } = await (supabase as unknown as { from: (n: string) => any })
       .from('unmatched_alias_queue')
       .update({
         status: 'REJECTED',
@@ -245,7 +245,7 @@ export const rejectQueueItem = createAction(
 /** rawDescription 토큰 정규화 — token_dictionary canonical_form/synonyms로 치환 */
 export async function normalizeDescription(raw: string): Promise<string> {
   const supabase = createServiceRoleClient()
-  const { data: tokens } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+  const { data: tokens } = await (supabase as unknown as { from: (n: string) => any })
     .from('token_dictionary')
     .select('token, canonical_form, synonyms, priority')
     .eq('is_active', true)
@@ -277,7 +277,7 @@ export async function enqueueUnmatched(input: {
 }): Promise<void> {
   const supabase = createServiceRoleClient()
   // 동일 description+sp PENDING 중복 방지 (unique index 의존)
-  const { error } = await (supabase as unknown as { from: (n: string) => ReturnType<typeof supabase.from> })
+  const { error } = await (supabase as unknown as { from: (n: string) => any })
     .from('unmatched_alias_queue')
     .insert({
       po_file_id: input.po_file_id,

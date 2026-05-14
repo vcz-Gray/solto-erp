@@ -750,6 +750,13 @@ export type Database = {
             foreignKeyName: "buying_selling_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "sales_order_allocation"
+            referencedColumns: ["parent_order_id"]
+          },
+          {
+            foreignKeyName: "buying_selling_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "sales_orders"
             referencedColumns: ["order_id"]
           },
@@ -796,6 +803,7 @@ export type Database = {
       }
       color_standards: {
         Row: {
+          additional_approval_comment: string | null
           additional_comments: string | null
           approval_code: string | null
           approval_date: string | null
@@ -803,19 +811,27 @@ export type Database = {
           approval_scan_path: string | null
           approval_swatch_path: string | null
           base_color: string | null
+          bulk_adoption_status: string | null
           carry_over_from_season: string | null
           color_id: string | null
           color_name_full: string | null
           created_at: string | null
+          cross_approval_cm_codes: Json | null
           current_trial_note: string | null
           deleted_at: string | null
+          extra_cutting_history: Json | null
           extra_cuttings_qty: number | null
+          factory_delivery_log: string | null
           factory_dispatch_date: string | null
           factory_dispatch_method: string | null
           factory_dispatched: boolean | null
+          internal_approval_date: string | null
+          internal_approver: string | null
           internal_comment: string | null
           item_id: string
           item_name_full: string | null
+          lab_dip_round: number | null
+          mif_id: number | null
           mill: string | null
           mk_ny_comment: string | null
           mk_ny_comment_ko: string | null
@@ -824,15 +840,18 @@ export type Database = {
           same_face_as: string | null
           season_code: string | null
           season_suffix: string | null
+          source_system: string | null
           status: string
           std_id: number
           std_location: string | null
+          std_storage_code: string | null
           submit_date: string | null
           trial_no: number | null
           updated_at: string | null
           variant_type: string | null
         }
         Insert: {
+          additional_approval_comment?: string | null
           additional_comments?: string | null
           approval_code?: string | null
           approval_date?: string | null
@@ -840,19 +859,27 @@ export type Database = {
           approval_scan_path?: string | null
           approval_swatch_path?: string | null
           base_color?: string | null
+          bulk_adoption_status?: string | null
           carry_over_from_season?: string | null
           color_id?: string | null
           color_name_full?: string | null
           created_at?: string | null
+          cross_approval_cm_codes?: Json | null
           current_trial_note?: string | null
           deleted_at?: string | null
+          extra_cutting_history?: Json | null
           extra_cuttings_qty?: number | null
+          factory_delivery_log?: string | null
           factory_dispatch_date?: string | null
           factory_dispatch_method?: string | null
           factory_dispatched?: boolean | null
+          internal_approval_date?: string | null
+          internal_approver?: string | null
           internal_comment?: string | null
           item_id: string
           item_name_full?: string | null
+          lab_dip_round?: number | null
+          mif_id?: number | null
           mill?: string | null
           mk_ny_comment?: string | null
           mk_ny_comment_ko?: string | null
@@ -861,15 +888,18 @@ export type Database = {
           same_face_as?: string | null
           season_code?: string | null
           season_suffix?: string | null
+          source_system?: string | null
           status: string
           std_id?: number
           std_location?: string | null
+          std_storage_code?: string | null
           submit_date?: string | null
           trial_no?: number | null
           updated_at?: string | null
           variant_type?: string | null
         }
         Update: {
+          additional_approval_comment?: string | null
           additional_comments?: string | null
           approval_code?: string | null
           approval_date?: string | null
@@ -877,19 +907,27 @@ export type Database = {
           approval_scan_path?: string | null
           approval_swatch_path?: string | null
           base_color?: string | null
+          bulk_adoption_status?: string | null
           carry_over_from_season?: string | null
           color_id?: string | null
           color_name_full?: string | null
           created_at?: string | null
+          cross_approval_cm_codes?: Json | null
           current_trial_note?: string | null
           deleted_at?: string | null
+          extra_cutting_history?: Json | null
           extra_cuttings_qty?: number | null
+          factory_delivery_log?: string | null
           factory_dispatch_date?: string | null
           factory_dispatch_method?: string | null
           factory_dispatched?: boolean | null
+          internal_approval_date?: string | null
+          internal_approver?: string | null
           internal_comment?: string | null
           item_id?: string
           item_name_full?: string | null
+          lab_dip_round?: number | null
+          mif_id?: number | null
           mill?: string | null
           mk_ny_comment?: string | null
           mk_ny_comment_ko?: string | null
@@ -898,9 +936,11 @@ export type Database = {
           same_face_as?: string | null
           season_code?: string | null
           season_suffix?: string | null
+          source_system?: string | null
           status?: string
           std_id?: number
           std_location?: string | null
+          std_storage_code?: string | null
           submit_date?: string | null
           trial_no?: number | null
           updated_at?: string | null
@@ -920,6 +960,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "items"
             referencedColumns: ["item_id"]
+          },
+          {
+            foreignKeyName: "color_standards_mif_id_fkey"
+            columns: ["mif_id"]
+            isOneToOne: false
+            referencedRelation: "fabric_detail_sheets"
+            referencedColumns: ["fds_id"]
           },
           {
             foreignKeyName: "color_standards_same_face_as_fkey"
@@ -1963,6 +2010,13 @@ export type Database = {
             foreignKeyName: "inspections_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "sales_order_allocation"
+            referencedColumns: ["parent_order_id"]
+          },
+          {
+            foreignKeyName: "inspections_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "sales_orders"
             referencedColumns: ["order_id"]
           },
@@ -1991,6 +2045,7 @@ export type Database = {
           line_id: number
           line_no: number | null
           location: string | null
+          order_id: string | null
           po_number: string | null
           qty_m: number
           tooling_cost_usd: number | null
@@ -2012,6 +2067,7 @@ export type Database = {
           line_id?: number
           line_no?: number | null
           location?: string | null
+          order_id?: string | null
           po_number?: string | null
           qty_m: number
           tooling_cost_usd?: number | null
@@ -2033,6 +2089,7 @@ export type Database = {
           line_id?: number
           line_no?: number | null
           location?: string | null
+          order_id?: string | null
           po_number?: string | null
           qty_m?: number
           tooling_cost_usd?: number | null
@@ -2060,6 +2117,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "items"
             referencedColumns: ["item_id"]
+          },
+          {
+            foreignKeyName: "invoice_lines_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_order_allocation"
+            referencedColumns: ["parent_order_id"]
+          },
+          {
+            foreignKeyName: "invoice_lines_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_orders"
+            referencedColumns: ["order_id"]
           },
         ]
       }
@@ -2100,6 +2171,7 @@ export type Database = {
           payment_term_extra: string | null
           payment_terms: string | null
           pdf_storage_path: string | null
+          pi_status: string | null
           pi_terms: Json | null
           plan_remark: string | null
           port_of_loading: string | null
@@ -2153,6 +2225,7 @@ export type Database = {
           payment_term_extra?: string | null
           payment_terms?: string | null
           pdf_storage_path?: string | null
+          pi_status?: string | null
           pi_terms?: Json | null
           plan_remark?: string | null
           port_of_loading?: string | null
@@ -2206,6 +2279,7 @@ export type Database = {
           payment_term_extra?: string | null
           payment_terms?: string | null
           pdf_storage_path?: string | null
+          pi_status?: string | null
           pi_terms?: Json | null
           plan_remark?: string | null
           port_of_loading?: string | null
@@ -2702,6 +2776,13 @@ export type Database = {
             foreignKeyName: "non_conformances_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "sales_order_allocation"
+            referencedColumns: ["parent_order_id"]
+          },
+          {
+            foreignKeyName: "non_conformances_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "sales_orders"
             referencedColumns: ["order_id"]
           },
@@ -2805,6 +2886,13 @@ export type Database = {
           user_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "order_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_order_allocation"
+            referencedColumns: ["parent_order_id"]
+          },
           {
             foreignKeyName: "order_events_order_id_fkey"
             columns: ["order_id"]
@@ -3592,6 +3680,13 @@ export type Database = {
             foreignKeyName: "production_orders_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "sales_order_allocation"
+            referencedColumns: ["parent_order_id"]
+          },
+          {
+            foreignKeyName: "production_orders_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
             referencedRelation: "sales_orders"
             referencedColumns: ["order_id"]
           },
@@ -3683,14 +3778,17 @@ export type Database = {
           confirmed_xmill: string | null
           created_at: string | null
           created_by: string | null
+          custom_fields: Json
           custom_notes: Json | null
           deleted_at: string | null
           development_status: string | null
+          discount_rate: number | null
           division: string | null
           factory_id: string | null
           factory_price: number | null
           intro_blanket: string | null
           invoice_number: string | null
+          is_split: boolean
           item_code: string | null
           item_id: string
           lead_time_weeks: number | null
@@ -3705,6 +3803,7 @@ export type Database = {
           order_qty_m: number
           order_type: string | null
           packing_status: string | null
+          parent_order_id: string | null
           payment_terms: string | null
           physical_test: string | null
           pi_issued: boolean | null
@@ -3712,6 +3811,12 @@ export type Database = {
           pi_number: string | null
           plan_month: string | null
           po_number: string
+          po_raw_currency: string | null
+          po_raw_unit_price: number | null
+          price_list_item_id: number | null
+          price_note: string | null
+          price_snapshot_at: string | null
+          price_source: string | null
           row_color_override: string | null
           row_status_color: string | null
           season: string | null
@@ -3722,11 +3827,15 @@ export type Database = {
           ship_to_destination: string | null
           shipped_qty_m: number | null
           shipped_without_std: boolean | null
+          source_order_id: string | null
           sp_id: string
           sp_request_date: string | null
+          split_note: string | null
+          split_reason: string | null
           status: string | null
           std_status: string | null
           stpo_number: string | null
+          sub_line_no: number | null
           surcharge: number | null
           tc_number: string | null
           tooling_cost: number | null
@@ -3748,14 +3857,17 @@ export type Database = {
           confirmed_xmill?: string | null
           created_at?: string | null
           created_by?: string | null
+          custom_fields?: Json
           custom_notes?: Json | null
           deleted_at?: string | null
           development_status?: string | null
+          discount_rate?: number | null
           division?: string | null
           factory_id?: string | null
           factory_price?: number | null
           intro_blanket?: string | null
           invoice_number?: string | null
+          is_split?: boolean
           item_code?: string | null
           item_id: string
           lead_time_weeks?: number | null
@@ -3770,6 +3882,7 @@ export type Database = {
           order_qty_m: number
           order_type?: string | null
           packing_status?: string | null
+          parent_order_id?: string | null
           payment_terms?: string | null
           physical_test?: string | null
           pi_issued?: boolean | null
@@ -3777,6 +3890,12 @@ export type Database = {
           pi_number?: string | null
           plan_month?: string | null
           po_number: string
+          po_raw_currency?: string | null
+          po_raw_unit_price?: number | null
+          price_list_item_id?: number | null
+          price_note?: string | null
+          price_snapshot_at?: string | null
+          price_source?: string | null
           row_color_override?: string | null
           row_status_color?: string | null
           season?: string | null
@@ -3787,11 +3906,15 @@ export type Database = {
           ship_to_destination?: string | null
           shipped_qty_m?: number | null
           shipped_without_std?: boolean | null
+          source_order_id?: string | null
           sp_id: string
           sp_request_date?: string | null
+          split_note?: string | null
+          split_reason?: string | null
           status?: string | null
           std_status?: string | null
           stpo_number?: string | null
+          sub_line_no?: number | null
           surcharge?: number | null
           tc_number?: string | null
           tooling_cost?: number | null
@@ -3813,14 +3936,17 @@ export type Database = {
           confirmed_xmill?: string | null
           created_at?: string | null
           created_by?: string | null
+          custom_fields?: Json
           custom_notes?: Json | null
           deleted_at?: string | null
           development_status?: string | null
+          discount_rate?: number | null
           division?: string | null
           factory_id?: string | null
           factory_price?: number | null
           intro_blanket?: string | null
           invoice_number?: string | null
+          is_split?: boolean
           item_code?: string | null
           item_id?: string
           lead_time_weeks?: number | null
@@ -3835,6 +3961,7 @@ export type Database = {
           order_qty_m?: number
           order_type?: string | null
           packing_status?: string | null
+          parent_order_id?: string | null
           payment_terms?: string | null
           physical_test?: string | null
           pi_issued?: boolean | null
@@ -3842,6 +3969,12 @@ export type Database = {
           pi_number?: string | null
           plan_month?: string | null
           po_number?: string
+          po_raw_currency?: string | null
+          po_raw_unit_price?: number | null
+          price_list_item_id?: number | null
+          price_note?: string | null
+          price_snapshot_at?: string | null
+          price_source?: string | null
           row_color_override?: string | null
           row_status_color?: string | null
           season?: string | null
@@ -3852,11 +3985,15 @@ export type Database = {
           ship_to_destination?: string | null
           shipped_qty_m?: number | null
           shipped_without_std?: boolean | null
+          source_order_id?: string | null
           sp_id?: string
           sp_request_date?: string | null
+          split_note?: string | null
+          split_reason?: string | null
           status?: string | null
           std_status?: string | null
           stpo_number?: string | null
+          sub_line_no?: number | null
           surcharge?: number | null
           tc_number?: string | null
           tooling_cost?: number | null
@@ -3894,6 +4031,41 @@ export type Database = {
             referencedColumns: ["item_id"]
           },
           {
+            foreignKeyName: "sales_orders_parent_order_id_fkey"
+            columns: ["parent_order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_order_allocation"
+            referencedColumns: ["parent_order_id"]
+          },
+          {
+            foreignKeyName: "sales_orders_parent_order_id_fkey"
+            columns: ["parent_order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "sales_orders_price_list_item_id_fkey"
+            columns: ["price_list_item_id"]
+            isOneToOne: false
+            referencedRelation: "price_list_items"
+            referencedColumns: ["pli_id"]
+          },
+          {
+            foreignKeyName: "sales_orders_source_order_id_fkey"
+            columns: ["source_order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_order_allocation"
+            referencedColumns: ["parent_order_id"]
+          },
+          {
+            foreignKeyName: "sales_orders_source_order_id_fkey"
+            columns: ["source_order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_orders"
+            referencedColumns: ["order_id"]
+          },
+          {
             foreignKeyName: "sales_orders_sp_id_fkey"
             columns: ["sp_id"]
             isOneToOne: false
@@ -3913,14 +4085,22 @@ export type Database = {
         Row: {
           actual_stock: number | null
           allocation_status: string | null
+          cm_number: string | null
+          color_full_name: string | null
           color_id: string
           created_at: string | null
           ecv_updated: boolean | null
           etd: string | null
+          io_date: string | null
           item_id: string
           po_code: string | null
+          purpose: string | null
+          remark: string | null
+          rmpo_number: string | null
           sample_id: number
           season: string | null
+          season_stage: string | null
+          season_usage_m: number | null
           sp_id: string | null
           sr_number: string | null
           sr_stock: number | null
@@ -3928,14 +4108,22 @@ export type Database = {
         Insert: {
           actual_stock?: number | null
           allocation_status?: string | null
+          cm_number?: string | null
+          color_full_name?: string | null
           color_id: string
           created_at?: string | null
           ecv_updated?: boolean | null
           etd?: string | null
+          io_date?: string | null
           item_id: string
           po_code?: string | null
+          purpose?: string | null
+          remark?: string | null
+          rmpo_number?: string | null
           sample_id?: number
           season?: string | null
+          season_stage?: string | null
+          season_usage_m?: number | null
           sp_id?: string | null
           sr_number?: string | null
           sr_stock?: number | null
@@ -3943,14 +4131,22 @@ export type Database = {
         Update: {
           actual_stock?: number | null
           allocation_status?: string | null
+          cm_number?: string | null
+          color_full_name?: string | null
           color_id?: string
           created_at?: string | null
           ecv_updated?: boolean | null
           etd?: string | null
+          io_date?: string | null
           item_id?: string
           po_code?: string | null
+          purpose?: string | null
+          remark?: string | null
+          rmpo_number?: string | null
           sample_id?: number
           season?: string | null
+          season_stage?: string | null
+          season_usage_m?: number | null
           sp_id?: string | null
           sr_number?: string | null
           sr_stock?: number | null
@@ -4054,6 +4250,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "items"
             referencedColumns: ["item_id"]
+          },
+          {
+            foreignKeyName: "shipment_lines_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_order_allocation"
+            referencedColumns: ["parent_order_id"]
           },
           {
             foreignKeyName: "shipment_lines_order_id_fkey"
@@ -4329,6 +4532,100 @@ export type Database = {
         }
         Relationships: []
       }
+      std_card_distributions: {
+        Row: {
+          attn_name: string | null
+          awb_no: string | null
+          brand: string
+          cm_code: string
+          color: string | null
+          created_at: string | null
+          created_by: string | null
+          date_sent: string | null
+          deleted_at: string | null
+          description: string | null
+          dist_id: number
+          extra_20_pct: boolean | null
+          invoice_no: string | null
+          notes: string | null
+          remark: string | null
+          sp_id: string | null
+          sp_name_raw: string | null
+          std_card_status: string
+          std_id: number | null
+          type_of_standard: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          attn_name?: string | null
+          awb_no?: string | null
+          brand: string
+          cm_code: string
+          color?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          date_sent?: string | null
+          deleted_at?: string | null
+          description?: string | null
+          dist_id?: number
+          extra_20_pct?: boolean | null
+          invoice_no?: string | null
+          notes?: string | null
+          remark?: string | null
+          sp_id?: string | null
+          sp_name_raw?: string | null
+          std_card_status?: string
+          std_id?: number | null
+          type_of_standard?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          attn_name?: string | null
+          awb_no?: string | null
+          brand?: string
+          cm_code?: string
+          color?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          date_sent?: string | null
+          deleted_at?: string | null
+          description?: string | null
+          dist_id?: number
+          extra_20_pct?: boolean | null
+          invoice_no?: string | null
+          notes?: string | null
+          remark?: string | null
+          sp_id?: string | null
+          sp_name_raw?: string | null
+          std_card_status?: string
+          std_id?: number | null
+          type_of_standard?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "std_card_distributions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "std_card_distributions_sp_id_fkey"
+            columns: ["sp_id"]
+            isOneToOne: false
+            referencedRelation: "business_partners"
+            referencedColumns: ["bp_id"]
+          },
+          {
+            foreignKeyName: "std_card_distributions_std_id_fkey"
+            columns: ["std_id"]
+            isOneToOne: false
+            referencedRelation: "color_standards"
+            referencedColumns: ["std_id"]
+          },
+        ]
+      }
       system_settings: {
         Row: {
           description: string | null
@@ -4487,6 +4784,96 @@ export type Database = {
           token_id?: number
         }
         Relationships: []
+      }
+      unmatched_alias_queue: {
+        Row: {
+          created_at: string
+          po_file_id: string | null
+          queue_id: number
+          raw_color: string | null
+          raw_description: string
+          rejection_reason: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          resolved_item_id: string | null
+          source_brand: string | null
+          source_sp_id: string | null
+          status: string
+          suggested_item_id: string | null
+          suggested_score: number | null
+          suggestions: Json | null
+        }
+        Insert: {
+          created_at?: string
+          po_file_id?: string | null
+          queue_id?: number
+          raw_color?: string | null
+          raw_description: string
+          rejection_reason?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          resolved_item_id?: string | null
+          source_brand?: string | null
+          source_sp_id?: string | null
+          status?: string
+          suggested_item_id?: string | null
+          suggested_score?: number | null
+          suggestions?: Json | null
+        }
+        Update: {
+          created_at?: string
+          po_file_id?: string | null
+          queue_id?: number
+          raw_color?: string | null
+          raw_description?: string
+          rejection_reason?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          resolved_item_id?: string | null
+          source_brand?: string | null
+          source_sp_id?: string | null
+          status?: string
+          suggested_item_id?: string | null
+          suggested_score?: number | null
+          suggestions?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "unmatched_alias_queue_po_file_id_fkey"
+            columns: ["po_file_id"]
+            isOneToOne: false
+            referencedRelation: "po_files"
+            referencedColumns: ["po_file_id"]
+          },
+          {
+            foreignKeyName: "unmatched_alias_queue_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "unmatched_alias_queue_resolved_item_id_fkey"
+            columns: ["resolved_item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["item_id"]
+          },
+          {
+            foreignKeyName: "unmatched_alias_queue_source_sp_id_fkey"
+            columns: ["source_sp_id"]
+            isOneToOne: false
+            referencedRelation: "business_partners"
+            referencedColumns: ["bp_id"]
+          },
+          {
+            foreignKeyName: "unmatched_alias_queue_suggested_item_id_fkey"
+            columns: ["suggested_item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["item_id"]
+          },
+        ]
       }
       user_audit_events: {
         Row: {
@@ -4920,9 +5307,150 @@ export type Database = {
           },
         ]
       }
+      weekly_permission_groups: {
+        Row: {
+          created_at: string | null
+          group_id: string
+          group_name: string
+        }
+        Insert: {
+          created_at?: string | null
+          group_id?: string
+          group_name: string
+        }
+        Update: {
+          created_at?: string | null
+          group_id?: string
+          group_name?: string
+        }
+        Relationships: []
+      }
+      weekly_user_view_state: {
+        Row: {
+          active_preset_id: string | null
+          column_aggregations: Json | null
+          column_order: Json | null
+          custom_columns: Json | null
+          filters: Json | null
+          pinned_columns: Json | null
+          updated_at: string | null
+          user_id: string
+          visible_columns: Json | null
+        }
+        Insert: {
+          active_preset_id?: string | null
+          column_aggregations?: Json | null
+          column_order?: Json | null
+          custom_columns?: Json | null
+          filters?: Json | null
+          pinned_columns?: Json | null
+          updated_at?: string | null
+          user_id: string
+          visible_columns?: Json | null
+        }
+        Update: {
+          active_preset_id?: string | null
+          column_aggregations?: Json | null
+          column_order?: Json | null
+          custom_columns?: Json | null
+          filters?: Json | null
+          pinned_columns?: Json | null
+          updated_at?: string | null
+          user_id?: string
+          visible_columns?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weekly_user_view_state_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      weekly_view_presets: {
+        Row: {
+          brand: string | null
+          column_aggregations: Json | null
+          column_order: Json | null
+          created_at: string | null
+          custom_columns: Json | null
+          filters: Json | null
+          group_id: string | null
+          is_default: boolean | null
+          owner_user_id: string | null
+          pinned_columns: Json | null
+          preset_id: string
+          preset_name: string
+          scope: string
+          updated_at: string | null
+          visible_columns: Json | null
+        }
+        Insert: {
+          brand?: string | null
+          column_aggregations?: Json | null
+          column_order?: Json | null
+          created_at?: string | null
+          custom_columns?: Json | null
+          filters?: Json | null
+          group_id?: string | null
+          is_default?: boolean | null
+          owner_user_id?: string | null
+          pinned_columns?: Json | null
+          preset_id?: string
+          preset_name: string
+          scope: string
+          updated_at?: string | null
+          visible_columns?: Json | null
+        }
+        Update: {
+          brand?: string | null
+          column_aggregations?: Json | null
+          column_order?: Json | null
+          created_at?: string | null
+          custom_columns?: Json | null
+          filters?: Json | null
+          group_id?: string | null
+          is_default?: boolean | null
+          owner_user_id?: string | null
+          pinned_columns?: Json | null
+          preset_id?: string
+          preset_name?: string
+          scope?: string
+          updated_at?: string | null
+          visible_columns?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weekly_view_presets_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "weekly_permission_groups"
+            referencedColumns: ["group_id"]
+          },
+          {
+            foreignKeyName: "weekly_view_presets_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
-      [_ in never]: never
+      sales_order_allocation: {
+        Row: {
+          allocated_qty: number | null
+          allocation_status: string | null
+          child_count: number | null
+          parent_order_id: string | null
+          parent_qty: number | null
+          remaining_qty: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       append_po_log: {
@@ -4979,6 +5507,30 @@ export type Database = {
         }
         Returns: undefined
       }
+      search_colors_fuzzy: {
+        Args: { item_id_filter?: string; lim?: number; q: string }
+        Returns: {
+          color_id: string
+          color_name_en: string
+          color_name_zh_cn: string
+          item_id: string
+          pantone_code: string
+          similarity: number
+        }[]
+      }
+      search_items_fuzzy: {
+        Args: { lim?: number; q: string }
+        Returns: {
+          common_name: string
+          item_id: string
+          material_type: string
+          similarity: number
+          status: string
+          thickness_mm: number
+        }[]
+      }
+      show_limit: { Args: never; Returns: number }
+      show_trgm: { Args: { "": string }; Returns: string[] }
       update_user_gmail_access_token: {
         Args: {
           p_access_token: string
