@@ -173,6 +173,69 @@ CREATE TABLE token_dictionary (
 );
 ```
 
+#### 🆕 구현 상태 (2026-05)
+
+- **테이블 생성**: 마이그레이션 00009 + 시드 00039 (19행: BRAND_PREFIX × 3, PRODUCT_TYPE × 4, QUALITY × 3, PATTERN × 3, SIDED × 2, BACKING × 2, MODIFIER × 2)
+- **UI**: `/product-codes` 화면에서 CRUD + 카테고리 필터 + 검색
+- **PO Parser 통합** (`apps/web/src/lib/po-parser.ts`): Step 1 시작 시 `normalizeDescription(raw)` 호출하여 canonical_form 치환, 그 후 alias/items 매칭
+- **미매칭 큐 적재**: 모든 매칭 단계 실패 시 `enqueueUnmatched({ po_file_id, raw_description, source_sp_id, source_brand, suggestions: top3 })` → `unmatched_alias_queue` 테이블
+
+#### 🆕 unmatched_alias_queue 테이블 (Step 4 학습 피드백)
+
+```sql
+CREATE TABLE unmatched_alias_queue (
+  queue_id          BIGSERIAL PRIMARY KEY,
+  po_file_id        UUID         REFERENCES po_files(po_file_id) ON DELETE SET NULL,
+  raw_description   VARCHAR(500) NOT NULL,
+  raw_color         VARCHAR(200),
+  source_sp_id      VARCHAR(20)  REFERENCES business_partners(bp_id),
+  source_brand      VARCHAR(30),
+  suggested_item_id VARCHAR(20)  REFERENCES items(item_id),
+  suggested_score   DECIMAL(5,4),
+  suggestions       JSONB,                       -- [{item_id, item_name, similarity, reason}]
+  status            VARCHAR(20)  NOT NULL DEFAULT 'PENDING'
+                     CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+  resolved_item_id  VARCHAR(20)  REFERENCES items(item_id),
+  resolved_by       UUID         REFERENCES user_profiles(id),
+  resolved_at       TIMESTAMPTZ,
+  rejection_reason  TEXT,
+  created_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+-- 동일 raw_description + sp 조합 중복 PENDING 방지
+CREATE UNIQUE INDEX uniq_uaq_pending_desc_sp
+  ON unmatched_alias_queue(raw_description, COALESCE(source_sp_id, ''))
+  WHERE status = 'PENDING';
+```
+
+- **UI**: `/product-codes/queue` 화면 — 페이지네이션 30 + KPI 카드(PENDING/APPROVED/REJECTED) + 후보별 Approve(→ `item_aliases` 자동 등록) / Reject(사유) 처리
+- **승인 시 alias 등록 컨텍스트**: source_brand(있으면) → source_sp_id → INTERNAL 우선순위로 `item_aliases.context_type` 결정, `alias_type='PO_DESCRIPTION'`, `is_primary=false`
+
+---
+
+### 🆕 3.2a 단가 master 강제 (INT-010 §4.2~§4.4)
+
+**원칙**: 위클리 행의 `selling_price` 는 `price_list_items` 등록분에서만 선택 가능. 사용자 임의 입력 차단.
+
+**스키마 변경** (sales_orders 보강 — D04 §2.1):
+- `price_list_item_id` BIGINT FK → 선택한 master 단가 스냅샷
+- `price_source` VARCHAR(20) = 'NEW' / 'ML' / 'CARRY_OVER' / 'SURCHARGE' (master에서 복사)
+- `po_raw_unit_price` / `po_raw_currency` — PO에 적힌 원본 단가 (정보 보존, 비교 표시)
+
+**UX**:
+- PO 확정 화면(`/po/parse/[id]`)에서 단가 칸 = `PriceMasterSelect` 드롭다운
+- 옵션 표시: `{currency} {price} · {price_source} · min {min_qty} · ~{valid_to}` (활성 기간 내, item × bp 매칭)
+- PO 원본 단가와 다르면 ℹ️ tooltip ("PO $7.20 / 적용 $7.25 — diff $0.05")
+- master에 활성 단가 0건 → 확정 차단 ("단가 미등록 — 등록 후 사용"). 권한자가 master 등록 후 재시도.
+
+**`confirmPoToWeekly` 검증**:
+1. `line.price_list_item_id` 필수 (없으면 MISSING_PRICE_LIST_ITEM 에러)
+2. `pli.item_id === line.item_id` 일치 확인 (PRICE_ITEM_MISMATCH 차단)
+3. master에서 `price_list_items` 조회하여 price/currency/price_source 복사 + `price_snapshot_at = NOW()`
+
+**관련 서버 액션**:
+- `listActivePrices({ item_id, bp_id, qty_m, destination_country, incoterm })` — 드롭다운 옵션 (master_data.ts)
+- `getActivePrice(...)` — 단일 추천 (기존)
+
 ### 3.3 ② PO 자동 파싱 (상세)
 
 기존 SRS 10.3의 2단계 전략을 우리 D04와 통합.

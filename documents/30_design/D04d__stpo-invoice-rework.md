@@ -64,12 +64,15 @@ CREATE TABLE production_order_lines (
   currency             VARCHAR(3)  NOT NULL DEFAULT 'USD',
   line_amount          DECIMAL(12,2) GENERATED ALWAYS AS (qty_m * unit_price) STORED,
   line_no              INT NOT NULL,                         -- 그룹 내 표시 순서
+  -- D02 워크플로 상태 전이용 — issueProductionOrder 가 이 sales_orders 의 status 를 CONFIRMED → IN_PRODUCTION 으로 갱신
+  order_id             VARCHAR(30) REFERENCES sales_orders(order_id),  -- 발주 소스 sales_order (NULL=legacy/그룹 발주)
   created_at           TIMESTAMPTZ DEFAULT NOW(),
   UNIQUE (po_id, group_no, line_no)
 );
 
 CREATE INDEX idx_pol_po ON production_order_lines(po_id);
 CREATE INDEX idx_pol_item ON production_order_lines(item_id);
+CREATE INDEX idx_pol_order ON production_order_lines(order_id);
 ```
 
 ### 1.3 `production_order_remarks` 신규

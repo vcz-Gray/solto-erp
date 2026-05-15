@@ -561,6 +561,47 @@ D01의 모든 엔티티가 최소 1개 프로세스에서 등장하는지 확인
 
 ---
 
+## 9.5. 🆕 워크플로 자동 전이 (sales_orders.status 캐스케이드)
+
+각 비즈니스 이벤트가 발생할 때 액션 레이어가 자동으로 `sales_orders.status` 를 다음 단계로 전이. 상태 머신 가드 (`lib/order-status-fsm.ts`) 가 합법 전이만 허용.
+
+| 트리거 이벤트 | 액션 | 전이 (from → to) | 비고 |
+|---|---|---|---|
+| PI 발행 (E04) | `createPi` | `DRAFT` → `CONFIRMED` | 인보이스 메타 INSERT 후 DRAFT 행만 CONFIRMED 로 갱신 |
+| PI 취소 | `cancelPi` | `CONFIRMED` → `DRAFT` | 이메일 미발송 시에만. pi_meta 클리어 함께 |
+| STPO 발행 (E06/E07) | `issueProductionOrder` | `CONFIRMED` → `IN_PRODUCTION` | `production_order_lines.order_id` 로 sales_orders 룩업 |
+| Booking 잡힘 (E11) | `createShipmentsFromProposals` | `IN_PRODUCTION` 또는 `CONFIRMED` → `READY_TO_SHIP` | shipment_lines INSERT 후 캐스케이드 |
+| Shipment 완료 (E13) | `updateShipmentStatus(SHIPPED)` | `READY_TO_SHIP` → `PARTIALLY_SHIPPED` | 인보이스 발행 시 최종 SHIPPED 확정 |
+| 인보이스 발행 (E14) | `issueCommercialInvoice` | `READY_TO_SHIP`/`PARTIALLY_SHIPPED` → `SHIPPED` 또는 잔여 시 `PARTIALLY_SHIPPED` | shipped_qty_m 누적 vs order_qty_m 비교 |
+| Payment 수금 (E17) | `registerPayment` *(TODO)* | `SHIPPED` → `CLOSED` | 미구현. 향후 receivable PAID 처리 시 함께 추가 필요 |
+| 오더 취소 | `cancelOrder` | `*` → `CANCELLED` (terminal) | soft-delete + status 동시 |
+| Sub-line 분할 | `splitOrder` | 자식 새 행 status = 부모 status 상속 | DRAFT 새로 시작 금지 (PI 발행 행 분할 시 자식도 CONFIRMED) |
+
+### 인라인 편집 FSM 가드
+
+`updateOrder` 가 status 필드 변경 시 `assertAllowedTransition(from, to)` 호출. 허용 전이:
+
+```
+DRAFT          → CONFIRMED, CANCELLED
+CONFIRMED      → IN_PRODUCTION, DRAFT(취소), CANCELLED
+IN_PRODUCTION  → READY_TO_SHIP, CANCELLED
+READY_TO_SHIP  → PARTIALLY_SHIPPED, SHIPPED, CANCELLED
+PARTIALLY_SHIPPED → SHIPPED, CLOSED
+SHIPPED        → CLOSED
+CLOSED, CANCELLED → ∅ (terminal)
+```
+
+위반 시 `Error('INVALID_STATUS_TRANSITION: from → to')` throw.
+
+### 상태 라벨 (i18n_terms)
+
+`common_status.*` + `weekly.status_*` 네임스페이스. 4언어 (ko/en/vi/zh_cn).
+- DRAFT = "PO 접수" / "Received" / "Đã nhận PO" / "收单"
+- CLOSED = "정산 완료" / "Settled" / "Đã thanh toán" / "已结算"
+- 나머지: 확정/생산 중/출하 대기/부분 출하/출하 완료/취소 (D04 §🆕 2026-05 F항 표 참조)
+
+---
+
 ## 10. 이 문서의 출처
 
 | 프로세스 경로 | 근거 S문서 |

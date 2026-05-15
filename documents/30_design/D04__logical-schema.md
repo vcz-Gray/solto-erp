@@ -323,17 +323,41 @@ CREATE TABLE sales_orders (
   chemical_test     ENUM('PASS','FAIL','PENDING'),
   development_status VARCHAR(50),
   
-  -- 상태 관리
+  -- 상태 관리 — D02 FSM 가드 (lib/order-status-fsm.ts) 로 합법 전이만 허용
   status            ENUM('DRAFT','CONFIRMED','IN_PRODUCTION','READY_TO_SHIP',
-                         'PARTIALLY_SHIPPED','SHIPPED','CLOSED','CANCELLED') 
+                         'PARTIALLY_SHIPPED','SHIPPED','CLOSED','CANCELLED')
                     DEFAULT 'DRAFT',
+  -- 라벨 매핑 (i18n_terms common_status.*):
+  --   DRAFT='PO 접수/Received', CONFIRMED='확정/Confirmed',
+  --   IN_PRODUCTION='생산 중/In production', READY_TO_SHIP='출하 대기/Ready',
+  --   PARTIALLY_SHIPPED='부분 출하/Partially shipped', SHIPPED='출하 완료/Shipped',
+  --   CLOSED='정산 완료/Settled', CANCELLED='취소/Cancelled'
   packing_status    ENUM('PENDING','PACKED','SHIPPED'),  -- VN 패킹 상태
-  
+
+  -- Sub-line 모델 (INT-010 §1.3, §4.4, §7.2-7.3) — 동일 PO 라인을 단가/출하/공장/납기/목적지/재고/컬러 사유로 분할
+  parent_order_id   VARCHAR(30)   REFERENCES sales_orders(order_id),  -- NULL=부모(PO 원본), 값=자식(운영 분할)
+  sub_line_no       SMALLINT,                                          -- 자식 순번 1,2,3...
+  source_order_id   VARCHAR(30)   REFERENCES sales_orders(order_id),  -- 분할 시 카피 원본 (부모/형제 어느 쪽이든)
+  split_reason      ENUM('PRICE','SHIPMENT','FACTORY','DELIVERY','DESTINATION','STOCK','COLOR','MANUAL'),
+  split_note        TEXT,
+  is_split          BOOLEAN       DEFAULT FALSE,  -- 부모: 자식 1+개면 TRUE (트리거 자동 동기화)
+  -- 불변식: depth ≤ 1 (자식의 자식 금지, BEFORE INSERT 트리거 차단)
+  -- 부모 수량 vs Σ자식 수량: 시스템 경고만 (sales_order_allocation 뷰), 차단 안 함
+
+  -- 단가 master 강제 (INT-010 §4.2~§4.4) — 임의 입력 차단, master 등록분만 사용
+  price_list_item_id BIGINT       REFERENCES price_list_items(pli_id), -- 적용된 master 단가 스냅샷 FK
+  price_source      VARCHAR(20)   DEFAULT 'NEW',                       -- 'NEW'/'ML'/'CARRY_OVER'/'SURCHARGE'
+  price_snapshot_at TIMESTAMPTZ,
+  price_note        TEXT,
+  discount_rate     DECIMAL(6,4),
+  po_raw_unit_price DECIMAL(10,4),                                     -- PO에 적힌 원본 단가 (정보 보존)
+  po_raw_currency   VARCHAR(3),                                        -- PO 원본 통화
+
   -- 메타
   created_at        TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
   updated_at        TIMESTAMP     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   created_by        VARCHAR(50),
-  
+
   INDEX idx_brand (brand),
   INDEX idx_sp (sp_id),
   INDEX idx_item_color (item_id, color_id),
@@ -341,11 +365,39 @@ CREATE TABLE sales_orders (
   INDEX idx_plan_month (plan_month),
   INDEX idx_season (season),
   INDEX idx_po (po_number),
-  INDEX idx_invoice (invoice_number)
+  INDEX idx_invoice (invoice_number),
+  INDEX idx_parent (parent_order_id) WHERE deleted_at IS NULL,
+  INDEX idx_split_reason (split_reason) WHERE deleted_at IS NULL,
+  INDEX idx_is_split (is_split) WHERE deleted_at IS NULL AND is_split = TRUE,
+  INDEX idx_price_source (price_source) WHERE deleted_at IS NULL
 );
 -- 라인 분리 기준 (INT-006 #58): brand, sp_id, item_id, color_id, po_number,
 --   ship_to_destination, season, division, ship_mode 중 1개라도 다르면 별도 행
 ```
+
+### 2.1a sales_order_allocation 뷰 (Sub-line 할당 합계)
+
+```sql
+CREATE VIEW sales_order_allocation AS
+SELECT
+  p.order_id                          AS parent_order_id,
+  p.order_qty_m                       AS parent_qty,
+  COALESCE(SUM(c.order_qty_m), 0)     AS allocated_qty,
+  p.order_qty_m - COALESCE(SUM(c.order_qty_m), 0) AS remaining_qty,
+  COUNT(c.order_id)                   AS child_count,
+  CASE
+    WHEN COUNT(c.order_id) = 0                                  THEN 'NONE'
+    WHEN COALESCE(SUM(c.order_qty_m), 0) = p.order_qty_m        THEN 'COMPLETE'
+    WHEN COALESCE(SUM(c.order_qty_m), 0) < p.order_qty_m        THEN 'UNDER'
+    ELSE                                                              'OVER'
+  END                                 AS allocation_status
+FROM sales_orders p
+LEFT JOIN sales_orders c ON c.parent_order_id = p.order_id AND c.deleted_at IS NULL
+WHERE p.parent_order_id IS NULL AND p.deleted_at IS NULL
+GROUP BY p.order_id, p.order_qty_m;
+```
+
+위클리 부모 행의 🟢🟡🔴 할당 칩 데이터 소스.
 
 ### 2.2 order_events (오더 상태 변경 이력)
 
@@ -1652,3 +1704,119 @@ mfa_setup_completed_at IS NOT NULL && !mfa_verified cookie → /mfa/verify
 > **추가 테이블 6종**: `user_signatures`, `approval_lines`, `approval_line_steps`, `approval_requests`, `approval_steps`, `approval_delegations`
 > **마이그레이션**: 18번 (예정)
 > **설계 의도**: 12개 도메인(STPO/B&S/Invoice/Booking/DebitNote/Sample/ColorSTD/MLRecolor/PriceChange/NCComp/FDSPriceLock/UserReg)에 흩어진 단일 status 컬럼을 횡단 결재 엔진으로 통합. 기존 `approval_status` 컬럼은 호환 유지 + effect_handler가 동기화.
+
+---
+
+## 🆕 2026-05 보강 — Sub-line / 단가 master / Weekly UX / 워크플로 FSM
+
+**근거**: INT-010 §1.3, §4.2, §4.4, §7.2-7.3 — 위클리 행 분할, 단가 master 강제, PI/STPO/Shipment 상태 캐스케이드, Mac Finder 라벨, 멀티 정렬·필터·프리셋.
+
+### A. `sales_orders` 컬럼 보강 (마이그레이션 00017, 00040)
+
+§2.1 본문 참조. 추가된 컬럼:
+- `parent_order_id` (자기참조 FK) + `sub_line_no` + `source_order_id` + `split_reason` ENUM + `split_note` + `is_split`
+- `price_list_item_id` (FK→price_list_items) + `price_source` + `price_snapshot_at` + `price_note` + `discount_rate`
+- `po_raw_unit_price` + `po_raw_currency` (PO 원본 단가 정보 보존)
+
+**트리거**:
+- `trg_so_subline_guard` (BEFORE): depth ≤ 1 강제, is_split 일관성
+- `trg_so_sync_parent_split` (AFTER): 자식 INSERT/UPDATE/DELETE 시 부모.is_split 자동 갱신
+
+**뷰**:
+- `sales_order_allocation` — 부모 행의 자식 할당 합계/잔여/상태 (NONE/UNDER/COMPLETE/OVER)
+
+### B. `production_order_lines.order_id` FK 추가 (마이그레이션 00044)
+
+D04d §1.2 참조. STPO 라인이 발주한 sales_order 직접 링크 → `issueProductionOrder`가 status CONFIRMED → IN_PRODUCTION 캐스케이드 가능. NULL 허용 (legacy/그룹 발주).
+
+### C. 신규 테이블: `user_row_labels` (마이그레이션 00041)
+
+```sql
+CREATE TABLE user_row_labels (
+  user_id     UUID         NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+  table_name  VARCHAR(50)  NOT NULL,           -- 'sales_orders' (확장 가능)
+  record_id   VARCHAR(40)  NOT NULL,           -- order_id
+  color       VARCHAR(20)  NOT NULL
+              CHECK (color IN ('red','orange','yellow','green','blue','purple','gray')),
+  note        TEXT,                             -- 라벨 메모
+  updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, table_name, record_id)
+);
+-- RLS: WHERE user_id = auth.uid() (본인만 조회/편집)
+```
+
+UI: Mac Finder 태그 스타일 7색 라벨. **본인에게만** 행 배경색 적용 + 상단 필터에서 색상별 필터링. `getWeeklyOrders`가 동일 라운드트립에서 `user_row_label` 임베드 (즉시 렌더).
+
+### D. `unmatched_alias_queue` (마이그레이션 00038)
+
+D06 §3.2 Step 4 — PO 파싱 미매칭 description 관리자 확인 큐. `/product-codes/queue`에서 승인/거부 → 자동 `item_aliases` 학습.
+
+```sql
+CREATE TABLE unmatched_alias_queue (
+  queue_id          BIGSERIAL PRIMARY KEY,
+  po_file_id        UUID         REFERENCES po_files(po_file_id) ON DELETE SET NULL,
+  raw_description   VARCHAR(500) NOT NULL,
+  raw_color         VARCHAR(200),
+  source_sp_id      VARCHAR(20)  REFERENCES business_partners(bp_id),
+  source_brand      VARCHAR(30),
+  suggested_item_id VARCHAR(20)  REFERENCES items(item_id),
+  suggested_score   DECIMAL(5,4),
+  suggestions       JSONB,                       -- [{item_id, item_name, similarity, reason}]
+  status            VARCHAR(20)  NOT NULL DEFAULT 'PENDING' CHECK (...),
+  resolved_item_id  VARCHAR(20)  REFERENCES items(item_id),
+  resolved_by       UUID         REFERENCES user_profiles(id),
+  resolved_at       TIMESTAMPTZ,
+  rejection_reason  TEXT,
+  created_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX uniq_uaq_pending_desc_sp
+  ON unmatched_alias_queue(raw_description, COALESCE(source_sp_id, ''))
+  WHERE status = 'PENDING';
+```
+
+### E. `weekly_view_presets` / `weekly_user_view_state` — sorting 컬럼 (마이그레이션 00042)
+
+INT-010 §2 (프리셋 + 컬럼 순서/가시성) + 멀티 정렬 추가:
+
+```sql
+ALTER TABLE weekly_user_view_state ADD COLUMN sorting JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE weekly_view_presets    ADD COLUMN sorting JSONB NOT NULL DEFAULT '[]';
+-- 형식: [{id: string, desc: boolean}, ...]
+```
+
+UI: 헤더 ⌄ 팝오버 다중 정렬 + 정렬 우선순위 DnD 리스트 + 프리셋 저장 시 함께 보존.
+
+### F. 상태 라벨 통일 (마이그레이션 00043, 00045)
+
+D02 워크플로 status ENUM 그대로 유지하되 표시 라벨 통일 (i18n_terms `common_status.*` + `weekly.status_*`):
+
+| code | ko | en | vi | zh_cn |
+|---|---|---|---|---|
+| DRAFT | PO 접수 | Received | Đã nhận PO | 收单 |
+| CONFIRMED | 확정 | Confirmed | Đã xác nhận | 已确认 |
+| IN_PRODUCTION | 생산 중 | In production | Đang sản xuất | 生产中 |
+| READY_TO_SHIP | 출하 대기 | Ready to ship | Sẵn sàng xuất | 待出货 |
+| PARTIALLY_SHIPPED | 부분 출하 | Partially shipped | Xuất một phần | 部分出货 |
+| SHIPPED | 출하 완료 | Shipped | Đã xuất hàng | 已出货 |
+| CLOSED | 정산 완료 | Settled | Đã thanh toán | 已结算 |
+| CANCELLED | 취소 | Cancelled | Đã hủy | 已取消 |
+
+"초안/Draft"는 문서 작성 뉘앙스로 부적합 → "PO 접수/Received" 채택. CLOSED는 "마감"보다 "정산 완료"가 정확.
+
+### G. FSM 가드 (코드)
+
+`lib/order-status-fsm.ts` — 합법 전이만 허용:
+
+```
+DRAFT          → CONFIRMED / CANCELLED
+CONFIRMED      → IN_PRODUCTION / DRAFT (PI 취소) / CANCELLED
+IN_PRODUCTION  → READY_TO_SHIP / CANCELLED
+READY_TO_SHIP  → PARTIALLY_SHIPPED / SHIPPED / CANCELLED
+PARTIALLY_SHIPPED → SHIPPED / CLOSED
+SHIPPED        → CLOSED
+CLOSED, CANCELLED → (terminal)
+```
+
+`updateOrder` 인라인 편집 시 `assertAllowedTransition()` 호출. 비정상 전이 (CLOSED → DRAFT 등) 차단.
+
+상세 캐스케이드: **D02 §3 신규 — 워크플로 자동 전이** 참조.

@@ -5,6 +5,7 @@ import { getLocale, getMessages } from 'next-intl/server';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { Toaster } from 'sonner';
 import { QueryProvider } from '@/components/providers/query-provider';
+import { Analytics } from '@vercel/analytics/next';
 
 export const metadata: Metadata = {
     title: 'Solto ERP',
@@ -21,6 +22,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <NextIntlClientProvider locale={locale} messages={messages}>
                     <NuqsAdapter>
                         <QueryProvider>{children}</QueryProvider>
+                        <Analytics />
                     </NuqsAdapter>
                 </NextIntlClientProvider>
                 <Toaster position="top-right" richColors closeButton />

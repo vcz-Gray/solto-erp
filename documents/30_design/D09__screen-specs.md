@@ -966,6 +966,73 @@ S02 §6의 모든 파생문서가 이 화면에서 시작 가능한지 확인:
 
 ---
 
+### 🆕 3.13 Sub-line 분할 (INT-010 §1.3, §4.4, §7.2-7.3)
+
+같은 PO 라인을 단가/출하/공장/납기/목적지/재고/컬러 사유로 분할.
+
+**모델** (D04 §2.1 sub-line 컬럼):
+- 부모: `parent_order_id IS NULL`, `order_qty_m` = PO 원본 수량 (불변)
+- 자식: `parent_order_id = 부모.order_id`, `sub_line_no` 1..N, `split_reason`, `source_order_id` (카피 원본)
+- depth ≤ 1 강제 (트리거)
+
+**UX**:
+- 위클리 데이터 = `orderTree`로 부모/자식 그룹화
+- **좌측 거터** (테이블 컬럼 외부 28px sticky 스트립):
+  - 부모(자식 있음, 펼침): `[+]/[−]` Notion 스타일 토글 박스
+  - 자식: └ 연결선 (수직 + 수평) - 마지막 자식은 중앙에서 끊김
+  - 자식 없는 평면 행: 비활성화 `+` 박스 (일관성 유지)
+- 수량 셀: 자식 행은 `#1` sub_line_no 칩 + 수량
+- 부모 행 할당 칩: 🟢 COMPLETE / 🟡 UNDER (잔여 m) / 🔴 OVER (초과 m) — `sales_order_allocation` 뷰 사용
+- 분할 동작: 행 우측 ⤴ 버튼 → confirm() → 부모 첫 분할은 자식 **2개 반반** 생성, 그 외는 1개 복제 추가
+- 분할 진행 중 행: 스피너 + `opacity-60 animate-pulse` + 버튼 비활성화 (mutationFn 내부에서 `refetchQueries` await 으로 데이터 반영 후 종료)
+
+**규칙**:
+- 자식 status = 부모 status 상속 (PI 발행된 행 분할 시 자식도 CONFIRMED)
+- 분할된 부모 라인은 PI 발행/STPO 발주 대상에서 제외 (`is_split=true` 부모 차단) — 자식 sub-line 단위로만 발행
+- 부모/자식 모두 인라인 편집 허용 (사용자 합의 — qty 비교는 시스템 경고만)
+
+### 🆕 3.14 단가 master 드롭다운 (INT-010 §4.2~§4.4)
+
+선택 가능한 단가 = `price_list_items` 등록분만 (D06 §3.2a 참조). `PriceMasterSelect` 컴포넌트 — PO 확정 화면 및 sub-line 분할 모달에서 사용.
+
+### 🆕 3.15 Mac Finder 라벨 색상 (개인 행 강조)
+
+7색 라벨 — 본인에게만 행 배경색 적용:
+
+- **데이터**: `user_row_labels(user_id, table_name='sales_orders', record_id, color, note)` — D04 §🆕 C항
+- **로딩**: `getWeeklyOrders`가 동일 라운드트립에서 `user_row_label` 임베드 (즉시 렌더)
+- **트리거**: 행 우측 🏷 버튼 → 팝오버 → 빨강/주황/노랑/초록/파랑/보라/회색 7색 + 라벨 제거 + 메모 입력
+- **시각**: row container CSS 변수 `--row-bg` / `--row-bg-hover` → `.row-label-bg` 클래스가 적용 (sticky 컬럼 포함 — `.erp-sticky-cell` 자동 동기)
+- **호버**: 한 단계 진한 톤 (Tailwind 200 → 300)
+- **헤더 필터**: 라벨 색상 드롭다운 (전체/라벨 없음/색상 7종) → URL 동기화
+
+### 🆕 3.16 멀티 정렬 + Excel-style 필터 (INT-010 §2)
+
+`ColumnFilterPopover` — 헤더 우측 ⌄ 클릭 시 팝오버:
+
+1. **정렬 영역**: `↑ 오름차순` / `↓ 내림차순` 토글 (멀티 정렬 누적, 같은 방향 재클릭 시 해당 컬럼만 해제)
+2. **활성 정렬 우선순위 리스트** (≥1 정렬 시 표시): 드래그 핸들로 우선순위 재배치 + 방향 ↑↓ 토글 + 🗑 제거 + 「모두 해제」 버튼
+3. **값 필터**: 검색창 + faceted unique values 체크박스 + 「(전체)」 + 「단독」 hover 버튼 + 「필터 해제」
+4. **i18n**: `formatFilterValue?: (v) => string` meta — status 'DRAFT' → 'PO 접수' 등 표시값 변환
+
+**컬럼 헤더**: 텍스트 클릭으로 정렬 동작 제거 (이전엔 click-to-sort). 정렬 적용 컬럼은 헤더에 ↑/↓ 표시기만.
+
+### 🆕 3.17 프리셋 (Combo + Update)
+
+INT-010 §2.1 (팀별/개인별 프리셋):
+
+- **저장 UI**: `<datalist>` combobox — 입력 필드 클릭 시 본인 프리셋 목록 자동완성 (👤 PRIVATE / 👥 GROUP 아이콘 prefix)
+- **저장 동작**: 기존 프리셋 이름 입력 시 confirm() 후 UPDATE (덮어쓰기), 새 이름이면 INSERT
+- **저장 항목**: 필터/가시성/순서/고정/**정렬**/커스텀 컬럼 모두 함께 (`weekly_view_presets.sorting` JSONB)
+- **시스템 기본 프리셋**: MK/Coach/출고/경리 등 SCOPE='SYSTEM' (예정)
+- **적용**: 프리셋 선택 → `applyPreset()` → 전체 뷰 상태 일괄 변경 + `weekly_user_view_state` 저장
+
+### 🆕 3.18 sales_orders.status 자동 캐스케이드
+
+D02 §9.5 워크플로 자동 전이 표 참조. 위클리에서 PI 발행/STPO 발주/Booking/Shipment 액션 → status 자동 갱신.
+
+---
+
 ## Screen 04: PI 관리
 
 ### 4.1 화면 목적
