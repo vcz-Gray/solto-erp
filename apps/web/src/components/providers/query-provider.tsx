@@ -16,9 +16,10 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 30 * 1000, // 30초 — 위클리/PO 등 빠른 변경 가정
+            staleTime: 60 * 1000, // 1분 — Realtime 으로 변경 즉시 invalidate 되므로 staleTime 늘려도 안전
             gcTime: 5 * 60 * 1000, // 5분
-            refetchOnWindowFocus: true,
+            // Realtime 으로 푸시 수신 중이므로 윈도우 포커스마다 refetch 불필요 (탭 전환 시 storm 방지)
+            refetchOnWindowFocus: false,
             retry: (failureCount, error) => {
               // 4xx는 재시도 안 함
               const code = (error as { status?: number })?.status

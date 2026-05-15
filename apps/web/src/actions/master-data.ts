@@ -514,7 +514,7 @@ export const getItems = createAction(
 
     let query = supabase
       .from('items')
-      .select('*', { count: 'exact' })
+      .select('*', { count: 'estimated' })
       .order('common_name')
       .range(from, to)
 
@@ -785,7 +785,7 @@ export const getBusinessPartners = createAction(
 
     let query = supabase
       .from('business_partners')
-      .select('*', { count: 'exact' })
+      .select('*', { count: 'estimated' })
       .order('kr_display_name')
       .range(from, from + pageSize - 1)
 
@@ -914,7 +914,7 @@ export const getPriceListItems = createAction(
           price_list_id, price_list_type, currency, valid_from, valid_to, description
         )
       `,
-        { count: 'exact' },
+        { count: 'estimated' },
       )
       .range(from, to)
 

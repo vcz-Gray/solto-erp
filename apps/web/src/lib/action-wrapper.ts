@@ -49,6 +49,7 @@ export function createAction<TInput, TOutput>(
           ctx = {
             userId: 'anonymous',
             email: '',
+            displayName: null,
             role: 'anonymous',
             allowedBrands: [],
             departmentId: null,

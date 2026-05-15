@@ -153,7 +153,7 @@ export const listQueue = createAction(
         `*,
          business_partners:source_sp_id ( kr_display_name, legal_name ),
          items:suggested_item_id ( common_name )`,
-        { count: 'exact' },
+        { count: 'estimated' },
       )
       .order('created_at', { ascending: false })
       .range(from, to)

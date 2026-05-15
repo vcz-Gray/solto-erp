@@ -6,6 +6,7 @@
 export interface UserContext {
   userId: string
   email: string
+  displayName: string | null
   role: string
   allowedBrands: string[]
   departmentId: string | null

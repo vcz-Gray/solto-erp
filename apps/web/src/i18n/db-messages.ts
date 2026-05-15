@@ -88,26 +88,33 @@ function unflatten(flat: FlatMessages): NestedMessages {
 async function loadFromDb(locale: Locale): Promise<FlatMessages> {
   const supabase = createServiceRoleClient()
 
-  // Supabase JS 기본 1000행 제한 우회 — 페이지네이션
-  const all: Array<{ term_key: string; ko: string; en: string | null; vi: string | null; zh_cn: string | null }> = []
+  // 필요한 컬럼만 SELECT — payload 절감.
+  // ko 는 항상 fallback 으로 필요. en 은 비-en 로케일의 2차 fallback.
+  const cols =
+    locale === 'ko'
+      ? 'term_key, ko'
+      : locale === 'en'
+        ? 'term_key, en, ko'
+        : `term_key, ${locale}, en, ko`
+
+  const all: Array<Record<string, string | null>> = []
   const PAGE = 1000
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from('i18n_terms')
-      .select('term_key, ko, en, vi, zh_cn')
+      .select(cols)
       .range(from, from + PAGE - 1)
     if (error) throw error
     if (!data || data.length === 0) break
-    all.push(...data)
+    all.push(...(data as unknown as Array<Record<string, string | null>>))
     if (data.length < PAGE) break
   }
 
   const flat: FlatMessages = {}
   for (const row of all) {
-    const value = (row as Record<string, string | null>)[locale]
-    // 누락된 번역은 영어 → 한국어 → key 순으로 폴백
-    flat[row.term_key] =
-      (value as string | null) ?? row.en ?? row.ko ?? row.term_key
+    const value = row[locale]
+    flat[row.term_key as string] =
+      value ?? row.en ?? row.ko ?? (row.term_key as string)
   }
   return flat
 }

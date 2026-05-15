@@ -147,7 +147,7 @@ export const getIssuedPis = createAction(
         `invoice_id, invoice_number, invoice_type, sp_id, entity_id, invoice_date,
          currency, total_amount, status, email_sent_at, pdf_storage_path,
          business_partners:sp_id ( kr_display_name, legal_name )`,
-        { count: 'exact' },
+        { count: 'estimated' },
       )
       .eq('invoice_type', 'PI')
       .order('invoice_date', { ascending: false })

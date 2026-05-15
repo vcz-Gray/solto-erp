@@ -12,9 +12,8 @@
 
 import { getRequestConfig } from 'next-intl/server'
 import { cookies } from 'next/headers'
-import { createServerSupabaseClient } from '@solto/supabase/server'
-import type { Database } from '@solto/supabase'
 import { getMessages } from '@/i18n/db-messages'
+import { getUserContext } from '@/lib/rbac'
 
 export const SUPPORTED_LOCALES = ['en', 'ko', 'vi', 'zh_cn'] as const
 export type Locale = (typeof SUPPORTED_LOCALES)[number]
@@ -35,25 +34,14 @@ function isLocale(value: unknown): value is Locale {
 export default getRequestConfig(async () => {
   let locale: Locale = DEFAULT_LOCALE
 
-  // 1. 사용자 프로필에서 locale 조회
+  // 1. 사용자 프로필에서 locale 조회 — React.cache 로 같은 request 의 layout/Server Action 과 공유
   try {
-    const supabase = await createServerSupabaseClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    if (user) {
-      type ProfileLocale = Pick<Database['public']['Tables']['user_profiles']['Row'], 'locale'>
-      const { data } = await supabase
-        .from('user_profiles')
-        .select('locale')
-        .eq('id', user.id)
-        .single<ProfileLocale>()
-      if (data?.locale && isLocale(data.locale)) {
-        locale = data.locale
-      }
+    const ctx = await getUserContext()
+    if (ctx.locale && isLocale(ctx.locale)) {
+      locale = ctx.locale
     }
   } catch {
-    // 인증 실패는 무시 — 쿠키 또는 default 사용
+    // 미인증/INACTIVE — 쿠키 또는 default 사용
   }
 
   // 2. 미인증/프로필 없음 → 쿠키

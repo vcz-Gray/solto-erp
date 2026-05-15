@@ -6,7 +6,7 @@
  * 라이브 sales_orders 직접 연결.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { useQueryState, parseAsString } from 'nuqs';
@@ -319,16 +319,21 @@ export default function WeeklyPage() {
         return Array.from(map.entries());
     }, [orders]);
 
-    // ─── Realtime ───
+    // ─── Realtime (500ms debounce — 동시 다발 INSERT/UPDATE 시 refetch storm 방지) ───
     useEffect(() => {
         const sb = createBrowserSupabaseClient();
+        let timer: ReturnType<typeof setTimeout> | null = null;
         const ch = sb
             .channel('sales_orders-changes')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'sales_orders' }, () => {
-                qc.invalidateQueries({ queryKey: ['weekly'] });
+                if (timer) clearTimeout(timer);
+                timer = setTimeout(() => {
+                    qc.invalidateQueries({ queryKey: ['weekly'] });
+                }, 500);
             })
             .subscribe();
         return () => {
+            if (timer) clearTimeout(timer);
             void sb.removeChannel(ch);
         };
     }, [qc]);
@@ -1136,21 +1141,37 @@ export default function WeeklyPage() {
     );
 
     // ─── 행 색상 자동 매핑 (D08e §3) ───
-    const getRowClassName = (row: WeeklyOrderRow): string => {
-        // 1순위: 사용자 명시 색상
+    const getRowClassName = useCallback((row: WeeklyOrderRow): string => {
         const override = row.row_color_override;
         if (override) return `row-${override.toLowerCase()}`;
-        // 2순위: bulk_status (NO_BULK)
         if (row.bulk_status === 'NO_BULK') return 'row-gray';
-        // 3순위: AD-COH 그라디언트
         if (row.add_coh_code) return 'row-gradient-green';
-        // 4순위: SP의 display_color (MK 그룹별 표시)
         if (row.sp_display_color) return `row-${row.sp_display_color.toLowerCase()}`;
-        // 5순위: 미 인증 발송 빨강 배경
         if (row.shipped_without_std) return 'row-red-soft';
-        // 기본: 흰색
         return '';
-    };
+    }, []);
+
+    const getRowClassNameCombined = useCallback((r: WeeklyOrderRow) => {
+        const base = getRowClassName(r);
+        const lbl = rowLabels[r.order_id]?.color;
+        const labelCls = lbl ? ' row-label-bg' : '';
+        const pendingCls = pendingSplits.has(r.order_id) ? ' opacity-60 animate-pulse' : '';
+        return base + labelCls + pendingCls;
+    }, [getRowClassName, rowLabels, pendingSplits]);
+
+    const getRowStyle = useCallback((r: WeeklyOrderRow) => {
+        const lbl = rowLabels[r.order_id]?.color as LabelColor | undefined;
+        if (!lbl) return undefined;
+        return {
+            ['--row-bg' as never]: ROW_LABEL_CSS_BG[lbl],
+            ['--row-bg-hover' as never]: ROW_LABEL_CSS_BG_HOVER[lbl],
+        };
+    }, [rowLabels]);
+
+    const getStickyRowBg = useCallback((r: WeeklyOrderRow) => {
+        const lbl = rowLabels[r.order_id]?.color as LabelColor | undefined;
+        return lbl ? ROW_LABEL_CSS_BG[lbl] : undefined;
+    }, [rowLabels]);
 
     // ─── 우클릭 메뉴 ───
     const contextMenu: ContextMenuEntry<WeeklyOrderRow>[] = [
@@ -1483,26 +1504,9 @@ export default function WeeklyPage() {
                 onAggregationsChange={setColumnAggregations}
                 getRowId={(o) => o.order_id}
                 getSubRows={getSubRows}
-                getRowClassName={(r) => {
-                    const base = getRowClassName(r);
-                    const lbl = rowLabels[r.order_id]?.color;
-                    // 라벨 있을 때는 row-label-bg 클래스 + CSS 변수로 hover 까지 일괄 처리 (sticky 셀 포함)
-                    const labelCls = lbl ? ' row-label-bg' : '';
-                    const pendingCls = pendingSplits.has(r.order_id) ? ' opacity-60 animate-pulse' : '';
-                    return base + labelCls + pendingCls;
-                }}
-                getRowStyle={(r) => {
-                    const lbl = rowLabels[r.order_id]?.color as LabelColor | undefined;
-                    if (!lbl) return undefined;
-                    return {
-                        ['--row-bg' as never]: ROW_LABEL_CSS_BG[lbl],
-                        ['--row-bg-hover' as never]: ROW_LABEL_CSS_BG_HOVER[lbl],
-                    };
-                }}
-                getStickyRowBg={(r) => {
-                    const lbl = rowLabels[r.order_id]?.color as LabelColor | undefined;
-                    return lbl ? ROW_LABEL_CSS_BG[lbl] : undefined;
-                }}
+                getRowClassName={getRowClassNameCombined}
+                getRowStyle={getRowStyle}
+                getStickyRowBg={getStickyRowBg}
                 pagination="virtual"
                 rowHeight={36}
                 enableRowSelection

@@ -71,7 +71,7 @@ export const getWeeklyOrders = createAction(
          items:item_id ( common_name ),
          color_variants:color_id ( color_name_en, color_name_zh_cn ),
          factory:factory_id ( kr_display_name, legal_name )`,
-        { count: 'exact' },
+        { count: 'estimated' },
       )
       .is('deleted_at', null)
       .order(input.sort_field ?? 'order_date', { ascending: input.sort_dir === 'asc' })

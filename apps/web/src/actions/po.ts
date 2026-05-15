@@ -90,7 +90,7 @@ export const getPoFiles = createAction(
         received_at, created_at, collected_by_user_id, parse_result,
         business_partners:sp_id ( kr_display_name, legal_name )
       `,
-                { count: 'exact' },
+                { count: 'estimated' },
             )
             .order('received_at', { ascending: false, nullsFirst: false })
             .order('created_at', { ascending: false })
