@@ -386,10 +386,12 @@ export function Sidebar({ userRole }: SidebarProps) {
         });
     };
 
-    const [currentTime, setCurrentTime] = useState(new Date());
+    // hydration mismatch 회피 — 서버/클라이언트 Date.now() 가 다르므로 mount 이후에만 표시
+    const [currentTime, setCurrentTime] = useState<Date | null>(null);
 
-    // 시간 업데이트 (1초마다)
+    // 시간 업데이트 (1초마다) — mount 직후 초기값 세팅 후 interval 갱신
     useEffect(() => {
+        setCurrentTime(new Date());
         const interval = setInterval(() => {
             setCurrentTime(new Date());
         }, 1000);
@@ -397,6 +399,7 @@ export function Sidebar({ userRole }: SidebarProps) {
     }, []);
 
     const formatDateTime = (timeZone: string) => {
+        if (!currentTime) return { date: '', time: '' };
         const d = new Intl.DateTimeFormat('en-GB', {
             timeZone,
             year: 'numeric',

@@ -28,6 +28,8 @@ export interface WeeklyOrderRow extends Omit<SalesOrderRow, 'custom_fields'> {
   sp_display_color: string | null
   /** 사용자 커스텀 필드 (sparse jsonb) */
   custom_fields: Record<string, unknown> | null
+  /** 현재 사용자의 행 라벨 컬러 (Mac Finder 태그) — 동일 쿼리에서 임베드 조회로 즉시 렌더 */
+  user_row_label: 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'gray' | null
 }
 
 // ============================================================
@@ -96,6 +98,24 @@ export const getWeeklyOrders = createAction(
     const { data, error, count } = await q
     if (error) throw error
 
+    // 같은 라운드트립에서 현재 사용자의 행 라벨 임베드 — 클라이언트 분리 쿼리 제거 (Mac Finder 태그)
+    const orderIds = (data ?? []).map((r) => r.order_id)
+    const labelMap = new Map<string, WeeklyOrderRow['user_row_label']>()
+    if (orderIds.length > 0 && ctx.userId) {
+      const { data: labels } = await (supabase as unknown as {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        from: (n: string) => any
+      })
+        .from('user_row_labels')
+        .select('record_id, color')
+        .eq('user_id', ctx.userId)
+        .eq('table_name', 'sales_orders')
+        .in('record_id', orderIds)
+      for (const l of (labels ?? []) as Array<{ record_id: string; color: string }>) {
+        labelMap.set(l.record_id, l.color as WeeklyOrderRow['user_row_label'])
+      }
+    }
+
     type Row = NonNullable<typeof data>[number]
     const orders: WeeklyOrderRow[] = (data ?? []).map((r: Row) => {
       const bp = r.business_partners as { kr_display_name?: string; legal_name?: string; display_color?: string } | null
@@ -116,6 +136,7 @@ export const getWeeklyOrders = createAction(
         color_name: cv?.color_name_en ?? cv?.color_name_zh_cn ?? null,
         factory_name: fac?.kr_display_name ?? fac?.legal_name ?? null,
         custom_fields: ((r as unknown as { custom_fields?: Record<string, unknown> | null }).custom_fields) ?? {},
+        user_row_label: labelMap.get(r.order_id) ?? null,
       }
     })
 

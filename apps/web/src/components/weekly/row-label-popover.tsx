@@ -26,13 +26,35 @@ const COLORS: { value: LabelColor; bg: string; labelKey: string; en: string }[] 
 ]
 
 export const ROW_LABEL_BG: Record<LabelColor, string> = {
-  red: 'bg-red-50/70',
-  orange: 'bg-orange-50/70',
-  yellow: 'bg-yellow-50/70',
-  green: 'bg-green-50/70',
-  blue: 'bg-blue-50/70',
-  purple: 'bg-purple-50/70',
-  gray: 'bg-gray-100/70',
+  red: 'bg-red-200',
+  orange: 'bg-orange-200',
+  yellow: 'bg-yellow-200',
+  green: 'bg-green-200',
+  blue: 'bg-blue-200',
+  purple: 'bg-purple-200',
+  gray: 'bg-slate-300',
+}
+
+/** sticky 셀에 적용할 inline color (Tailwind 200 톤 매핑) */
+export const ROW_LABEL_CSS_BG: Record<LabelColor, string> = {
+  red: 'rgb(254 202 202)',     // red-200
+  orange: 'rgb(254 215 170)',  // orange-200
+  yellow: 'rgb(254 240 138)',  // yellow-200
+  green: 'rgb(187 247 208)',   // green-200
+  blue: 'rgb(191 219 254)',    // blue-200
+  purple: 'rgb(233 213 255)',  // purple-200
+  gray: 'rgb(203 213 225)',    // slate-300
+}
+
+/** hover 시 한 단계 더 진한 톤 (300 매핑) */
+export const ROW_LABEL_CSS_BG_HOVER: Record<LabelColor, string> = {
+  red: 'rgb(252 165 165)',     // red-300
+  orange: 'rgb(253 186 116)',  // orange-300
+  yellow: 'rgb(253 224 71)',   // yellow-300
+  green: 'rgb(134 239 172)',   // green-300
+  blue: 'rgb(147 197 253)',    // blue-300
+  purple: 'rgb(216 180 254)',  // purple-300
+  gray: 'rgb(148 163 184)',    // slate-400
 }
 
 /** 전체 행 라벨 일괄 조회 — 위클리 페이지에서 한 번만 호출 후 행에 매핑 */
@@ -49,11 +71,14 @@ export function RowLabelButton({
   recordId,
   current,
   tooltip,
+  onChanged,
 }: {
   tableName: string
   recordId: string
   current: LabelColor | null
   tooltip?: string
+  /** 라벨 변경 직후 상위 컴포넌트가 즉시 UI 반영하도록 호출 (낙관적 업데이트) */
+  onChanged?: (color: LabelColor | null) => void
 }) {
   const t = useT('row_label')
   const qc = useQueryClient()
@@ -69,10 +94,13 @@ export function RowLabelButton({
         note: color ? note || null : null,
       })
       if (!r.success) throw new Error(r.error.message)
-      return r.data
+      return { color }
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
+      // 상위에 낙관적 반영 신호 — getWeeklyOrders 가 임베드해서 다음 invalidate 까지 로컬 오버레이 사용
+      onChanged?.(res.color)
       qc.invalidateQueries({ queryKey: ['row-labels', tableName] })
+      qc.invalidateQueries({ queryKey: ['weekly'] })
       setOpen(false)
     },
     onError: (e: Error) => toast.error(e.message),

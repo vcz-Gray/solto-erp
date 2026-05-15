@@ -204,6 +204,9 @@ export interface ErpDataTableProps<T> {
   /** 행 단위 className */
   getRowClassName?: (row: T) => string
 
+  /** 행 단위 inline style — CSS 변수(--row-bg 등) 주입용 */
+  getRowStyle?: (row: T) => React.CSSProperties | undefined
+
   /** 빈 상태 */
   emptyState?: {
     icon?: LucideIcon
@@ -266,6 +269,14 @@ export interface ErpDataTableProps<T> {
   onSortingStateChange?: (next: SortingState) => void
 
   /**
+   * 행별 sticky 셀 배경색 override.
+   * 행 라벨 컬러 등으로 행 배경이 바뀐 경우 sticky 컬럼도 같이 색이 바뀌도록.
+   * CSS color string 반환 (예: 'rgb(254 240 138)' 또는 'var(--row-label-yellow)').
+   * undefined 반환 시 기본 (hsl(var(--card))) 사용.
+   */
+  getStickyRowBg?: (row: T) => string | undefined
+
+  /**
    * 트리 거터 — 테이블 컬럼 외부, 좌측 sticky 영역.
    * 부모/자식 펼침 버튼·연결선·라인 번호 등을 컬럼 정렬을 깨지 않고 표시.
    * 컬럼이 아니므로 헤더/정렬/필터/리사이즈 영향 없음.
@@ -311,6 +322,17 @@ export interface ErpDataTableProps<T> {
       clear: string
       triggerAria: string
     }
+    /** 집계(통계) 행 드롭다운 i18n */
+    aggregation?: {
+      selectTitle: string
+      computePlaceholder: string
+      groupCommon: string
+      groupNumber: string
+      groupDate: string
+      groupBoolean: string
+      /** 집계 타입 → 라벨 매핑 (생략 시 AGGREGATION_OPTIONS 의 영문 label 사용) */
+      typeLabels?: Partial<Record<AggregationType, string>>
+    }
   }
 }
 
@@ -347,6 +369,7 @@ export function ErpDataTable<T>({
   enableColumnReorder = true,
   enableCellCopy,
   enableExcelExport,
+  getRowStyle,
   excelFilename = 'export',
   isLoading = false,
   fitToViewport = false,
@@ -358,6 +381,7 @@ export function ErpDataTable<T>({
   initialSorting,
   onSortingStateChange,
   treeGutter,
+  getStickyRowBg,
   className,
   headerActions,
   headerExtra,
@@ -373,17 +397,22 @@ export function ErpDataTable<T>({
   const [urlSearch, setUrlSearch] = useQueryState(`${urlPrefix}q`, parseAsString)
   const [localSearch, setLocalSearch] = React.useState('')
   const [sorting, setSorting] = React.useState<SortingState>(initialSorting ?? [])
-  // initialSorting 이 늦게(쿼리 응답 후) 들어오는 경우 한번 동기화
-  const lastSeedRef = React.useRef<string>(JSON.stringify(initialSorting ?? []))
+  // initialSorting 이 늦게(쿼리 응답 후) 들어오는 경우 1회 동기화 — 외부 sorting 콜백으로 인한 재반영은 무시
+  const initialSortingSeededRef = React.useRef(false)
   React.useEffect(() => {
-    const next = JSON.stringify(initialSorting ?? [])
-    if (next !== lastSeedRef.current) {
-      lastSeedRef.current = next
-      setSorting(initialSorting ?? [])
+    if (initialSortingSeededRef.current) return
+    if (initialSorting && initialSorting.length > 0) {
+      initialSortingSeededRef.current = true
+      setSorting(initialSorting)
     }
   }, [initialSorting])
-  // 외부 구독자에게 변경 알림
+  // 외부 구독자에게 변경 알림 (mount 시점의 빈 [] 는 skip)
+  const isFirstSortingRef = React.useRef(true)
   React.useEffect(() => {
+    if (isFirstSortingRef.current) {
+      isFirstSortingRef.current = false
+      return
+    }
     onSortingStateChange?.(sorting)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sorting])
@@ -978,12 +1007,14 @@ export function ErpDataTable<T>({
             contextMenu={contextMenu}
             selectedRows={selectedRows}
             getRowClassName={getRowClassName}
+            getRowStyle={getRowStyle}
             dense={dense}
             isLoading={isLoading}
             fitToViewport={fitToViewport}
             aggregations={aggregations}
             onAggregationsChange={onAggregationsChange}
             treeGutter={treeGutter}
+            getStickyRowBg={getStickyRowBg}
             emptyState={emptyState}
             labels={labels}
             activeCell={activeCell}
@@ -1092,6 +1123,7 @@ interface BodyProps<T> {
   contextMenu?: ContextMenuEntry<T>[]
   selectedRows: T[]
   getRowClassName?: (row: T) => string
+  getRowStyle?: (row: T) => React.CSSProperties | undefined
   dense?: boolean
   emptyState?: { icon?: LucideIcon; title: string; description?: string }
   labels: ErpDataTableProps<T>['labels']
@@ -1116,6 +1148,7 @@ interface BodyProps<T> {
     width?: number
     renderCell: (row: Row<T>) => React.ReactNode
   }
+  getStickyRowBg?: (row: T) => string | undefined
 }
 
 function Body<T>({
@@ -1127,6 +1160,7 @@ function Body<T>({
   contextMenu,
   selectedRows,
   getRowClassName,
+  getRowStyle,
   dense,
   emptyState,
   labels,
@@ -1148,6 +1182,7 @@ function Body<T>({
   aggregations,
   onAggregationsChange,
   treeGutter,
+  getStickyRowBg,
 }: BodyProps<T>) {
   const parentRef = React.useRef<HTMLDivElement>(null)
   const rows = table.getRowModel().rows
@@ -1258,6 +1293,7 @@ function Body<T>({
               align={meta?.align}
               type={type}
               value={value}
+              labels={labels?.aggregation}
               onChange={
                 onAggregationsChange
                   ? (next) => {
@@ -1276,11 +1312,12 @@ function Body<T>({
   }
 
   const renderRow = (row: Row<T>, rowIndex: number, virtualStyle?: React.CSSProperties) => {
+    const customStyle = getRowStyle?.(row.original)
     const tr = (
       <div
         key={row.id}
         role="row"
-        style={virtualStyle}
+        style={{ ...virtualStyle, ...(customStyle ?? {}) }}
         className={cn(
           'flex border-b transition-colors',
           row.getIsSelected() ? 'bg-primary/5' : 'hover:bg-muted/40',
@@ -1302,6 +1339,7 @@ function Body<T>({
             isEditing={editing?.rowIndex === rowIndex && editing?.colIndex === colIndex}
             inSelection={isCellInSelection?.(rowIndex, colIndex) ?? false}
             stickyLeft={stickyLeftOffsets[cell.column.id]}
+            stickyBgOverride={getStickyRowBg?.(row.original)}
             onActivate={() => onCellActivate(rowIndex, colIndex)}
             onEditStart={() => onCellEditStart(rowIndex, colIndex)}
             onEditCancel={onCellEditCancel}
@@ -1686,6 +1724,7 @@ function BodyCell<T>({
   isEditing,
   inSelection,
   stickyLeft,
+  stickyBgOverride,
   onActivate,
   onEditStart,
   onEditCancel,
@@ -1702,6 +1741,7 @@ function BodyCell<T>({
   isEditing: boolean
   inSelection: boolean
   stickyLeft?: number
+  stickyBgOverride?: string
   onActivate: () => void
   onEditStart: () => void
   onEditCancel: () => void
@@ -1726,10 +1766,11 @@ function BodyCell<T>({
   }
 
   // sticky cell이면 row의 selected 상태에 맞춰 solid bg 적용 (cellClassName 위)
+  // 행 라벨 컬러 등으로 override 가 주어지면 그 색 사용 (sticky 컬럼도 라벨 컬러 표시)
   const stickyBg = sticky
     ? row.getIsSelected()
       ? 'hsl(var(--primary) / 0.05)'
-      : 'hsl(var(--card))'
+      : (stickyBgOverride ?? 'hsl(var(--card))')
     : undefined
 
   return (
@@ -1753,6 +1794,7 @@ function BodyCell<T>({
         align === 'right' && 'justify-end',
         inSelection && 'bg-primary/10',
         isActive && 'ring-2 ring-inset ring-primary',
+        sticky && 'erp-sticky-cell',
         meta?.cellClassName?.(row.original),
       )}
       onClick={(e) => {
@@ -1962,6 +2004,7 @@ function SummaryCell({
   type,
   value,
   onChange,
+  labels,
 }: {
   colId: string
   width: number
@@ -1971,7 +2014,27 @@ function SummaryCell({
   type: AggregationType
   value: string
   onChange?: (next: AggregationType) => void
+  labels?: {
+    selectTitle: string
+    computePlaceholder: string
+    groupCommon: string
+    groupNumber: string
+    groupDate: string
+    groupBoolean: string
+    typeLabels?: Partial<Record<AggregationType, string>>
+  }
 }) {
+  const aggLabel = (t: AggregationType): string => {
+    const override = labels?.typeLabels?.[t]
+    if (override) return override
+    return AGGREGATION_OPTIONS.find((o) => o.type === t)?.label ?? ''
+  }
+  const groupName = (g: 'common' | 'number' | 'date' | 'boolean'): string => {
+    if (g === 'common') return labels?.groupCommon ?? 'Common'
+    if (g === 'number') return labels?.groupNumber ?? 'Number'
+    if (g === 'date') return labels?.groupDate ?? 'Date'
+    return labels?.groupBoolean ?? 'Boolean'
+  }
   const [open, setOpen] = React.useState(false)
   const ref = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
@@ -1995,13 +2058,13 @@ function SummaryCell({
       }}
       className="flex items-center justify-end gap-1 border-r last:border-r-0 px-2 py-0 cursor-pointer hover:bg-muted/60 select-none text-muted-foreground"
       onClick={() => onChange && setOpen((o) => !o)}
-      title={onChange ? '집계 방식 선택' : undefined}
+      title={onChange ? labels?.selectTitle ?? 'Select aggregation' : undefined}
     >
       {type === 'none' ? (
-        onChange ? <span className="text-[10px] opacity-60">계산</span> : null
+        onChange ? <span className="text-[10px] opacity-60">{labels?.computePlaceholder ?? 'Calc'}</span> : null
       ) : (
         <>
-          <span className="text-[10px] opacity-60">{labelFor(type)}</span>
+          <span className="text-[10px] opacity-60">{aggLabel(type)}</span>
           <span className={cn('tabular-nums', align === 'left' && 'ml-auto')}>{value}</span>
         </>
       )}
@@ -2013,7 +2076,7 @@ function SummaryCell({
           {(['common', 'number', 'date', 'boolean'] as const).map((grp) => (
             <div key={grp}>
               <div className="px-2 pt-2 pb-1 text-[10px] font-semibold uppercase text-muted-foreground">
-                {grp === 'common' ? '공통' : grp === 'number' ? '숫자' : grp === 'date' ? '날짜' : '불리언'}
+                {groupName(grp)}
               </div>
               {AGGREGATION_OPTIONS.filter((o) => o.group === grp).map((opt) => (
                 <button
@@ -2028,7 +2091,7 @@ function SummaryCell({
                     setOpen(false)
                   }}
                 >
-                  <span>{opt.label}</span>
+                  <span>{aggLabel(opt.type)}</span>
                   {type === opt.type && <span className="text-primary">✓</span>}
                 </button>
               ))}
@@ -2038,8 +2101,4 @@ function SummaryCell({
       )}
     </div>
   )
-}
-
-function labelFor(type: AggregationType): string {
-  return AGGREGATION_OPTIONS.find((o) => o.type === type)?.label ?? ''
 }

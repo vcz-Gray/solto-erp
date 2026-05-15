@@ -45,7 +45,8 @@ import { saveWeeklyViewState } from '@/actions/weekly-config';
 import { lookupInvoiceIdByNumber } from '@/actions/invoices';
 import { splitOrder } from '@/actions/orders';
 import { Split, Loader2 } from 'lucide-react';
-import { RowLabelButton, ROW_LABEL_BG, useRowLabels } from '@/components/weekly/row-label-popover';
+import { RowLabelButton, ROW_LABEL_CSS_BG, ROW_LABEL_CSS_BG_HOVER } from '@/components/weekly/row-label-popover';
+import type { LabelColor } from '@/actions/row-labels';
 
 // 라벨은 common_status.* i18n 키에서 조회. 색상만 클라이언트 유지.
 const STATUS_BG: Record<string, string> = {
@@ -100,6 +101,7 @@ export default function WeeklyPage() {
         parseAsString.withDefault('all'),
     );
     const [spFilter, setSpFilter] = useQueryState('sp', parseAsString.withDefault('all'));
+    const [labelFilter, setLabelFilter] = useQueryState('label', parseAsString.withDefault('all'));
 
     // P3: 사용자 컬럼 설정 (가시성 + 순서 + 핀 + 커스텀) — 프리셋/저장 상태 로드
     const DEFAULT_VISIBLE = ['status','brand','sp_name','item_name','color_name','po_number','division','order_qty_m','shipped_qty_m','open_qty_m','selling_price','buying_price','confirmed_xmill','sp_request_date','factory_name','ship_to_destination','ship_mode','pi_issued']
@@ -181,15 +183,19 @@ export default function WeeklyPage() {
     const handleSplit = (row: WeeklyOrderRow) => {
         const isParent = !((row as unknown as { parent_order_id: string | null }).parent_order_id);
         const isSplitAlready = !!(row as unknown as { is_split?: boolean }).is_split;
+        const itemLabel = row.item_name ?? row.order_id;
+        const qty = String(row.order_qty_m ?? 0);
         const msg =
             isParent && !isSplitAlready
                 ? t(
                       'confirm_split_two',
-                      `${row.item_name ?? row.order_id} (${row.order_qty_m}m) 을(를) sub-line 2개로 분할합니다. 계속할까요?`,
+                      '{item} ({qty}m) 을(를) sub-line 2개로 분할합니다. 계속할까요?',
+                      { item: itemLabel, qty },
                   )
                 : t(
                       'confirm_split_one',
-                      `${row.item_name ?? row.order_id} (${row.order_qty_m}m) 을(를) 복제하여 sub-line 추가합니다. 계속할까요?`,
+                      '{item} ({qty}m) 을(를) 복제하여 sub-line 추가합니다. 계속할까요?',
+                      { item: itemLabel, qty },
                   );
         if (!window.confirm(msg)) return;
         setPendingSplits((s) => {
@@ -260,16 +266,43 @@ export default function WeeklyPage() {
     const getSubRows = (row: WeeklyTreeRow) => row.__children ?? undefined;
 
     // ─── 행 라벨 (Mac Finder 태그 UX) ───
-    const allOrderIds = useMemo(() => {
-        const ids: string[] = [];
-        for (const p of orderTree) {
-            ids.push(p.order_id);
-            for (const c of p.__children ?? []) ids.push(c.order_id);
+    // 라벨은 getWeeklyOrders 가 동일 쿼리에서 user_row_label 로 임베드 — 별도 클라이언트 쿼리 제거.
+    // 사용자가 인터랙티브하게 라벨을 바꾸면 그 변경분만 로컬 오버레이로 표시 (다음 invalidate 까지)
+    const [labelOverlay, setLabelOverlay] = useState<Record<string, LabelColor | null>>({});
+    const rowLabels = useMemo<Record<string, { color: LabelColor; note: string | null } | undefined>>(() => {
+        const out: Record<string, { color: LabelColor; note: string | null } | undefined> = {};
+        for (const o of orderTree) {
+            const all = [o, ...(o.__children ?? [])];
+            for (const r of all) {
+                const lbl = (r as { user_row_label?: LabelColor | null }).user_row_label;
+                if (lbl) out[r.order_id] = { color: lbl, note: null };
+            }
         }
-        return ids;
-    }, [orderTree]);
-    const rowLabelsQ = useRowLabels('sales_orders', allOrderIds);
-    const rowLabels = rowLabelsQ.data?.success ? rowLabelsQ.data.data : {};
+        // 인터랙션 오버레이로 덮어쓰기
+        for (const [orderId, color] of Object.entries(labelOverlay)) {
+            if (color === null) {
+                delete out[orderId];
+            } else {
+                out[orderId] = { color, note: null };
+            }
+        }
+        return out;
+    }, [orderTree, labelOverlay]);
+
+    // ─── 라벨 컬러 필터 — 선택한 색상만 표시 (자식 행이라도 부모/형제 누구든 라벨 일치하면 부모 행 노출) ───
+    const filteredOrderTree = useMemo(() => {
+        if (!labelFilter || labelFilter === 'all') return orderTree;
+        if (labelFilter === 'none') {
+            return orderTree.filter((p) => {
+                const all = [p, ...(p.__children ?? [])];
+                return all.every((r) => !rowLabels[r.order_id]);
+            });
+        }
+        return orderTree.filter((p) => {
+            const all = [p, ...(p.__children ?? [])];
+            return all.some((r) => rowLabels[r.order_id]?.color === labelFilter);
+        });
+    }, [orderTree, rowLabels, labelFilter]);
 
     // 드롭다운 옵션 (현재 데이터 기준)
     const seasons = useMemo(
@@ -367,6 +400,9 @@ export default function WeeklyPage() {
                                 recordId={row.original.order_id}
                                 current={rowLabels[row.original.order_id]?.color ?? null}
                                 tooltip={t('tooltip_label', 'Set row label color')}
+                                onChanged={(color) =>
+                                    setLabelOverlay((prev) => ({ ...prev, [row.original.order_id]: color }))
+                                }
                             />
                             <Tooltip>
                                 <TooltipTrigger asChild>
@@ -1112,8 +1148,8 @@ export default function WeeklyPage() {
         if (row.sp_display_color) return `row-${row.sp_display_color.toLowerCase()}`;
         // 5순위: 미 인증 발송 빨강 배경
         if (row.shipped_without_std) return 'row-red-soft';
-        // 기본: YELLOW (활성)
-        return 'row-yellow';
+        // 기본: 흰색
+        return '';
     };
 
     // ─── 우클릭 메뉴 ───
@@ -1339,7 +1375,7 @@ export default function WeeklyPage() {
             />
 
             <ErpDataTable
-                data={orderTree}
+                data={filteredOrderTree}
                 columns={visibleAndPinnedColumns as typeof columns}
                 isLoading={isLoading}
                 fitToViewport
@@ -1450,10 +1486,22 @@ export default function WeeklyPage() {
                 getRowClassName={(r) => {
                     const base = getRowClassName(r);
                     const lbl = rowLabels[r.order_id]?.color;
-                    const labelBg = lbl ? ` ${ROW_LABEL_BG[lbl]}` : '';
+                    // 라벨 있을 때는 row-label-bg 클래스 + CSS 변수로 hover 까지 일괄 처리 (sticky 셀 포함)
+                    const labelCls = lbl ? ' row-label-bg' : '';
                     const pendingCls = pendingSplits.has(r.order_id) ? ' opacity-60 animate-pulse' : '';
-                    // 자식 시각화는 좌측 거터의 연결선이 담당 — 행 배경은 기본 유지
-                    return base + labelBg + pendingCls;
+                    return base + labelCls + pendingCls;
+                }}
+                getRowStyle={(r) => {
+                    const lbl = rowLabels[r.order_id]?.color as LabelColor | undefined;
+                    if (!lbl) return undefined;
+                    return {
+                        ['--row-bg' as never]: ROW_LABEL_CSS_BG[lbl],
+                        ['--row-bg-hover' as never]: ROW_LABEL_CSS_BG_HOVER[lbl],
+                    };
+                }}
+                getStickyRowBg={(r) => {
+                    const lbl = rowLabels[r.order_id]?.color as LabelColor | undefined;
+                    return lbl ? ROW_LABEL_CSS_BG[lbl] : undefined;
                 }}
                 pagination="virtual"
                 rowHeight={36}
@@ -1525,6 +1573,22 @@ export default function WeeklyPage() {
                                 </option>
                             ))}
                         </select>
+                        <select
+                            value={labelFilter ?? 'all'}
+                            onChange={(e) => setLabelFilter(e.target.value)}
+                            className="erp-select"
+                            title={t('filter_label', 'Row label color')}
+                        >
+                            <option value="all">{t('filter_label', '라벨 색상')}</option>
+                            <option value="none">{t('filter_label_none', '라벨 없음')}</option>
+                            <option value="red">🔴 {t('label_red', '빨강')}</option>
+                            <option value="orange">🟠 {t('label_orange', '주황')}</option>
+                            <option value="yellow">🟡 {t('label_yellow', '노랑')}</option>
+                            <option value="green">🟢 {t('label_green', '초록')}</option>
+                            <option value="blue">🔵 {t('label_blue', '파랑')}</option>
+                            <option value="purple">🟣 {t('label_purple', '보라')}</option>
+                            <option value="gray">⚫ {t('label_gray', '회색')}</option>
+                        </select>
                         {/* P2: 컬럼 가시성 + 순서 + 커스텀 + 프리셋 */}
                         <WeeklyColumnConfig
                             visibleColumns={visibleColumns}
@@ -1582,6 +1646,36 @@ export default function WeeklyPage() {
                         only: t('filter_only', '단독'),
                         clear: t('filter_clear', '필터 해제'),
                         triggerAria: t('filter_trigger', '필터 / 정렬'),
+                    },
+                    aggregation: {
+                        selectTitle: t('agg_select_title', '집계 방식 선택'),
+                        computePlaceholder: t('agg_compute', '계산'),
+                        groupCommon: t('agg_group_common', '공통'),
+                        groupNumber: t('agg_group_number', '숫자'),
+                        groupDate: t('agg_group_date', '날짜'),
+                        groupBoolean: t('agg_group_boolean', '불리언'),
+                        typeLabels: {
+                            none: t('agg_none', '없음'),
+                            count_all: t('agg_count_all', '전체 개수'),
+                            count_values: t('agg_count_values', '값 있는 개수'),
+                            count_unique: t('agg_count_unique', '중복 제외 개수'),
+                            count_empty: t('agg_count_empty', '빈 셀 개수'),
+                            count_not_empty: t('agg_count_not_empty', '채워진 셀 개수'),
+                            percent_empty: t('agg_percent_empty', '빈 비율 %'),
+                            percent_not_empty: t('agg_percent_not_empty', '채워진 비율 %'),
+                            sum: t('agg_sum', '합계'),
+                            average: t('agg_average', '평균'),
+                            median: t('agg_median', '중앙값'),
+                            min: t('agg_min', '최소'),
+                            max: t('agg_max', '최대'),
+                            range: t('agg_range', '범위(최대-최소)'),
+                            earliest: t('agg_earliest', '최초 날짜'),
+                            latest: t('agg_latest', '최근 날짜'),
+                            date_range_days: t('agg_date_range_days', '날짜 범위(일)'),
+                            checked_count: t('agg_checked_count', '체크 개수'),
+                            unchecked_count: t('agg_unchecked_count', '미체크 개수'),
+                            percent_checked: t('agg_percent_checked', '체크 비율 %'),
+                        },
                     },
                 }}
             />

@@ -48,31 +48,34 @@ export type AggregationType =
 
 export interface AggregationOption {
   type: AggregationType
+  /** i18n key (data_table.agg_<type>) */
+  labelKey: string
+  /** 영문 fallback */
   label: string
   group: 'common' | 'number' | 'date' | 'boolean'
 }
 
 export const AGGREGATION_OPTIONS: AggregationOption[] = [
-  { type: 'none', label: '없음', group: 'common' },
-  { type: 'count_all', label: '전체 개수', group: 'common' },
-  { type: 'count_values', label: '값 있는 개수', group: 'common' },
-  { type: 'count_unique', label: '중복 제외 개수', group: 'common' },
-  { type: 'count_empty', label: '빈 셀 개수', group: 'common' },
-  { type: 'count_not_empty', label: '채워진 셀 개수', group: 'common' },
-  { type: 'percent_empty', label: '빈 비율 %', group: 'common' },
-  { type: 'percent_not_empty', label: '채워진 비율 %', group: 'common' },
-  { type: 'sum', label: '합계', group: 'number' },
-  { type: 'average', label: '평균', group: 'number' },
-  { type: 'median', label: '중앙값', group: 'number' },
-  { type: 'min', label: '최소', group: 'number' },
-  { type: 'max', label: '최대', group: 'number' },
-  { type: 'range', label: '범위(최대-최소)', group: 'number' },
-  { type: 'earliest', label: '최초 날짜', group: 'date' },
-  { type: 'latest', label: '최근 날짜', group: 'date' },
-  { type: 'date_range_days', label: '날짜 범위(일)', group: 'date' },
-  { type: 'checked_count', label: '체크 개수', group: 'boolean' },
-  { type: 'unchecked_count', label: '미체크 개수', group: 'boolean' },
-  { type: 'percent_checked', label: '체크 비율 %', group: 'boolean' },
+  { type: 'none',              labelKey: 'agg_none',              label: '없음',           group: 'common' },
+  { type: 'count_all',         labelKey: 'agg_count_all',         label: '전체 개수',      group: 'common' },
+  { type: 'count_values',      labelKey: 'agg_count_values',      label: '값 있는 개수',   group: 'common' },
+  { type: 'count_unique',      labelKey: 'agg_count_unique',      label: '중복 제외 개수', group: 'common' },
+  { type: 'count_empty',       labelKey: 'agg_count_empty',       label: '빈 셀 개수',     group: 'common' },
+  { type: 'count_not_empty',   labelKey: 'agg_count_not_empty',   label: '채워진 셀 개수', group: 'common' },
+  { type: 'percent_empty',     labelKey: 'agg_percent_empty',     label: '빈 비율 %',      group: 'common' },
+  { type: 'percent_not_empty', labelKey: 'agg_percent_not_empty', label: '채워진 비율 %',  group: 'common' },
+  { type: 'sum',               labelKey: 'agg_sum',               label: '합계',           group: 'number' },
+  { type: 'average',           labelKey: 'agg_average',           label: '평균',           group: 'number' },
+  { type: 'median',            labelKey: 'agg_median',            label: '중앙값',         group: 'number' },
+  { type: 'min',               labelKey: 'agg_min',               label: '최소',           group: 'number' },
+  { type: 'max',               labelKey: 'agg_max',               label: '최대',           group: 'number' },
+  { type: 'range',             labelKey: 'agg_range',             label: '범위(최대-최소)', group: 'number' },
+  { type: 'earliest',          labelKey: 'agg_earliest',          label: '최초 날짜',      group: 'date' },
+  { type: 'latest',            labelKey: 'agg_latest',            label: '최근 날짜',      group: 'date' },
+  { type: 'date_range_days',   labelKey: 'agg_date_range_days',   label: '날짜 범위(일)',  group: 'date' },
+  { type: 'checked_count',     labelKey: 'agg_checked_count',     label: '체크 개수',      group: 'boolean' },
+  { type: 'unchecked_count',   labelKey: 'agg_unchecked_count',   label: '미체크 개수',    group: 'boolean' },
+  { type: 'percent_checked',   labelKey: 'agg_percent_checked',   label: '체크 비율 %',    group: 'boolean' },
 ]
 
 function isEmpty(v: unknown): boolean {

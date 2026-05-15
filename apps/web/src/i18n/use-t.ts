@@ -13,8 +13,8 @@
  *   t('count', 'You have {n} items', { n: 5 })  // 파라미터 보간
  */
 
-import { useLocale, useTranslations as nextUseTranslations } from 'next-intl'
-import { getLocale, getTranslations as nextGetTranslations } from 'next-intl/server'
+import { useTranslations as nextUseTranslations } from 'next-intl'
+import { getTranslations as nextGetTranslations } from 'next-intl/server'
 
 type TParams = Record<string, string | number | Date>
 type TranslationWithHas = {
@@ -35,13 +35,10 @@ export type TFn = (key: string, englishFallback?: string, params?: TParams) => s
 /** 클라이언트 컴포넌트용 — namespace 단위로 t() 함수 반환 */
 export function useT(namespace?: string): TFn {
   // next-intl: 키 누락 시 기본적으로 throw — onError 핸들러가 swallow하지만 결과가 'NS.key' 문자열이 됨
-  const locale = useLocale()
+  // 모든 locale (en 포함) 동일 경로: DB 에서 로드된 messages 우선, 누락 시 코드 fallback
   const tInternal = nextUseTranslations(namespace)
 
   return (key, englishFallback, params) => {
-    if (locale === 'en') {
-      return interpolate(englishFallback ?? key, params)
-    }
     try {
       if ((tInternal as TranslationWithHas).has?.(key) === false) {
         return interpolate(englishFallback ?? key, params)
@@ -61,11 +58,7 @@ export function useT(namespace?: string): TFn {
 
 /** 서버 컴포넌트/액션용 */
 export async function getT(namespace?: string): Promise<TFn> {
-  const locale = await getLocale()
-  if (locale === 'en') {
-    return (key, englishFallback, params) => interpolate(englishFallback ?? key, params)
-  }
-
+  // 모든 locale 동일 — DB 로드 우선, 누락 시 코드 fallback
   const tInternal = await nextGetTranslations(namespace)
 
   return (key, englishFallback, params) => {

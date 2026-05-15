@@ -274,6 +274,28 @@
   .row-gradient-green {
     background: linear-gradient(90deg, rgb(220 252 231 / 0.5) 0%, rgb(254 252 232 / 0.3) 100%);
   }
+
+  /* ─── 행 라벨 컬러 (Mac Finder 태그 UX) — 일반 행 + sticky 셀 + hover ─── */
+  /*
+    원리: 행 컨테이너에 --row-bg / --row-bg-hover CSS 변수 설정.
+    행 자체 배경 + sticky 셀 배경 모두 동일 변수 사용 → hover 시 자식까지 일괄 색 변경.
+    sticky 셀에는 .erp-sticky-cell 클래스 부여 (ErpDataTable 측에서).
+    !important: Tailwind `hover:bg-muted/40` 유틸리티 (utilities 레이어, 더 늦게 로드)를 덮어쓰기 위함.
+  */
+  .row-label-bg {
+    background-color: var(--row-bg) !important;
+    transition: background-color 0.1s ease;
+  }
+  .row-label-bg:hover {
+    background-color: var(--row-bg-hover) !important;
+  }
+  .row-label-bg .erp-sticky-cell {
+    background-color: var(--row-bg) !important;
+    transition: background-color 0.1s ease;
+  }
+  .row-label-bg:hover .erp-sticky-cell {
+    background-color: var(--row-bg-hover) !important;
+  }
 }
 
 /* ─── Form Controls (consistent across ERP) ─── */

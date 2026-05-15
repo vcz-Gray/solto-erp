@@ -120,17 +120,8 @@ export async function getMessages(locale: Locale): Promise<NestedMessages> {
     Date.now() - cached.loadedAt < CACHE_TTL_MS
   if (cached && fresh) return cached.messages
 
-  // locale === 'en'은 DB hit 불필요 — useT/getT가 코드 내 영어 fallback을 그대로 사용.
-  // next-intl은 namespace 자체가 없으면 렌더 중 MISSING_MESSAGE를 로깅하므로
-  // 사용 중인 namespace shell만 제공하고 개별 key는 useT/getT fallback으로 처리한다.
-  if (locale === 'en') {
-    const namespaceShell = Object.fromEntries(
-      INLINE_FALLBACK_NAMESPACES.map((namespace) => [namespace, {}]),
-    ) as NestedMessages
-    cache.set(locale, { version: currentVersion, loadedAt: Date.now(), messages: namespaceShell })
-    return namespaceShell
-  }
-
+  // 모든 locale (en 포함) DB 로드 — i18n_terms 의 해당 locale 컬럼 사용.
+  // en 컬럼이 비어있으면 ko → key 순으로 폴백 (loadFromDb 내부 처리)
   try {
     const flat = await loadFromDb(locale)
     const nested = unflatten(flat)
@@ -141,8 +132,10 @@ export async function getMessages(locale: Locale): Promise<NestedMessages> {
     })
     return nested
   } catch (err) {
-    // DB 장애 시 빈 객체 — useT가 영어 fallback을 사용
-    console.warn(`[i18n] DB load failed for ${locale}, using inline English fallbacks:`, err)
-    return {}
+    console.warn(`[i18n] DB load failed for ${locale}, using inline fallbacks:`, err)
+    // 장애 시: 사용 namespace shell 만이라도 제공 (next-intl MISSING_NAMESPACE 방지)
+    return Object.fromEntries(
+      INLINE_FALLBACK_NAMESPACES.map((ns) => [ns, {}]),
+    ) as NestedMessages
   }
 }
