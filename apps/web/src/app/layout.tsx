@@ -6,6 +6,7 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { Toaster } from 'sonner';
 import { QueryProvider } from '@/components/providers/query-provider';
 import { Analytics } from '@vercel/analytics/next';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 
 export const metadata: Metadata = {
     title: 'Solto ERP',
@@ -23,6 +24,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <NuqsAdapter>
                         <QueryProvider>{children}</QueryProvider>
                         <Analytics />
+                        <SpeedInsights />
                     </NuqsAdapter>
                 </NextIntlClientProvider>
                 <Toaster position="top-right" richColors closeButton />
