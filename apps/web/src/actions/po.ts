@@ -228,6 +228,26 @@ export const getPoFile = createAction(
     },
 );
 
+// PO 번호 → po_file_id 변환 (위클리 PO 셀 클릭 시 라우팅용)
+// po_files.po_number 컬럼은 없음 — parse_result JSONB 에 보관되므로 두 경로 OR 매칭.
+export const lookupPoFileIdByNumber = createAction(
+    { public: true },
+    async (input: { po_number: string }) => {
+        const supabase = getSupabase();
+        const { data, error } = await supabase
+            .from('po_files')
+            .select('po_file_id, parse_result, created_at')
+            .or(
+                `parse_result->>po_number.eq.${input.po_number},parse_result->header->>po_number.eq.${input.po_number}`,
+            )
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+        if (error) throw error;
+        return data?.po_file_id ?? null;
+    },
+);
+
 // ──────────────────────────────────────────────────────────
 // 수동 업로드 — D09 §1.6 POST /api/po/upload
 // ──────────────────────────────────────────────────────────

@@ -43,6 +43,7 @@ import {
 } from '@/components/weekly/weekly-column-config';
 import { saveWeeklyViewState } from '@/actions/weekly-config';
 import { lookupInvoiceIdByNumber } from '@/actions/invoices';
+import { lookupPoFileIdByNumber } from '@/actions/po';
 import { splitOrder } from '@/actions/orders';
 import { Split, Loader2 } from 'lucide-react';
 import { RowLabelButton, ROW_LABEL_CSS_BG, ROW_LABEL_CSS_BG_HOVER } from '@/components/weekly/row-label-popover';
@@ -530,9 +531,32 @@ export default function WeeklyPage() {
                 id: 'po_number',
                 accessorKey: 'po_number',
                 header: t('col_po', 'PO #'),
-                cell: ({ getValue }) => (
-                    <span className="text-xs font-mono">{String(getValue() ?? '')}</span>
-                ),
+                cell: ({ getValue }) => {
+                    const poNo = String(getValue() ?? '')
+                    if (!poNo) return <span className="text-xs text-muted-foreground">-</span>
+                    return (
+                        <button
+                            type="button"
+                            onClick={async (e) => {
+                                e.stopPropagation()
+                                const r = await lookupPoFileIdByNumber({ po_number: poNo })
+                                if (!r.success) {
+                                    toast.error(r.error.message)
+                                    return
+                                }
+                                if (!r.data) {
+                                    toast.error(t('po_not_found', 'PO {n} not found', { n: poNo }))
+                                    return
+                                }
+                                router.push(`/po/parse/${r.data}`)
+                            }}
+                            className="text-xs font-mono text-primary hover:underline"
+                            title={t('open_po_detail', 'Open PO detail')}
+                        >
+                            {poNo}
+                        </button>
+                    )
+                },
                 meta: { label: t('col_po', 'PO #'), width: '170px' },
             },
             {

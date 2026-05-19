@@ -118,7 +118,7 @@ export default function PoPage() {
                 <RowActionButton
                   icon={ExternalLink}
                   tone="primary"
-                  label={t('open_parse', 'Open parse view')}
+                  label={t('open_parse', 'Open AI analysis')}
                   onClick={(e) => {
                     e.stopPropagation()
                     router.push(`/po/parse/${r.po_file_id}`)
@@ -318,7 +318,7 @@ export default function PoPage() {
         onRowDoubleClick={(row) => router.push(`/po/parse/${row.po_file_id}`)}
         contextMenu={[
           {
-            label: t('open_parse', 'Open parse view'),
+            label: t('open_parse', 'Open AI analysis'),
             onClick: (rows) => rows[0] && router.push(`/po/parse/${rows[0].po_file_id}`),
           },
           {

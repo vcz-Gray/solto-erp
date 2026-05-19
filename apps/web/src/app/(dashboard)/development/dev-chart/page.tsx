@@ -146,7 +146,7 @@ export default function DevChartPage() {
                     <p className="text-2xl">📥</p>
                     <p className="font-semibold">MK Comment Inbox (Phase 2 예정)</p>
                     <p className="text-xs max-w-md mx-auto">
-                        Gmail 자동 인입 → AI 파싱 → 개발차트 자동 매칭/반영. 현 단계는 폴백 paste 흐름만
+                        Gmail 자동 인입 → AI 분석 → 개발차트 자동 매칭/반영. 현 단계는 폴백 paste 흐름만
                         사용 가능 — Dev Charts 탭에서 행 클릭 후 사이드 패널의 "MK Comment AI 분석"
                         섹션에 영문 코멘트를 붙여넣으세요. (D06 §3.5 / S06 §6a.3)
                     </p>

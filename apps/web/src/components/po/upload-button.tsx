@@ -141,7 +141,7 @@ export function PoUploadButton() {
             disabled={isLoading}
             className="h-3.5 w-3.5 accent-primary"
           />
-          <span className="whitespace-nowrap">{t('auto_parse', 'Auto AI parse')}</span>
+          <span className="whitespace-nowrap">{t('auto_parse', 'Auto AI analysis')}</span>
         </label>
       </div>
     </div>
