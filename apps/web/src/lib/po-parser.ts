@@ -199,6 +199,7 @@ async function callOpenRouter(input: {
   mimeType: string
   bytes: Uint8Array
   text?: string
+  supplementalText?: string
   templateHint?: { sp_name?: string; sp_key?: string; reason?: string }
 }) {
   const prompt = buildPrompt(input.filename, input.templateHint)
@@ -206,6 +207,13 @@ async function callOpenRouter(input: {
     | { type: 'text'; text: string }
     | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } }
   > = [{ type: 'text', text: prompt }]
+
+  if (input.supplementalText?.trim()) {
+    userContent.push({
+      type: 'text',
+      text: `[EMAIL CONTEXT]\n${input.supplementalText.trim().slice(0, 16000)}`,
+    })
+  }
 
   // 텍스트 소스 우선 (XLSX/CSV 추출 결과)
   if (input.text != null) {
@@ -486,7 +494,7 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
   try {
     const { data: poFile, error: fileError } = await supabase
       .from('po_files')
-      .select('po_file_id, original_filename, file_format, storage_path')
+      .select('po_file_id, original_filename, file_format, storage_path, source_email_id, source_attachment_id')
       .eq('po_file_id', poFileId)
       .single()
     if (fileError || !poFile) throw new Error(`PO file not found: ${poFileId}`)
@@ -528,6 +536,26 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
           ? textFromBytes(bytes, filename)
           : undefined
 
+    let supplementalText: string | undefined
+    if (poFile.source_email_id) {
+      const { data: emailContext } = await supabase
+        .from('email_inbox')
+        .select('subject, from_address, body_text, body_preview')
+        .eq('email_id', poFile.source_email_id)
+        .maybeSingle()
+
+      if (emailContext) {
+        supplementalText = [
+          `Subject: ${emailContext.subject ?? ''}`,
+          `From: ${emailContext.from_address ?? ''}`,
+          '',
+          emailContext.body_text?.trim() || emailContext.body_preview?.trim() || '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      }
+    }
+
     // P1: 템플릿 자동 감지 — LLM에 hint 주입
     const previewText = text ?? new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 4096))
     const detected = detectPoTemplate(previewText, filename, undefined)
@@ -543,6 +571,7 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
       mimeType,
       bytes,
       text,
+      supplementalText,
       templateHint: detected.template
         ? {
             sp_name: detected.template.sp_name,
@@ -564,6 +593,11 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
       parse_confidence: confidence,
       header,
       lines,
+      provenance: {
+        source_email_id: poFile.source_email_id ?? null,
+        source_attachment_id: poFile.source_attachment_id ?? null,
+        email_body_used: Boolean(supplementalText?.trim()),
+      },
       errors: [],
       llm_usage: {
         input_tokens: usage?.input_tokens ?? 0,

@@ -6,10 +6,11 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useQueryState, parseAsString } from 'nuqs'
-import { ErpDataTable, type ErpColumnDef, PageHeader, RowActionButton, DateInput } from '@solto/ui'
+import { ErpDataTable, type ErpColumnDef, PageHeader, RowActionButton, DateInput, Button } from '@solto/ui'
 import { useT } from '@/i18n/use-t'
 import { formatDateTime } from '@solto/shared'
 import { getPoFiles, retryParse, cancelPo, deletePo, type PoFileRow } from '@/actions/po'
@@ -297,6 +298,9 @@ export default function PoPage() {
         title={t('title', 'PO Management')}
         actions={
           <>
+            <Button variant="secondary" asChild>
+              <Link href="/po/inbox">{t('open_mailbox', '메일함 보기')}</Link>
+            </Button>
             <GmailSyncButton />
             <PoUploadButton />
           </>
