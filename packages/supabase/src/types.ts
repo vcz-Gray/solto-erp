@@ -1658,6 +1658,126 @@ export type Database = {
         }
         Relationships: []
       }
+      email_attachments: {
+        Row: {
+          attachment_id: string
+          created_at: string
+          created_po_file_id: string | null
+          email_id: string
+          file_size: number | null
+          filename: string | null
+          gmail_attachment_id: string | null
+          is_po_candidate: boolean
+          mime_type: string | null
+          storage_path: string | null
+          updated_at: string
+        }
+        Insert: {
+          attachment_id?: string
+          created_at?: string
+          created_po_file_id?: string | null
+          email_id: string
+          file_size?: number | null
+          filename?: string | null
+          gmail_attachment_id?: string | null
+          is_po_candidate?: boolean
+          mime_type?: string | null
+          storage_path?: string | null
+          updated_at?: string
+        }
+        Update: {
+          attachment_id?: string
+          created_at?: string
+          created_po_file_id?: string | null
+          email_id?: string
+          file_size?: number | null
+          filename?: string | null
+          gmail_attachment_id?: string | null
+          is_po_candidate?: boolean
+          mime_type?: string | null
+          storage_path?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_attachments_created_po_file_id_fkey"
+            columns: ["created_po_file_id"]
+            isOneToOne: false
+            referencedRelation: "po_files"
+            referencedColumns: ["po_file_id"]
+          },
+          {
+            foreignKeyName: "email_attachments_email_id_fkey"
+            columns: ["email_id"]
+            isOneToOne: false
+            referencedRelation: "email_inbox"
+            referencedColumns: ["email_id"]
+          },
+        ]
+      }
+      email_inbox: {
+        Row: {
+          attachment_count: number
+          body_html: string | null
+          body_preview: string | null
+          body_text: string | null
+          cc_addresses: string[] | null
+          collected_by_user_id: string
+          created_at: string
+          email_id: string
+          from_address: string | null
+          gmail_message_id: string
+          gmail_thread_id: string | null
+          has_attachments: boolean
+          po_candidate: boolean
+          po_candidate_reason: Json
+          received_at: string | null
+          subject: string | null
+          to_addresses: string[] | null
+          updated_at: string
+        }
+        Insert: {
+          attachment_count?: number
+          body_html?: string | null
+          body_preview?: string | null
+          body_text?: string | null
+          cc_addresses?: string[] | null
+          collected_by_user_id: string
+          created_at?: string
+          email_id?: string
+          from_address?: string | null
+          gmail_message_id: string
+          gmail_thread_id?: string | null
+          has_attachments?: boolean
+          po_candidate?: boolean
+          po_candidate_reason?: Json
+          received_at?: string | null
+          subject?: string | null
+          to_addresses?: string[] | null
+          updated_at?: string
+        }
+        Update: {
+          attachment_count?: number
+          body_html?: string | null
+          body_preview?: string | null
+          body_text?: string | null
+          cc_addresses?: string[] | null
+          collected_by_user_id?: string
+          created_at?: string
+          email_id?: string
+          from_address?: string | null
+          gmail_message_id?: string
+          gmail_thread_id?: string | null
+          has_attachments?: boolean
+          po_candidate?: boolean
+          po_candidate_reason?: Json
+          received_at?: string | null
+          subject?: string | null
+          to_addresses?: string[] | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       fabric_detail_sheets: {
         Row: {
           article_name: string
@@ -3184,6 +3304,8 @@ export type Database = {
           processing_log: Json
           received_at: string | null
           sender_email: string | null
+          source_attachment_id: string | null
+          source_email_id: string | null
           source: string
           sp_id: string | null
           status: string | null
@@ -3211,6 +3333,8 @@ export type Database = {
           processing_log?: Json
           received_at?: string | null
           sender_email?: string | null
+          source_attachment_id?: string | null
+          source_email_id?: string | null
           source?: string
           sp_id?: string | null
           status?: string | null
@@ -3238,6 +3362,8 @@ export type Database = {
           processing_log?: Json
           received_at?: string | null
           sender_email?: string | null
+          source_attachment_id?: string | null
+          source_email_id?: string | null
           source?: string
           sp_id?: string | null
           status?: string | null
@@ -3251,6 +3377,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "user_profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "po_files_source_attachment_id_fkey"
+            columns: ["source_attachment_id"]
+            isOneToOne: false
+            referencedRelation: "email_attachments"
+            referencedColumns: ["attachment_id"]
+          },
+          {
+            foreignKeyName: "po_files_source_email_id_fkey"
+            columns: ["source_email_id"]
+            isOneToOne: false
+            referencedRelation: "email_inbox"
+            referencedColumns: ["email_id"]
           },
           {
             foreignKeyName: "po_files_sp_id_fkey"
