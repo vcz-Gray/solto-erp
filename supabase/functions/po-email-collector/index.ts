@@ -80,11 +80,55 @@ function htmlToText(html: string) {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<\/div>/gi, '\n')
+    .replace(/<\/li>/gi, '\n')
+    .replace(/<\/tr>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
-    .replace(/\s+/g, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#39;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/\r/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
     .trim()
+}
+
+function sanitizeEmailHtml(html: string | null) {
+  if (!html?.trim()) return null
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<(iframe|object|embed|form|input|button|textarea|select|link|meta)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(iframe|object|embed|form|input|button|textarea|select|link|meta)[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(['"]).*?\1/gi, '')
+    .replace(/\son[a-z]+\s*=\s*[^\s>]+/gi, '')
+    .replace(/(href|src)\s*=\s*(['"])javascript:[\s\S]*?\2/gi, '$1="#"')
+    .replace(/(href|src)\s*=\s*javascript:[^\s>]+/gi, '$1="#"')
+    .trim()
+}
+
+function buildEmailBlocks(input: { bodyHtml?: string | null; bodyText?: string | null; bodyPreview?: string | null }) {
+  const source = input.bodyHtml ? htmlToText(input.bodyHtml) : input.bodyText?.trim() || input.bodyPreview?.trim() || ''
+  if (!source) return []
+
+  return source
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 200)
+    .map((line) => ({
+      type: /^[-*•]/.test(line)
+        ? 'list_item'
+        : /[:：]$/.test(line) || /^[A-Z0-9\s/&-]{4,}$/.test(line)
+          ? 'heading'
+          : 'paragraph',
+      text: line.replace(/^[-*•]\s*/, ''),
+    }))
 }
 
 function attachmentIsCandidate(filename: string | undefined, mimeType?: string) {
@@ -118,10 +162,14 @@ function extractBodies(payload: GmailMessage['payload']) {
 
   const previewSource = bodyText || htmlToText(bodyHtml)
   const bodyPreview = previewSource.replace(/\s+/g, ' ').trim().slice(0, BODY_PREVIEW_LIMIT)
+  const bodySanitizedHtml = sanitizeEmailHtml(bodyHtml || null)
+  const bodyBlocks = buildEmailBlocks({ bodyHtml: bodySanitizedHtml, bodyText, bodyPreview })
 
   return {
     bodyText: bodyText || null,
     bodyHtml: bodyHtml || null,
+    bodySanitizedHtml,
+    bodyBlocks,
     bodyPreview: bodyPreview || null,
   }
 }
@@ -225,7 +273,7 @@ async function processUser(
     const senderEmail = from.match(/<([^>]+)>/)?.[1] ?? from
     const parts = flattenParts(detail.payload.parts)
     const candidateAttachments = parts.filter((part) => Boolean(part.filename) && attachmentIsCandidate(part.filename, part.mimeType))
-    const { bodyText, bodyHtml, bodyPreview } = extractBodies(detail.payload)
+    const { bodyText, bodyHtml, bodySanitizedHtml, bodyBlocks, bodyPreview } = extractBodies(detail.payload)
     const poCandidate = isPOEmail(subject, from) || candidateAttachments.length > 0
     const receivedAt = detail.internalDate
       ? new Date(Number(detail.internalDate)).toISOString()
@@ -246,6 +294,8 @@ async function processUser(
           cc_addresses: parseAddressList(cc),
           body_text: bodyText,
           body_html: bodyHtml,
+          body_sanitized_html: bodySanitizedHtml,
+          body_blocks: bodyBlocks,
           body_preview: bodyPreview,
           received_at: receivedAt,
           has_attachments: candidateAttachments.length > 0,
@@ -299,7 +349,7 @@ async function processUser(
         }
       }
 
-      await supabase
+      const { error: attachmentUpsertError } = await supabase
         .from('email_attachments')
         .upsert(
           {
@@ -313,6 +363,10 @@ async function processUser(
           },
           { onConflict: 'email_id,gmail_attachment_id' },
         )
+
+      if (attachmentUpsertError) {
+        throw new Error(`email_attachments upsert failed for ${detail.id}/${part.filename ?? 'attachment'}: ${attachmentUpsertError.message}`)
+      }
     }
   }
 

@@ -18,6 +18,8 @@ import { getParseResult, retryParse, confirmPoToWeekly, type ConfirmLine } from 
 import { PoViewer } from '@/components/po/parse/po-viewer';
 import { LineCard, type ParseLineState } from '@/components/po/parse/line-card';
 import { createClient as createBrowserSupabaseClient } from '@solto/supabase/client';
+import { getInboxEmailDetail } from '@/actions/email-inbox';
+import { EmailPreviewWorkspace } from '@/components/po/email-preview-workspace';
 
 interface ParseHeader {
     sp_id: string | null;
@@ -54,6 +56,17 @@ export default function PoParsePage() {
             const data = q.state.data as { status: string } | undefined;
             return data && (data.status === 'PARSING' || data.status === 'PENDING') ? 2000 : false;
         },
+    });
+
+    const { data: emailDetail } = useQuery({
+        queryKey: ['po-email-detail', file?.source_email_id],
+        queryFn: async () => {
+            if (!file?.source_email_id) return null;
+            const result = await getInboxEmailDetail({ email_id: file.source_email_id });
+            if (!result.success) throw new Error(result.error.message);
+            return result.data;
+        },
+        enabled: Boolean(file?.source_email_id),
     });
 
     // Realtime parse_progress
@@ -271,14 +284,18 @@ export default function PoParsePage() {
                 </div>
             </div>
 
-            {/* 본문 — 좌/우 분할 */}
-            <div className="grid min-h-0 grid-cols-2 overflow-hidden">
+            {/* 본문 — 미리보기 + 파싱 결과 */}
+            <div className="grid min-h-0 grid-cols-[minmax(0,1.2fr)_minmax(420px,1fr)] overflow-hidden">
                 <div className="min-h-0 overflow-hidden border-r">
-                    <PoViewer
-                        storagePath={file.storage_path}
-                        format={file.file_format}
-                        filename={file.original_filename}
-                    />
+                    {emailDetail ? (
+                        <EmailPreviewWorkspace email={emailDetail} activeAttachmentId={file.source_attachment_id ?? null} />
+                    ) : (
+                        <PoViewer
+                            storagePath={file.storage_path}
+                            format={file.file_format}
+                            filename={file.original_filename}
+                        />
+                    )}
                 </div>
 
                 <div className="min-h-0 overflow-y-auto p-4 space-y-4">

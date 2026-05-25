@@ -544,15 +544,53 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
         .eq('email_id', poFile.source_email_id)
         .maybeSingle()
 
-      if (emailContext) {
+      const attachmentContextParts: string[] = []
+      const { data: relatedAttachments } = await supabase
+        .from('email_attachments')
+        .select('attachment_id, filename, storage_path, mime_type')
+        .eq('email_id', poFile.source_email_id)
+        .neq('attachment_id', poFile.source_attachment_id ?? '')
+        .order('created_at', { ascending: true })
+
+      for (const attachment of relatedAttachments ?? []) {
+        if (!attachment.storage_path) continue
+        try {
+          const { data: siblingBlob, error: siblingError } = await supabase.storage
+            .from(STORAGE_BUCKET)
+            .download(attachment.storage_path)
+          if (siblingError || !siblingBlob) continue
+          const siblingBytes = new Uint8Array(await siblingBlob.arrayBuffer())
+          const siblingFormat = attachment.filename ? attachment.filename.toLowerCase().split('.').pop() ?? '' : ''
+          const siblingText =
+            siblingFormat === 'xls' || siblingFormat === 'xlsx' || siblingFormat === 'xlsm' || siblingFormat === 'csv'
+              ? spreadsheetText(siblingBytes, attachment.filename ?? 'attachment')
+              : /text|csv|xml|html|json/i.test(attachment.mime_type ?? '') || siblingFormat === 'txt'
+                ? textFromBytes(siblingBytes, attachment.filename ?? 'attachment')
+                : undefined
+          if (siblingText?.trim()) {
+            attachmentContextParts.push(`[ATTACHMENT: ${attachment.filename ?? attachment.attachment_id}]\n${siblingText.trim().slice(0, 6000)}`)
+          }
+        } catch {
+          // ignore sibling extraction failures
+        }
+      }
+
+      if (emailContext || attachmentContextParts.length > 0) {
         supplementalText = [
-          `Subject: ${emailContext.subject ?? ''}`,
-          `From: ${emailContext.from_address ?? ''}`,
-          '',
-          emailContext.body_text?.trim() || emailContext.body_preview?.trim() || '',
+          emailContext
+            ? [
+                `Subject: ${emailContext.subject ?? ''}`,
+                `From: ${emailContext.from_address ?? ''}`,
+                '',
+                emailContext.body_text?.trim() || emailContext.body_preview?.trim() || '',
+              ]
+                .filter(Boolean)
+                .join('\n')
+            : '',
+          ...attachmentContextParts,
         ]
           .filter(Boolean)
-          .join('\n')
+          .join('\n\n')
       }
     }
 
