@@ -34,7 +34,11 @@ export function PoViewer({
     const [activeSheet, setActiveSheet] = useState<number>(0);
     const [sheetLoading, setSheetLoading] = useState(false);
     const [sheetError, setSheetError] = useState<string | null>(null);
+    const [textPreview, setTextPreview] = useState<string>('');
+    const [textLoading, setTextLoading] = useState(false);
+    const [textError, setTextError] = useState<string | null>(null);
     const isSheet = ['XLS', 'XLSX', 'CSV'].includes(format);
+    const isText = format === 'EMAIL';
 
     const { data: url } = useQuery({
         queryKey: ['po-file-url', storagePath],
@@ -82,6 +86,33 @@ export function PoViewer({
             cancelled = true;
         };
     }, [url, isSheet]);
+
+    useEffect(() => {
+        if (!url || !isText) return;
+        let cancelled = false;
+        setTextLoading(true);
+        setTextError(null);
+        setTextPreview('');
+        (async () => {
+            try {
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const text = await res.text();
+                if (!cancelled) {
+                    setTextPreview(text);
+                }
+            } catch (e) {
+                if (!cancelled) {
+                    setTextError(e instanceof Error ? e.message : String(e));
+                }
+            } finally {
+                if (!cancelled) setTextLoading(false);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [url, isText]);
 
     const activeHtml = useMemo(() => sheets[activeSheet]?.html ?? '', [sheets, activeSheet]);
 
@@ -172,6 +203,28 @@ export function PoViewer({
                                 />
                             )}
                         </div>
+                    </div>
+                ) : isText ? (
+                    <div className="h-full overflow-auto bg-background p-4">
+                        {textLoading ? (
+                            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                {t('loading_file', 'Loading file...')}
+                            </div>
+                        ) : textError ? (
+                            <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-sm">
+                                <p className="text-muted-foreground">
+                                    {t('viewer_failed', 'Preview failed. Download the file instead.')}
+                                </p>
+                                <p className="max-w-md truncate font-mono text-xs text-danger">
+                                    {textError}
+                                </p>
+                            </div>
+                        ) : (
+                            <pre className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground font-mono">
+                                {textPreview}
+                            </pre>
+                        )}
                     </div>
                 ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-sm">
