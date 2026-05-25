@@ -40,6 +40,9 @@ export function GmailSyncButton() {
       else toast.success(t('sync_done', `Imported ${n} PO email(s).`))
       qc.invalidateQueries({ queryKey: ['po-files'] })
       qc.invalidateQueries({ queryKey: ['po-counts'] })
+      qc.invalidateQueries({ queryKey: ['po-inbox'] })
+      qc.invalidateQueries({ queryKey: ['po-email-detail'] })
+      qc.invalidateQueries({ queryKey: ['po-inbox-detail'] })
     },
     onError: (e: Error) => toast.error(e.message),
   })

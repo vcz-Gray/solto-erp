@@ -4,6 +4,12 @@ import { revalidatePath } from 'next/cache';
 import { createAction } from '@/lib/action-wrapper';
 import { createServiceRoleClient } from '@solto/supabase/admin';
 import { processPoFile } from '@/lib/po-parser';
+import {
+    buildBodyDraftContent,
+    buildBodyDraftFilename,
+    detectFormat,
+    ensureEmailAttachmentPreview,
+} from '@/lib/po-email-preview';
 
 const STORAGE_BUCKET = 'po-files';
 const PO_ROLES = ['admin', 'executive', 'mk_order', 'coach_order'];
@@ -15,12 +21,19 @@ type JsonRecord = Record<string, unknown>;
 
 export interface InboxAttachmentRow {
     attachment_id: string;
+    email_id: string;
     filename: string | null;
     mime_type: string | null;
     file_size: number | null;
     storage_path: string | null;
     is_po_candidate: boolean;
     created_po_file_id: string | null;
+    preview_status: 'PENDING' | 'READY' | 'FAILED';
+    preview_kind: 'html' | 'text' | 'image' | null;
+    preview_storage_path: string | null;
+    preview_text: string | null;
+    preview_error: string | null;
+    preview_generated_at: string | null;
 }
 
 export interface InboxEmailRow {
@@ -45,6 +58,8 @@ export interface InboxEmailDetail extends InboxEmailRow {
     cc_addresses: string[];
     body_text: string | null;
     body_html: string | null;
+    body_sanitized_html: string | null;
+    body_blocks: Array<{ type: string; text: string }>;
     attachments: InboxAttachmentRow[];
     linked_po_files: Array<{
         po_file_id: string;
@@ -55,17 +70,6 @@ export interface InboxEmailDetail extends InboxEmailRow {
     }>;
 }
 
-function detectFormat(filename: string): string {
-    const ext = filename.toLowerCase().split('.').pop() ?? '';
-    if (ext === 'pdf') return 'PDF';
-    if (ext === 'xls') return 'XLS';
-    if (ext === 'xlsx' || ext === 'xlsm') return 'XLSX';
-    if (ext === 'csv') return 'CSV';
-    if (ext === 'eml') return 'EMAIL';
-    if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return 'IMG';
-    return ext.toUpperCase() || 'UNKNOWN';
-}
-
 function sanitizeFilename(filename: string) {
     return filename.replace(/[^\w.-]/g, '_');
 }
@@ -74,33 +78,6 @@ function attachmentIsPoCandidate(filename: string | null | undefined, mimeType?:
     const ext = (filename?.toLowerCase().split('.').pop() ?? '').trim();
     if (PO_ATTACHMENT_EXTS.has(ext)) return true;
     return Boolean(mimeType && /pdf|sheet|excel|csv|image\//i.test(mimeType));
-}
-
-function buildBodyDraftFilename(subject?: string | null) {
-    const base = sanitizeFilename((subject ?? 'email-body').slice(0, 80)).replace(/_+/g, '_');
-    return `${base || 'email-body'}.eml`;
-}
-
-function buildBodyDraftContent(email: {
-    subject?: string | null;
-    from_address?: string | null;
-    to_addresses?: string[] | null;
-    cc_addresses?: string[] | null;
-    received_at?: string | null;
-    body_text?: string | null;
-    body_preview?: string | null;
-}) {
-    const lines = [
-        `Subject: ${email.subject ?? ''}`,
-        `From: ${email.from_address ?? ''}`,
-        `To: ${(email.to_addresses ?? []).join(', ')}`,
-        `CC: ${(email.cc_addresses ?? []).join(', ')}`,
-        `Received At: ${email.received_at ?? ''}`,
-        '',
-        'Body:',
-        email.body_text?.trim() || email.body_preview?.trim() || '(empty body)',
-    ];
-    return lines.join('\n');
 }
 
 function extractPoNumberCandidate(text: string | null | undefined) {
@@ -312,7 +289,9 @@ async function loadInboxEmailDetailData(email_id: string) {
 
     const { data: attachments, error: attachmentsError } = await supabase
         .from('email_attachments')
-        .select('attachment_id, filename, mime_type, file_size, storage_path, is_po_candidate, created_po_file_id')
+        .select(
+            'attachment_id, email_id, filename, mime_type, file_size, storage_path, is_po_candidate, created_po_file_id, preview_status, preview_kind, preview_storage_path, preview_text, preview_error, preview_generated_at',
+        )
         .eq('email_id', email_id)
         .order('created_at', { ascending: true });
     if (attachmentsError) throw attachmentsError;
@@ -324,7 +303,9 @@ async function loadInboxEmailDetailData(email_id: string) {
         .order('created_at', { ascending: false });
     if (linkedPoFilesError) throw linkedPoFilesError;
 
-    const attachmentDraftCount = (attachments ?? []).filter((row) => row.created_po_file_id).length;
+    const attachmentRows = (attachments ?? []) as unknown as InboxAttachmentRow[];
+    const attachmentDraftCount = attachmentRows.filter((row) => row.created_po_file_id).length;
+    const typedEmail = email as typeof email & { body_sanitized_html?: string | null; body_blocks?: unknown };
     const detail: InboxEmailDetail = {
         email_id: email.email_id,
         gmail_message_id: email.gmail_message_id,
@@ -344,7 +325,11 @@ async function loadInboxEmailDetailData(email_id: string) {
         cc_addresses: (email.cc_addresses as string[] | null) ?? [],
         body_text: email.body_text,
         body_html: email.body_html,
-        attachments: ((attachments ?? []) as InboxAttachmentRow[]),
+        body_sanitized_html: typedEmail.body_sanitized_html ?? null,
+        body_blocks: Array.isArray(typedEmail.body_blocks)
+            ? (typedEmail.body_blocks as Array<{ type: string; text: string }>)
+            : [],
+        attachments: attachmentRows,
         linked_po_files: ((linkedPoFiles ?? []) as InboxEmailDetail['linked_po_files']),
     };
 
@@ -356,6 +341,42 @@ export const getInboxEmailDetail = createAction(
     async (input: { email_id: string }) => {
         const { detail } = await loadInboxEmailDetailData(input.email_id);
         return detail;
+    },
+);
+
+export const ensureInboxAttachmentPreview = createAction(
+    { requiredRoles: PO_ROLES },
+    async (input: { attachment_id: string }) => {
+        const supabase = getSupabase();
+        return await ensureEmailAttachmentPreview(supabase, input.attachment_id);
+    },
+);
+
+export const getPreviewTabPreference = createAction(
+    { requiredRoles: PO_ROLES },
+    async (_input: Record<string, never>, ctx) => {
+        const supabase = getSupabase();
+        const { data } = await (supabase as any)
+            .from('po_user_preview_preferences')
+            .select('preview_tab')
+            .eq('user_id', ctx.userId)
+            .maybeSingle();
+        return { preview_tab: data?.preview_tab === 'raw' ? 'raw' : 'clean' };
+    },
+);
+
+export const setPreviewTabPreference = createAction(
+    { requiredRoles: PO_ROLES },
+    async (input: { preview_tab: 'clean' | 'raw' }, ctx) => {
+        const supabase = getSupabase();
+        await (supabase as any).from('po_user_preview_preferences').upsert(
+            {
+                user_id: ctx.userId,
+                preview_tab: input.preview_tab,
+            } as never,
+            { onConflict: 'user_id' },
+        );
+        return { preview_tab: input.preview_tab };
     },
 );
 
@@ -380,70 +401,62 @@ export const createPoDraftFromEmail = createAction(
 
         const created_po_file_ids: string[] = [];
         const reused_po_file_ids: string[] = [];
+        const candidateAttachments = email.attachments.filter(
+            (attachment) => attachment.storage_path && attachmentIsPoCandidate(attachment.filename, attachment.mime_type),
+        );
 
-        for (const attachment of email.attachments) {
-            if (!attachment.storage_path || !attachmentIsPoCandidate(attachment.filename, attachment.mime_type)) {
-                continue;
-            }
+        const { data: existingDraft } = await supabase
+            .from('po_files')
+            .select('po_file_id')
+            .eq('source_email_id', email.email_id)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
 
-            if (attachment.created_po_file_id) {
-                reused_po_file_ids.push(attachment.created_po_file_id);
-                continue;
-            }
-
-            const { data: existingPoFile } = await supabase
-                .from('po_files')
-                .select('po_file_id')
-                .eq('source_attachment_id', attachment.attachment_id)
-                .maybeSingle();
-            if (existingPoFile?.po_file_id) {
-                reused_po_file_ids.push(existingPoFile.po_file_id);
+        if (existingDraft?.po_file_id) {
+            reused_po_file_ids.push(existingDraft.po_file_id);
+            if (candidateAttachments.length > 0) {
                 await supabase
                     .from('email_attachments')
-                    .update({ created_po_file_id: existingPoFile.po_file_id } as never)
-                    .eq('attachment_id', attachment.attachment_id);
-                continue;
+                    .update({ created_po_file_id: existingDraft.po_file_id } as never)
+                    .eq('email_id', email.email_id)
+                    .in(
+                        'attachment_id',
+                        candidateAttachments.map((attachment) => attachment.attachment_id),
+                    );
             }
+        } else {
+            const primaryAttachment = candidateAttachments[0] ?? null;
+            let poFileId: string;
 
-            const { data: blob, error: downloadError } = await supabase.storage.from(STORAGE_BUCKET).download(attachment.storage_path);
-            if (downloadError || !blob) {
-                throw new Error(`Failed to download attachment ${attachment.filename ?? attachment.attachment_id}`);
-            }
+            if (primaryAttachment?.storage_path) {
+                const { data: blob, error: downloadError } = await supabase.storage
+                    .from(STORAGE_BUCKET)
+                    .download(primaryAttachment.storage_path);
+                if (downloadError || !blob) {
+                    throw new Error(
+                        `Failed to download attachment ${primaryAttachment.filename ?? primaryAttachment.attachment_id}`,
+                    );
+                }
 
-            const poFileId = await createDraftPoFile({
-                originalFilename: attachment.filename ?? `attachment-${attachment.attachment_id}`,
-                fileFormat: detectFormat(attachment.filename ?? `attachment-${attachment.attachment_id}`),
-                mimeType: attachment.mime_type ?? blob.type ?? 'application/octet-stream',
-                bytes: new Uint8Array(await blob.arrayBuffer()),
-                sourceEmailId: email.email_id,
-                sourceAttachmentId: attachment.attachment_id,
-                collectedByUserId,
-                gmailMessageId: email.gmail_message_id,
-                senderEmail: email.from_address,
-                receivedAt: email.received_at,
-            });
-
-            await supabase
-                .from('email_attachments')
-                .update({ created_po_file_id: poFileId } as never)
-                .eq('attachment_id', attachment.attachment_id);
-            created_po_file_ids.push(poFileId);
-        }
-
-        const bodyText = email.body_text?.trim() || email.body_preview?.trim() || '';
-        if (bodyText.length > 0) {
-            const { data: existingBodyPoFile } = await supabase
-                .from('po_files')
-                .select('po_file_id')
-                .eq('source_email_id', email.email_id)
-                .is('source_attachment_id', null)
-                .eq('file_format', 'EMAIL')
-                .maybeSingle();
-
-            if (existingBodyPoFile?.po_file_id) {
-                reused_po_file_ids.push(existingBodyPoFile.po_file_id);
+                poFileId = await createDraftPoFile({
+                    originalFilename: primaryAttachment.filename ?? `attachment-${primaryAttachment.attachment_id}`,
+                    fileFormat: detectFormat(primaryAttachment.filename ?? `attachment-${primaryAttachment.attachment_id}`),
+                    mimeType: primaryAttachment.mime_type ?? blob.type ?? 'application/octet-stream',
+                    bytes: new Uint8Array(await blob.arrayBuffer()),
+                    sourceEmailId: email.email_id,
+                    sourceAttachmentId: primaryAttachment.attachment_id,
+                    collectedByUserId,
+                    gmailMessageId: email.gmail_message_id,
+                    senderEmail: email.from_address,
+                    receivedAt: email.received_at,
+                });
             } else {
-                const bodyDraftId = await createDraftPoFile({
+                const bodyText = email.body_text?.trim() || email.body_preview?.trim() || '';
+                if (!bodyText) {
+                    throw new Error('No email body or candidate attachments available for draft creation');
+                }
+                poFileId = await createDraftPoFile({
                     originalFilename: buildBodyDraftFilename(email.subject),
                     fileFormat: 'EMAIL',
                     mimeType: 'message/rfc822',
@@ -466,8 +479,20 @@ export const createPoDraftFromEmail = createAction(
                     senderEmail: email.from_address,
                     receivedAt: email.received_at,
                 });
-                created_po_file_ids.push(bodyDraftId);
             }
+
+            if (candidateAttachments.length > 0) {
+                await supabase
+                    .from('email_attachments')
+                    .update({ created_po_file_id: poFileId } as never)
+                    .eq('email_id', email.email_id)
+                    .in(
+                        'attachment_id',
+                        candidateAttachments.map((attachment) => attachment.attachment_id),
+                    );
+            }
+
+            created_po_file_ids.push(poFileId);
         }
 
         revalidatePath('/po');
