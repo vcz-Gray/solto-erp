@@ -601,7 +601,7 @@ export const getParseResult = createAction(
         const { data, error } = await supabase
             .from('po_files')
             .select(
-                'po_file_id, status, parse_method, parse_confidence, parse_result, sp_id, brand, original_filename, file_format, storage_path, error_message',
+                'po_file_id, status, parse_method, parse_confidence, parse_result, sp_id, brand, original_filename, file_format, storage_path, error_message, source_email_id, source_attachment_id',
             )
             .eq('po_file_id', input.po_file_id)
             .single();

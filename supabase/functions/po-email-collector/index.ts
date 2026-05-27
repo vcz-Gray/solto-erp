@@ -1,18 +1,8 @@
-// po-email-collector — 사용자별 Gmail 받은편지함에서 PO 첨부 자동 수집
+// po-email-collector — Gmail mailbox ingestion for PO draft intake
 //
-// 입력: { user_id?: string }
-//   - user_id 지정 → 해당 사용자만 (수동 트리거)
-//   - 미지정 → is_active=true 모든 user_gmail_credentials 순회 (cron)
-//
-// 처리:
-//   1. get_decrypted_gmail_tokens RPC로 토큰 복호화
-//   2. 만료 임박 시 refresh
-//   3. Gmail 검색 (q: 'has:attachment newer_than:7d {user.sync_query}')
-//   4. PO 키워드/발신자 매칭 → 첨부 추출
-//   5. Storage 'po-files' 업로드 → po_files INSERT (status=PENDING)
-//   6. 중복: (collected_by_user_id + gmail_message_id) UNIQUE
-//   7. po_files 생성 후 즉시 po-llm-parser 트리거 (fire-and-forget)
-//   8. mark_user_gmail_synced로 마지막 동기화 시각 기록
+// Input: { user_id?: string }
+//   - user_id set  -> sync one user (manual trigger)
+//   - omitted       -> sync every active user_gmail_credentials row (cron)
 
 // @deno-types="https://esm.sh/@supabase/supabase-js@2.45.4/dist/module/index.d.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
@@ -22,6 +12,8 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+const STORAGE_BUCKET = 'po-files'
+const BODY_PREVIEW_LIMIT = 220
 const PO_SUBJECT_PATTERNS = [
   /purchase\s*order/i,
   /\bPO\b/i,
@@ -37,62 +29,153 @@ const PO_SENDER_DOMAINS = [
   /@capri\.com$/i,
   /@kateandco\.com$/i,
 ]
-const PO_FILE_EXTS = ['.pdf', '.xls', '.xlsx', '.xlsm', '.csv', '.jpg', '.jpeg', '.png']
+const PO_FILE_EXTS = ['.pdf', '.xls', '.xlsx', '.xlsm', '.csv', '.jpg', '.jpeg', '.png', '.webp']
 
 interface GmailHeader { name: string; value: string }
 interface GmailPart {
-  filename?: string
+  partId?: string
   mimeType?: string
+  filename?: string
   body?: { attachmentId?: string; size?: number; data?: string }
   parts?: GmailPart[]
 }
 interface GmailMessage {
   id: string
   threadId: string
-  payload: { headers: GmailHeader[]; parts?: GmailPart[]; body?: GmailPart['body'] }
+  payload: { headers: GmailHeader[]; mimeType?: string; parts?: GmailPart[]; body?: GmailPart['body'] }
   internalDate?: string
 }
 
-function detectFormat(filename: string): string {
-  const ext = filename.toLowerCase().split('.').pop() ?? ''
-  if (ext === 'pdf') return 'PDF'
-  if (ext === 'xls') return 'XLS'
-  if (ext === 'xlsx' || ext === 'xlsm') return 'XLSX'
-  if (ext === 'csv') return 'CSV'
-  if (ext === 'eml') return 'EMAIL'
-  if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return 'IMG'
-  return ext.toUpperCase() || 'UNKNOWN'
+function decodeBase64UrlToString(s: string): string {
+  return new TextDecoder('utf-8', { fatal: false }).decode(decodeBase64Url(s))
 }
 
-function isPOEmail(subject: string, from: string): boolean {
-  return (
-    PO_SUBJECT_PATTERNS.some((p) => p.test(subject)) ||
-    PO_SENDER_DOMAINS.some((p) => p.test(from))
-  )
-}
-
-function isPOAttachment(filename: string): boolean {
-  const lower = filename.toLowerCase()
-  return PO_FILE_EXTS.some((ext) => lower.endsWith(ext))
+function decodeBase64Url(s: string): Uint8Array {
+  const padded = s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')
+  return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0))
 }
 
 function flattenParts(parts: GmailPart[] | undefined): GmailPart[] {
   if (!parts) return []
   const out: GmailPart[] = []
-  for (const p of parts) {
-    out.push(p)
-    if (p.parts) out.push(...flattenParts(p.parts))
+  for (const part of parts) {
+    out.push(part)
+    if (part.parts) out.push(...flattenParts(part.parts))
   }
   return out
 }
 
-function decodeBase64Url(s: string): Uint8Array {
-  const base64 = s.replace(/-/g, '+').replace(/_/g, '/')
-  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+function getHeader(headers: GmailHeader[], name: string) {
+  return headers.find((header) => header.name.toLowerCase() === name.toLowerCase())?.value ?? ''
+}
+
+function parseAddressList(value: string): string[] {
+  return value
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+}
+
+function htmlToText(html: string) {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<\/div>/gi, '\n')
+    .replace(/<\/li>/gi, '\n')
+    .replace(/<\/tr>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#39;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/\r/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim()
+}
+
+function sanitizeEmailHtml(html: string | null) {
+  if (!html?.trim()) return null
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<(iframe|object|embed|form|input|button|textarea|select|link|meta)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(iframe|object|embed|form|input|button|textarea|select|link|meta)[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(['"]).*?\1/gi, '')
+    .replace(/\son[a-z]+\s*=\s*[^\s>]+/gi, '')
+    .replace(/(href|src)\s*=\s*(['"])javascript:[\s\S]*?\2/gi, '$1="#"')
+    .replace(/(href|src)\s*=\s*javascript:[^\s>]+/gi, '$1="#"')
+    .trim()
+}
+
+function buildEmailBlocks(input: { bodyHtml?: string | null; bodyText?: string | null; bodyPreview?: string | null }) {
+  const source = input.bodyHtml ? htmlToText(input.bodyHtml) : input.bodyText?.trim() || input.bodyPreview?.trim() || ''
+  if (!source) return []
+
+  return source
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 200)
+    .map((line) => ({
+      type: /^[-*•]/.test(line)
+        ? 'list_item'
+        : /[:：]$/.test(line) || /^[A-Z0-9\s/&-]{4,}$/.test(line)
+          ? 'heading'
+          : 'paragraph',
+      text: line.replace(/^[-*•]\s*/, ''),
+    }))
+}
+
+function attachmentIsCandidate(filename: string | undefined, mimeType?: string) {
+  const lower = filename?.toLowerCase() ?? ''
+  if (PO_FILE_EXTS.some((ext) => lower.endsWith(ext))) return true
+  return Boolean(mimeType && /pdf|sheet|excel|csv|image\//i.test(mimeType))
+}
+
+function isPOEmail(subject: string, from: string) {
+  return PO_SUBJECT_PATTERNS.some((pattern) => pattern.test(subject)) || PO_SENDER_DOMAINS.some((pattern) => pattern.test(from))
+}
+
+function extractBodies(payload: GmailMessage['payload']) {
+  const parts = flattenParts(payload.parts)
+  let bodyText = ''
+  let bodyHtml = ''
+
+  for (const part of parts) {
+    if (!part.body?.data) continue
+    if (part.mimeType === 'text/plain' && part.body.data.length > bodyText.length) {
+      bodyText = decodeBase64UrlToString(part.body.data)
+    }
+    if (part.mimeType === 'text/html' && part.body.data.length > bodyHtml.length) {
+      bodyHtml = decodeBase64UrlToString(part.body.data)
+    }
+  }
+
+  if (!bodyText && payload.body?.data && !payload.parts?.length) {
+    bodyText = decodeBase64UrlToString(payload.body.data)
+  }
+
+  const previewSource = bodyText || htmlToText(bodyHtml)
+  const bodyPreview = previewSource.replace(/\s+/g, ' ').trim().slice(0, BODY_PREVIEW_LIMIT)
+  const bodySanitizedHtml = sanitizeEmailHtml(bodyHtml || null)
+  const bodyBlocks = buildEmailBlocks({ bodyHtml: bodySanitizedHtml, bodyText, bodyPreview })
+
+  return {
+    bodyText: bodyText || null,
+    bodyHtml: bodyHtml || null,
+    bodySanitizedHtml,
+    bodyBlocks,
+    bodyPreview: bodyPreview || null,
+  }
 }
 
 async function refreshAccessToken(refreshToken: string, clientId: string, clientSecret: string) {
-  const r = await fetch('https://oauth2.googleapis.com/token', {
+  const response = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -102,24 +185,41 @@ async function refreshAccessToken(refreshToken: string, clientId: string, client
       grant_type: 'refresh_token',
     }),
   })
-  if (!r.ok) throw new Error(`refresh_token failed: ${r.status}`)
-  return r.json() as Promise<{ access_token: string; expires_in: number }>
+  if (!response.ok) throw new Error(`refresh_token failed: ${response.status}`)
+  return response.json() as Promise<{ access_token: string; expires_in: number }>
 }
 
-async function processUser(supabase: ReturnType<typeof createClient>, encKey: string, userId: string, clientId: string, clientSecret: string) {
-  // 토큰 복호화
-  const { data: tokenRows, error: tokenErr } = await supabase.rpc('get_decrypted_gmail_tokens', {
+async function fetchAttachmentBytes(accessToken: string, messageId: string, attachmentId: string) {
+  const response = await fetch(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/attachments/${attachmentId}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  )
+  if (!response.ok) throw new Error(`attachment fetch failed: ${response.status}`)
+  const payload = (await response.json()) as { data?: string }
+  if (!payload.data) throw new Error('attachment payload missing data')
+  return decodeBase64Url(payload.data)
+}
+
+async function processUser(
+  supabase: ReturnType<typeof createClient>,
+  encKey: string,
+  userId: string,
+  clientId: string,
+  clientSecret: string,
+) {
+  const { data: tokenRows, error: tokenError } = await supabase.rpc('get_decrypted_gmail_tokens', {
     p_user_id: userId,
     p_key: encKey,
   })
-  if (tokenErr || !tokenRows || (tokenRows as unknown[]).length === 0) {
+  if (tokenError || !tokenRows || (tokenRows as unknown[]).length === 0) {
     return { ok: false, reason: 'no_credentials' }
   }
-  const row = (tokenRows as { gmail_email: string; access_token: string; refresh_token: string; expires_at: string }[])[0]
-  let accessToken = row.access_token
-  if (new Date(row.expires_at).getTime() - Date.now() < 60_000) {
+
+  const tokenRow = (tokenRows as { access_token: string; refresh_token: string; expires_at: string }[])[0]
+  let accessToken = tokenRow.access_token
+  if (new Date(tokenRow.expires_at).getTime() - Date.now() < 60_000) {
     try {
-      const fresh = await refreshAccessToken(row.refresh_token, clientId, clientSecret)
+      const fresh = await refreshAccessToken(tokenRow.refresh_token, clientId, clientSecret)
       accessToken = fresh.access_token
       await supabase.rpc('update_user_gmail_access_token', {
         p_user_id: userId,
@@ -127,119 +227,151 @@ async function processUser(supabase: ReturnType<typeof createClient>, encKey: st
         p_expires_at: new Date(Date.now() + fresh.expires_in * 1000).toISOString(),
         p_key: encKey,
       })
-    } catch (e) {
-      await supabase.rpc('mark_user_gmail_failed', { p_user_id: userId, p_error: String(e) })
+    } catch (error) {
+      await supabase.rpc('mark_user_gmail_failed', { p_user_id: userId, p_error: String(error) })
       return { ok: false, reason: 'refresh_failed' }
     }
   }
 
-  // Gmail 검색 — 7일 이내, 첨부 있는 메일
-  const query = 'has:attachment newer_than:7d'
-  const listResp = await fetch(
-    `https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(query)}&maxResults=30`,
+  const { data: gmailConfig } = await supabase
+    .from('user_gmail_credentials')
+    .select('sync_query')
+    .eq('user_id', userId)
+    .maybeSingle()
+
+  const syncQuery = typeof gmailConfig?.sync_query === 'string' ? gmailConfig.sync_query.trim() : ''
+  const query = ['newer_than:7d', syncQuery].filter(Boolean).join(' ')
+
+  const listResponse = await fetch(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(query)}&maxResults=50`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   )
-  if (!listResp.ok) {
-    const err = `list ${listResp.status}`
-    await supabase.rpc('mark_user_gmail_failed', { p_user_id: userId, p_error: err })
-    return { ok: false, reason: err }
+  if (!listResponse.ok) {
+    const error = `list ${listResponse.status}`
+    await supabase.rpc('mark_user_gmail_failed', { p_user_id: userId, p_error: error })
+    return { ok: false, reason: error }
   }
-  const listData = (await listResp.json()) as { messages?: { id: string }[] }
+
+  const listData = (await listResponse.json()) as { messages?: { id: string }[] }
   const messages = listData.messages ?? []
+  let syncedEmails = 0
 
-  let synced = 0
-  const newFiles: { po_file_id: string; filename: string; sender: string; received_at: string }[] = []
-
-  for (const msg of messages) {
-    // 중복 체크 (user + gmail_message_id)
-    const { data: dup } = await supabase
-      .from('po_files')
-      .select('po_file_id')
-      .eq('collected_by_user_id', userId)
-      .eq('gmail_message_id', msg.id)
-      .maybeSingle()
-    if (dup) continue
-
-    const detailResp = await fetch(
-      `https://gmail.googleapis.com/gmail/v1/users/me/messages/${msg.id}?format=full`,
+  for (const message of messages) {
+    const detailResponse = await fetch(
+      `https://gmail.googleapis.com/gmail/v1/users/me/messages/${message.id}?format=full`,
       { headers: { Authorization: `Bearer ${accessToken}` } },
     )
-    if (!detailResp.ok) continue
-    const detail = (await detailResp.json()) as GmailMessage
+    if (!detailResponse.ok) continue
+
+    const detail = (await detailResponse.json()) as GmailMessage
     const headers = detail.payload.headers ?? []
-    const subject = headers.find((h) => h.name.toLowerCase() === 'subject')?.value ?? ''
-    const from = headers.find((h) => h.name.toLowerCase() === 'from')?.value ?? ''
-    const dateHdr = headers.find((h) => h.name.toLowerCase() === 'date')?.value ?? ''
+    const subject = getHeader(headers, 'subject')
+    const from = getHeader(headers, 'from')
+    const to = getHeader(headers, 'to')
+    const cc = getHeader(headers, 'cc')
+    const dateHeader = getHeader(headers, 'date')
     const senderEmail = from.match(/<([^>]+)>/)?.[1] ?? from
+    const parts = flattenParts(detail.payload.parts)
+    const candidateAttachments = parts.filter((part) => Boolean(part.filename) && attachmentIsCandidate(part.filename, part.mimeType))
+    const { bodyText, bodyHtml, bodySanitizedHtml, bodyBlocks, bodyPreview } = extractBodies(detail.payload)
+    const poCandidate = isPOEmail(subject, from) || candidateAttachments.length > 0
+    const receivedAt = detail.internalDate
+      ? new Date(Number(detail.internalDate)).toISOString()
+      : dateHeader
+        ? new Date(dateHeader).toISOString()
+        : new Date().toISOString()
 
-    if (!isPOEmail(subject, from)) continue
-
-    const allParts = flattenParts(detail.payload.parts)
-    for (const part of allParts) {
-      if (!part.filename || !part.body?.attachmentId || !isPOAttachment(part.filename)) continue
-
-      const attResp = await fetch(
-        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${msg.id}/attachments/${part.body.attachmentId}`,
-        { headers: { Authorization: `Bearer ${accessToken}` } },
+    const { data: inboxRow, error: inboxError } = await supabase
+      .from('email_inbox')
+      .upsert(
+        {
+          collected_by_user_id: userId,
+          gmail_message_id: detail.id,
+          gmail_thread_id: detail.threadId,
+          subject,
+          from_address: from,
+          to_addresses: parseAddressList(to),
+          cc_addresses: parseAddressList(cc),
+          body_text: bodyText,
+          body_html: bodyHtml,
+          body_sanitized_html: bodySanitizedHtml,
+          body_blocks: bodyBlocks,
+          body_preview: bodyPreview,
+          received_at: receivedAt,
+          has_attachments: candidateAttachments.length > 0,
+          attachment_count: candidateAttachments.length,
+          po_candidate: poCandidate,
+          po_candidate_reason: {
+            subject_match: PO_SUBJECT_PATTERNS.some((pattern) => pattern.test(subject)),
+            sender_match: PO_SENDER_DOMAINS.some((pattern) => pattern.test(from)),
+            candidate_attachment_count: candidateAttachments.length,
+          },
+        },
+        { onConflict: 'collected_by_user_id,gmail_message_id' },
       )
-      if (!attResp.ok) continue
-      const attData = (await attResp.json()) as { data?: string; size?: number }
-      if (!attData.data) continue
-      const bytes = decodeBase64Url(attData.data)
+      .select('email_id')
+      .single()
 
-      const now = new Date()
-      const yyyy = now.getFullYear()
-      const mm = String(now.getMonth() + 1).padStart(2, '0')
-      const safe = part.filename.replace(/[^\w.-]/g, '_')
-      const path = `${yyyy}/${mm}/${userId}/gmail_${msg.id}_${safe}`
+    if (inboxError || !inboxRow?.email_id) continue
+    syncedEmails++
 
-      const { error: upErr } = await supabase.storage
-        .from('po-files')
-        .upload(path, bytes, { contentType: part.mimeType ?? 'application/octet-stream', upsert: false })
-      if (upErr) {
-        // 동일 경로 재시도 무시
-        if (!upErr.message.includes('already exists')) continue
+    for (const part of parts) {
+      const hasAttachment = Boolean(part.filename) && Boolean(part.body?.attachmentId || part.body?.data)
+      if (!hasAttachment) continue
+
+      const isPoCandidate = attachmentIsCandidate(part.filename, part.mimeType)
+      let storagePath: string | null = null
+      let fileSize = part.body?.size ?? null
+
+      if (isPoCandidate) {
+        try {
+          const bytes = part.body?.attachmentId
+            ? await fetchAttachmentBytes(accessToken, detail.id, part.body.attachmentId)
+            : part.body?.data
+              ? decodeBase64Url(part.body.data)
+              : null
+          if (bytes) {
+            fileSize = fileSize ?? bytes.byteLength
+            const safeName = (part.filename ?? 'attachment').replace(/[^\w.-]/g, '_')
+            storagePath = `inbox/${userId}/${detail.id}/${part.body?.attachmentId ?? part.partId ?? safeName}_${safeName}`
+            const { error: uploadError } = await supabase.storage
+              .from(STORAGE_BUCKET)
+              .upload(storagePath, bytes, {
+                contentType: part.mimeType ?? 'application/octet-stream',
+                upsert: true,
+              })
+            if (uploadError) {
+              storagePath = null
+            }
+          }
+        } catch {
+          storagePath = null
+        }
       }
 
-      const { data: poFile, error: insErr } = await supabase
-        .from('po_files')
-        .insert({
-          original_filename: part.filename,
-          file_format: detectFormat(part.filename),
-          storage_path: path,
-          file_size: part.body?.size ?? bytes.length,
-          source: 'GMAIL',
-          status: 'PENDING',
-          received_at: dateHdr ? new Date(dateHdr).toISOString() : now.toISOString(),
-          collected_by_user_id: userId,
-          gmail_message_id: msg.id,
-          sender_email: senderEmail,
-        })
-        .select()
-        .single()
-      if (insErr || !poFile) continue
-      synced++
-      newFiles.push({
-        po_file_id: poFile.po_file_id as string,
-        filename: part.filename,
-        sender: senderEmail,
-        received_at: poFile.received_at as string,
-      })
+      const { error: attachmentUpsertError } = await supabase
+        .from('email_attachments')
+        .upsert(
+          {
+            email_id: inboxRow.email_id,
+            gmail_attachment_id: part.body?.attachmentId ?? part.partId ?? null,
+            filename: part.filename ?? null,
+            mime_type: part.mimeType ?? null,
+            file_size: fileSize,
+            storage_path: storagePath,
+            is_po_candidate: isPoCandidate,
+          },
+          { onConflict: 'email_id,gmail_attachment_id' },
+        )
 
-      // 파싱 트리거 (비동기)
-      fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/po-llm-parser`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ po_file_id: poFile.po_file_id }),
-      }).catch(() => {})
+      if (attachmentUpsertError) {
+        throw new Error(`email_attachments upsert failed for ${detail.id}/${part.filename ?? 'attachment'}: ${attachmentUpsertError.message}`)
+      }
     }
   }
 
   await supabase.rpc('mark_user_gmail_synced', { p_user_id: userId })
-  return { ok: true, synced, newFiles }
+  return { ok: true, syncedEmails }
 }
 
 Deno.serve(async (req: Request) => {
@@ -262,7 +394,6 @@ Deno.serve(async (req: Request) => {
     if (body.user_id) {
       users = [{ user_id: body.user_id }]
     } else {
-      // 모든 활성 사용자 (cron 모드)
       const { data, error } = await supabase
         .from('user_gmail_credentials')
         .select('user_id')
@@ -271,23 +402,21 @@ Deno.serve(async (req: Request) => {
       users = data ?? []
     }
 
-    let totalSynced = 0
-    const newFiles: unknown[] = []
-    for (const u of users) {
-      const r = await processUser(supabase, encKey, u.user_id, clientId, clientSecret)
-      if (r.ok && 'synced' in r) {
-        totalSynced += r.synced
-        newFiles.push(...(r.newFiles ?? []))
+    let syncedEmails = 0
+    for (const user of users) {
+      const result = await processUser(supabase, encKey, user.user_id, clientId, clientSecret)
+      if (result.ok && 'syncedEmails' in result) {
+        syncedEmails += result.syncedEmails
       }
     }
 
     return new Response(
-      JSON.stringify({ success: true, synced_count: totalSynced, new_files: newFiles }),
+      JSON.stringify({ success: true, synced_count: syncedEmails }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )
-  } catch (err) {
+  } catch (error) {
     return new Response(
-      JSON.stringify({ success: false, error: err instanceof Error ? err.message : String(err) }),
+      JSON.stringify({ success: false, error: error instanceof Error ? error.message : String(error) }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )
   }

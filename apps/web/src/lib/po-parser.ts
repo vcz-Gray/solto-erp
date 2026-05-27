@@ -260,6 +260,7 @@ async function callOpenRouter(input: {
   mimeType: string
   bytes: Uint8Array
   text?: string
+  supplementalText?: string
   templateHint?: { sp_name?: string; sp_key?: string; reason?: string }
 }) {
   const prompt = buildPrompt(input.filename, input.templateHint)
@@ -267,6 +268,13 @@ async function callOpenRouter(input: {
     | { type: 'text'; text: string }
     | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } }
   > = [{ type: 'text', text: prompt }]
+
+  if (input.supplementalText?.trim()) {
+    userContent.push({
+      type: 'text',
+      text: `[EMAIL CONTEXT]\n${input.supplementalText.trim().slice(0, 16000)}`,
+    })
+  }
 
   // 텍스트 소스 우선 (XLSX/CSV 추출 결과)
   if (input.text != null) {
@@ -628,7 +636,7 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
   try {
     const { data: poFile, error: fileError } = await supabase
       .from('po_files')
-      .select('po_file_id, original_filename, file_format, storage_path')
+      .select('po_file_id, original_filename, file_format, storage_path, source_email_id, source_attachment_id')
       .eq('po_file_id', poFileId)
       .single()
     if (fileError || !poFile) throw new Error(`PO file not found: ${poFileId}`)
@@ -672,6 +680,7 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
     let usage: { input_tokens: number; output_tokens: number } | undefined
     let parseSource: 'TEMPLATE_DETERMINISTIC' | 'LLM' = 'LLM'
     let matchedTemplateCode: string | null = null
+    let supplementalText: string | undefined
 
     if (workbook) {
       try {
@@ -740,6 +749,69 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
               ? textFromBytes(bytes, filename)
               : undefined
 
+      // Email 출처 PO — 이메일 본문 + 형제 첨부파일을 LLM 보조 컨텍스트로 추가
+      if (poFile.source_email_id) {
+        const { data: emailContext } = await supabase
+          .from('email_inbox')
+          .select('subject, from_address, body_text, body_preview')
+          .eq('email_id', poFile.source_email_id)
+          .maybeSingle()
+
+        const attachmentContextParts: string[] = []
+        const { data: relatedAttachments } = await supabase
+          .from('email_attachments')
+          .select('attachment_id, filename, storage_path, mime_type')
+          .eq('email_id', poFile.source_email_id)
+          .neq('attachment_id', poFile.source_attachment_id ?? '')
+          .order('created_at', { ascending: true })
+
+        for (const attachment of relatedAttachments ?? []) {
+          if (!attachment.storage_path) continue
+          try {
+            const { data: siblingBlob, error: siblingError } = await supabase.storage
+              .from(STORAGE_BUCKET)
+              .download(attachment.storage_path)
+            if (siblingError || !siblingBlob) continue
+            const siblingBytes = new Uint8Array(await siblingBlob.arrayBuffer())
+            const siblingFormat = attachment.filename ? attachment.filename.toLowerCase().split('.').pop() ?? '' : ''
+            let siblingText: string | undefined
+            if (siblingFormat === 'xls' || siblingFormat === 'xlsx' || siblingFormat === 'xlsm' || siblingFormat === 'csv') {
+              const siblingWb = readWorkbook(siblingBytes)
+              siblingText = siblingWb
+                ? spreadsheetTextFromWorkbook(siblingWb, attachment.filename ?? 'attachment')
+                : textFromBytes(siblingBytes, attachment.filename ?? 'attachment')
+            } else if (/text|csv|xml|html|json/i.test(attachment.mime_type ?? '') || siblingFormat === 'txt') {
+              siblingText = textFromBytes(siblingBytes, attachment.filename ?? 'attachment')
+            }
+            if (siblingText?.trim()) {
+              attachmentContextParts.push(
+                `[ATTACHMENT: ${attachment.filename ?? attachment.attachment_id}]\n${siblingText.trim().slice(0, 6000)}`,
+              )
+            }
+          } catch {
+            // ignore sibling extraction failures
+          }
+        }
+
+        if (emailContext || attachmentContextParts.length > 0) {
+          supplementalText = [
+            emailContext
+              ? [
+                  `Subject: ${emailContext.subject ?? ''}`,
+                  `From: ${emailContext.from_address ?? ''}`,
+                  '',
+                  emailContext.body_text?.trim() || emailContext.body_preview?.trim() || '',
+                ]
+                  .filter(Boolean)
+                  .join('\n')
+              : '',
+            ...attachmentContextParts,
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+        }
+      }
+
       // P1: SP 템플릿 hint (LLM 에 힌트 주입 — Phase A 폴백 케이스)
       const previewText = text ?? new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 4096))
       const detected = detectPoTemplate(previewText, filename, undefined)
@@ -756,6 +828,7 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
         mimeType,
         bytes,
         text,
+        supplementalText,
         templateHint: detected.template
           ? {
               sp_name: detected.template.sp_name,
@@ -793,6 +866,11 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
       header,
       lines,
       pos,
+      provenance: {
+        source_email_id: poFile.source_email_id ?? null,
+        source_attachment_id: poFile.source_attachment_id ?? null,
+        email_body_used: Boolean(supplementalText?.trim()),
+      },
       errors: [],
       llm_usage:
         parseSource === 'LLM'
