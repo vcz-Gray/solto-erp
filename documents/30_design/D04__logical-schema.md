@@ -199,14 +199,36 @@ CREATE TABLE price_list_items (
   pli_id            BIGINT        PRIMARY KEY AUTO_INCREMENT,
   price_list_id     VARCHAR(20)   NOT NULL REFERENCES price_lists(price_list_id),
   item_id           VARCHAR(20)   NOT NULL REFERENCES items(item_id),
-  bp_id             VARCHAR(20)   REFERENCES business_partners(bp_id),  -- SP 전용가 시
-  destination_country VARCHAR(5),                  -- CNF 가격용 (18개국)
-  incoterm          ENUM('FOB','CNF_SEA','CNF_AIR','EXW','DDP'),
+  -- INT-011 §4.8 — 거래선 별 분기 제거 (deprecated). 거래선 차이는 surcharge 로 흡수.
+  bp_id             VARCHAR(20)   REFERENCES business_partners(bp_id),  -- deprecated
+  destination_country VARCHAR(5),                  -- CNF 가격용 (18개국) — 유지
+  incoterm          ENUM('FOB','CNF_SEA','CNF_AIR','EXW','DDP'),         -- PI 표기용 유지
   price             DECIMAL(10,2) NOT NULL,
-  min_qty           INT,
+  -- INT-011 §4.8 — 수량 임계 제거 (surcharge 로 흡수). 컬럼은 호환 위해 유지.
+  min_qty           INT,                                                  -- deprecated
+  -- INT-011 §4.8 (마이그레이션 00055) — 인터뷰 화자 1 35:57 정정 반영
+  -- 사용자 노출 컬럼: 아이템 / 가격 / 통화 / 인코텀즈 / 국가 / 메모 (총 6개)
+  currency          VARCHAR(3),                    -- 행별 통화 (없으면 price_lists.currency, USD 디폴트)
+  effective_date    DATE,                          -- 변경 시점 stamp (사용자 입력 X — INT-011 §4.8 "유효기간 의미 없음"). 자동 NOW().
+  note              TEXT,                          -- 변경 사유 메모 (자유텍스트)
+  created_by        UUID REFERENCES user_profiles(id),
+  superseded_at     TIMESTAMPTZ,                   -- NULL = 활성, 값 = 갱신됨 (변경 시 옛 row 에 set)
+  superseded_by     BIGINT REFERENCES price_list_items(pli_id),
   UNIQUE KEY uk_price (price_list_id, item_id, bp_id, destination_country, incoterm)
 );
+-- INT-011 §4.4 — 활성 단가 unique (같은 키 active=NULL 1개만)
+CREATE UNIQUE INDEX idx_pli_active_unique
+  ON price_list_items (price_list_id, item_id,
+    COALESCE(destination_country, ''),
+    COALESCE(incoterm, ''))
+  WHERE superseded_at IS NULL;
 ```
+
+**INT-011 §4 단가 변경 모델**
+- 변경 시 새 row INSERT + 옛 row `superseded_at = NOW()` + `superseded_by = new pli_id`
+- 활성 단가 = `superseded_at IS NULL`
+- 히스토리 = `effective_date DESC` 전체 row
+- audit_log 도 자동 기록 (이중 안전)
 
 ### 1.11 shipping_schedules (SP별 물류 마스터)
 
@@ -283,14 +305,17 @@ CREATE TABLE sales_orders (
   division          ENUM('OUTLET','MAINLINE','CUTUP','OFF_PRICE'),  -- MK 전용
   order_type        ENUM('BLANKET','MTO','PROJECT') DEFAULT 'MTO',
   
-  -- 가격 (3-currency: 거래/기능/보고)
-  selling_price     DECIMAL(10,2),                -- USD
+  -- 가격 (INT-011 §4 단가 모델 = base + surcharge → final)
+  base_price        DECIMAL(10,2),                -- 마스터 스냅샷 또는 PO override
+  base_price_override BOOLEAN DEFAULT FALSE,      -- TRUE = 마스터와 다른 base 로 입력 (INT-011 §4.12)
+  selling_price     DECIMAL(10,2),                -- = base_price + surcharge (final, USD)
   selling_currency  VARCHAR(3)    DEFAULT 'USD',
-  buying_price      DECIMAL(10,2),                -- KRW or USD
+  buying_price      DECIMAL(10,2),                -- 매 PO 수동 입력 (INT-011 §4.12 — 마스터 X)
   buying_currency   VARCHAR(3),                   -- 'KRW' / 'USD'
   factory_price     DECIMAL(10,2),                -- 공장 매입가 (MKO-006)
   tooling_cost      DECIMAL(10,2) DEFAULT 0,      -- Coach 금형/도구 비용 (COO-001 col17)
-  surcharge         DECIMAL(10,2) DEFAULT 0,      -- Coach 추가요금 (COO-001 col18)
+  surcharge         DECIMAL(10,2) DEFAULT 0,      -- INT-011 §4 — 모든 변동성 흡수 (ML/MOQ/CIF/운임/환율). 음수 가능
+  price_note        VARCHAR(500),                 -- 단가 메모. PO 헤더 surcharge_remark 와 동일 또는 라인별 사유
   -- Coach Final Price = selling_price(=Base) + tooling_cost + surcharge
   
   factory_id        VARCHAR(20)   REFERENCES business_partners(bp_id),  -- 배정 공장
