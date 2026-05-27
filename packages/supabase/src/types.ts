@@ -2270,12 +2270,14 @@ export type Database = {
           currency: string
           deleted_at: string | null
           description_of_goods: string | null
+          email_bcc: string[] | null
           email_cc: string[] | null
           email_sent_at: string | null
           email_to: string[] | null
           entity_id: string
           final_destination: string | null
           freight_account_no: string | null
+          gmail_draft_id: string | null
           gmail_message_id: string | null
           hs_code: string | null
           invoice_date: string
@@ -2324,12 +2326,14 @@ export type Database = {
           currency?: string
           deleted_at?: string | null
           description_of_goods?: string | null
+          email_bcc?: string[] | null
           email_cc?: string[] | null
           email_sent_at?: string | null
           email_to?: string[] | null
           entity_id: string
           final_destination?: string | null
           freight_account_no?: string | null
+          gmail_draft_id?: string | null
           gmail_message_id?: string | null
           hs_code?: string | null
           invoice_date: string
@@ -2378,12 +2382,14 @@ export type Database = {
           currency?: string
           deleted_at?: string | null
           description_of_goods?: string | null
+          email_bcc?: string[] | null
           email_cc?: string[] | null
           email_sent_at?: string | null
           email_to?: string[] | null
           entity_id?: string
           final_destination?: string | null
           freight_account_no?: string | null
+          gmail_draft_id?: string | null
           gmail_message_id?: string | null
           hs_code?: string | null
           invoice_date?: string
@@ -2452,6 +2458,86 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "business_partners"
             referencedColumns: ["bp_id"]
+          },
+        ]
+      }
+      pi_email_drafts: {
+        Row: {
+          attachment_invoice_ids: string[]
+          attachment_names: string[]
+          bcc_emails: string[]
+          body_html: string
+          cc_emails: string[]
+          created_at: string
+          created_by: string
+          draft_id: string
+          draft_saved_at: string
+          from_email: string
+          gmail_draft_id: string | null
+          gmail_message_id: string | null
+          gmail_synced_at: string | null
+          last_error: string | null
+          metadata: Json
+          sent_at: string | null
+          signature_html: string | null
+          status: string
+          subject: string
+          to_emails: string[]
+          updated_at: string
+        }
+        Insert: {
+          attachment_invoice_ids?: string[]
+          attachment_names?: string[]
+          bcc_emails?: string[]
+          body_html?: string
+          cc_emails?: string[]
+          created_at?: string
+          created_by: string
+          draft_id?: string
+          draft_saved_at?: string
+          from_email: string
+          gmail_draft_id?: string | null
+          gmail_message_id?: string | null
+          gmail_synced_at?: string | null
+          last_error?: string | null
+          metadata?: Json
+          sent_at?: string | null
+          signature_html?: string | null
+          status?: string
+          subject: string
+          to_emails?: string[]
+          updated_at?: string
+        }
+        Update: {
+          attachment_invoice_ids?: string[]
+          attachment_names?: string[]
+          bcc_emails?: string[]
+          body_html?: string
+          cc_emails?: string[]
+          created_at?: string
+          created_by?: string
+          draft_id?: string
+          draft_saved_at?: string
+          from_email?: string
+          gmail_draft_id?: string | null
+          gmail_message_id?: string | null
+          gmail_synced_at?: string | null
+          last_error?: string | null
+          metadata?: Json
+          sent_at?: string | null
+          signature_html?: string | null
+          status?: string
+          subject?: string
+          to_emails?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pi_email_drafts_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
           },
         ]
       }

@@ -760,8 +760,498 @@ export const exportPiExcel = createAction(
 )
 
 // ─────────────────────────────────────────────────
-// 이메일 발송 — pi-email-sender Edge Function 호출
+// PI compose/draft/send backend — pi-email-sender Edge Function 호출
 // ─────────────────────────────────────────────────
+
+type PiComposeAttachmentRow = {
+  invoice_id: string
+  invoice_number: string
+  sp_id: string
+  sp_name: string | null
+  contact_email: string | null
+  pdf_storage_path: string
+}
+
+type PiEmailDraftPayload = {
+  draft_id?: string
+  invoice_ids: string[]
+  to?: string[]
+  cc?: string[]
+  bcc?: string[]
+  subject?: string
+  body_html?: string
+  signature_html?: string
+}
+
+function normalizeEmailList(values: string[] | undefined): string[] {
+  return Array.from(
+    new Set(
+      (values ?? [])
+        .map((value) => value.trim())
+        .filter(Boolean),
+    ),
+  )
+}
+
+function buildPiEmailSignatureHtml(profile: { display_name?: string | null; email?: string | null; job_title?: string | null }) {
+  const lines = [profile.display_name, profile.job_title, profile.email].filter(Boolean)
+  return lines.length > 0 ? `<p>${lines.join('<br />')}</p>` : ''
+}
+
+function buildPiEmailBodyHtml(bodyHtml: string, signatureHtml: string | null | undefined) {
+  const normalizedBody = bodyHtml.trim()
+  const normalizedSignature = signatureHtml?.trim() ?? ''
+  if (!normalizedSignature) return normalizedBody
+  if (!normalizedBody) return normalizedSignature
+  return `${normalizedBody}<br /><br />${normalizedSignature}`
+}
+
+function buildDefaultPiEmailSubject(invoiceNumbers: string[]) {
+  if (invoiceNumbers.length === 1) return `Proforma Invoice ${invoiceNumbers[0]}`
+  return `Proforma Invoices ${invoiceNumbers[0]} 외 ${invoiceNumbers.length - 1}건`
+}
+
+function buildDefaultPiEmailBody(invoiceNumbers: string[]) {
+  const invoiceList = invoiceNumbers.join(', ')
+  return [
+    '<p>Dear Customer,</p>',
+    `<p>Please find attached proforma invoice${invoiceNumbers.length > 1 ? 's' : ''}: ${invoiceList}.</p>`,
+    '<p>Thank you.</p>',
+  ].join('')
+}
+
+async function ensurePiAttachmentRows(
+  supabase: ReturnType<typeof getSupabase>,
+  invoiceIds: string[],
+): Promise<PiComposeAttachmentRow[]> {
+  const uniqueInvoiceIds = Array.from(new Set(invoiceIds.filter(Boolean)))
+  if (uniqueInvoiceIds.length === 0) throw new Error('NO_INVOICES')
+
+  const loadRows = async (): Promise<PiComposeAttachmentRow[]> => {
+    const { data, error } = await supabase
+      .from('invoices')
+      .select(
+        `invoice_id, invoice_number, sp_id, pdf_storage_path,
+         business_partners:sp_id ( kr_display_name, legal_name, contact_email )`,
+      )
+      .in('invoice_id', uniqueInvoiceIds)
+
+    if (error) throw error
+    const typedRows = (data ?? []) as Array<{
+      invoice_id: string
+      invoice_number: string
+      sp_id: string
+      pdf_storage_path: string | null
+      business_partners: { kr_display_name?: string; legal_name?: string; contact_email?: string } | null
+    }>
+    return typedRows.map((row): PiComposeAttachmentRow => {
+      const bp = row.business_partners
+      return {
+        invoice_id: row.invoice_id,
+        invoice_number: row.invoice_number,
+        sp_id: row.sp_id,
+        sp_name: bp?.kr_display_name ?? bp?.legal_name ?? null,
+        contact_email: bp?.contact_email ?? null,
+        pdf_storage_path: row.pdf_storage_path ?? '',
+      }
+    })
+  }
+
+  let rows = await loadRows()
+  const missingPdfInvoiceIds = rows.filter((row) => !row.pdf_storage_path).map((row) => row.invoice_id)
+  for (const invoiceId of missingPdfInvoiceIds) {
+    const renderResult = await renderPiPdfAndUpload({ invoice_id: invoiceId })
+    if (!renderResult.success) throw new Error(renderResult.error.message)
+  }
+  if (missingPdfInvoiceIds.length > 0) rows = await loadRows()
+
+  const rowById = new Map(rows.map((row) => [row.invoice_id, row]))
+  return uniqueInvoiceIds.map((invoiceId) => {
+    const row = rowById.get(invoiceId)
+    if (!row) throw new Error(`PI_NOT_FOUND:${invoiceId}`)
+    if (!row.pdf_storage_path) throw new Error(`PDF_NOT_GENERATED:${invoiceId}`)
+    return row
+  })
+}
+
+async function getPiEmailSenderContext(
+  supabase: ReturnType<typeof getSupabase>,
+  userId: string,
+) {
+  const encryptionKey = process.env.GMAIL_TOKEN_ENCRYPTION_KEY
+  if (!encryptionKey) throw new Error('GMAIL_TOKEN_ENCRYPTION_KEY is not configured')
+
+  const { data: tokens, error: tokenError } = await supabase.rpc('get_decrypted_gmail_tokens', {
+    p_user_id: userId,
+    p_key: encryptionKey,
+  })
+  if (tokenError) throw new Error(`token decrypt failed: ${tokenError.message}`)
+
+  const gmailEmail = (tokens as Array<{ gmail_email?: string }> | null)?.[0]?.gmail_email ?? null
+  if (!gmailEmail) throw new Error('GMAIL_NOT_CONNECTED')
+
+  const { data: profile, error: profileError } = await supabase
+    .from('user_profiles')
+    .select('display_name, email, job_title')
+    .eq('id', userId)
+    .maybeSingle()
+  if (profileError) throw profileError
+
+  const signatureHtml = buildPiEmailSignatureHtml({
+    display_name: profile?.display_name ?? null,
+    email: profile?.email ?? gmailEmail,
+    job_title: profile?.job_title ?? null,
+  })
+
+  return {
+    from_email: gmailEmail,
+    signature_html: signatureHtml,
+  }
+}
+
+async function callPiEmailSender(
+  payload: Record<string, unknown>,
+): Promise<{ gmail_draft_id?: string | null; gmail_message_id?: string | null; raw_bytes?: number; attachment_count?: number }> {
+  const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/pi-email-sender`
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  })
+
+  const json = (await response.json().catch(() => null)) as { error?: string } | null
+  if (!response.ok) {
+    const message = json?.error ?? `HTTP_${response.status}`
+    throw new Error(message)
+  }
+
+  return (json ?? {}) as { gmail_draft_id?: string | null; gmail_message_id?: string | null; raw_bytes?: number; attachment_count?: number }
+}
+
+async function updateInvoicesForDraft(
+  supabase: ReturnType<typeof getSupabase>,
+  invoiceIds: string[],
+  draftState: { gmail_draft_id: string | null; to: string[]; cc: string[]; bcc: string[] },
+) {
+  if (invoiceIds.length === 0) return
+  const { error } = await supabase
+    .from('invoices')
+    .update({
+      gmail_draft_id: draftState.gmail_draft_id,
+      email_to: draftState.to,
+      email_cc: draftState.cc,
+      email_bcc: draftState.bcc,
+    })
+    .in('invoice_id', invoiceIds)
+  if (error) throw error
+}
+
+async function updateInvoicesForSend(
+  supabase: ReturnType<typeof getSupabase>,
+  invoiceIds: string[],
+  sendState: { gmail_message_id: string | null; to: string[]; cc: string[]; bcc: string[] },
+) {
+  if (invoiceIds.length === 0) return
+  const { error } = await supabase
+    .from('invoices')
+    .update({
+      email_sent_at: new Date().toISOString(),
+      gmail_message_id: sendState.gmail_message_id,
+      gmail_draft_id: null,
+      email_to: sendState.to,
+      email_cc: sendState.cc,
+      email_bcc: sendState.bcc,
+    })
+    .in('invoice_id', invoiceIds)
+  if (error) throw error
+}
+
+async function logPiEmailEvents(
+  supabase: ReturnType<typeof getSupabase>,
+  rows: PiComposeAttachmentRow[],
+  to: string[],
+  userId: string | null,
+) {
+  const invoiceNumbers = rows.map((row) => row.invoice_number)
+  const { data: salesOrders, error } = await supabase
+    .from('sales_orders')
+    .select('order_id, pi_number')
+    .in('pi_number', invoiceNumbers)
+  if (error) throw error
+
+  const orderIdsByPi = new Map<string, string[]>()
+  for (const row of salesOrders ?? []) {
+    const piNumber = (row.pi_number as string | null) ?? ''
+    const next = orderIdsByPi.get(piNumber) ?? []
+    next.push(row.order_id as string)
+    orderIdsByPi.set(piNumber, next)
+  }
+
+  for (const attachmentRow of rows) {
+    for (const orderId of orderIdsByPi.get(attachmentRow.invoice_number) ?? []) {
+      await logOrderEvent({
+        order_id: orderId,
+        event_type: 'PI_EMAIL_SENT',
+        user_id: userId,
+        notes: `Email sent to ${to.join(', ')} (${attachmentRow.invoice_number})`,
+      })
+    }
+  }
+}
+
+export const getPiEmailComposeDefaults = createAction(
+  { requiredRoles: PI_ROLES },
+  async (input: { invoice_ids: string[] }, ctx) => {
+    if (!ctx.userId) throw new Error('UNAUTHORIZED')
+    const supabase = getSupabase()
+    const attachments = await ensurePiAttachmentRows(supabase, input.invoice_ids)
+    const sender = await getPiEmailSenderContext(supabase, ctx.userId)
+    const invoiceNumbers = attachments.map((attachment) => attachment.invoice_number)
+    const suggestedTo = normalizeEmailList(attachments.map((attachment) => attachment.contact_email ?? '').filter(Boolean))
+    return {
+      from_email: sender.from_email,
+      to: suggestedTo,
+      cc: [],
+      bcc: [],
+      subject: buildDefaultPiEmailSubject(invoiceNumbers),
+      body_html: buildDefaultPiEmailBody(invoiceNumbers),
+      signature_html: sender.signature_html,
+      attachments: attachments.map((attachment) => ({
+        invoice_id: attachment.invoice_id,
+        invoice_number: attachment.invoice_number,
+        sp_id: attachment.sp_id,
+        sp_name: attachment.sp_name,
+        filename: `${attachment.invoice_number}.pdf`,
+      })),
+    }
+  },
+)
+
+export const getPiEmailDraft = createAction(
+  { requiredRoles: PI_ROLES },
+  async (input: { draft_id: string }, ctx) => {
+    if (!ctx.userId) throw new Error('UNAUTHORIZED')
+    const supabase = getSupabase()
+    const { data, error } = await supabase
+      .from('pi_email_drafts')
+      .select('*')
+      .eq('draft_id', input.draft_id)
+      .eq('created_by', ctx.userId)
+      .maybeSingle()
+    if (error) throw error
+    if (!data) throw new Error('PI_EMAIL_DRAFT_NOT_FOUND')
+
+    const attachments = await ensurePiAttachmentRows(supabase, data.attachment_invoice_ids)
+    return {
+      ...data,
+      attachments: attachments.map((attachment) => ({
+        invoice_id: attachment.invoice_id,
+        invoice_number: attachment.invoice_number,
+        sp_id: attachment.sp_id,
+        sp_name: attachment.sp_name,
+        filename: `${attachment.invoice_number}.pdf`,
+      })),
+    }
+  },
+)
+
+export const savePiEmailDraft = createAction(
+  { requiredRoles: PI_ROLES },
+  async (input: PiEmailDraftPayload, ctx) => {
+    if (!ctx.userId) throw new Error('UNAUTHORIZED')
+    const supabase = getSupabase()
+    const attachments = await ensurePiAttachmentRows(supabase, input.invoice_ids)
+    const sender = await getPiEmailSenderContext(supabase, ctx.userId)
+    const to = normalizeEmailList(input.to)
+    const cc = normalizeEmailList(input.cc)
+    const bcc = normalizeEmailList(input.bcc)
+    const invoiceNumbers = attachments.map((attachment) => attachment.invoice_number)
+    const subject = input.subject?.trim() || buildDefaultPiEmailSubject(invoiceNumbers)
+    const bodyHtml = input.body_html ?? buildDefaultPiEmailBody(invoiceNumbers)
+    const signatureHtml = input.signature_html ?? sender.signature_html
+
+    let existingDraftId: string | null = null
+    if (input.draft_id) {
+      const { data: existingDraft, error: existingDraftError } = await supabase
+        .from('pi_email_drafts')
+        .select('draft_id, gmail_draft_id')
+        .eq('draft_id', input.draft_id)
+        .eq('created_by', ctx.userId)
+        .maybeSingle()
+      if (existingDraftError) throw existingDraftError
+      existingDraftId = existingDraft?.gmail_draft_id ?? null
+    }
+
+    const gmailResult = await callPiEmailSender({
+      action: 'draft',
+      invoice_ids: attachments.map((attachment) => attachment.invoice_id),
+      to,
+      cc,
+      bcc,
+      subject,
+      body_html: buildPiEmailBodyHtml(bodyHtml, signatureHtml),
+      sender_user_id: ctx.userId,
+      gmail_draft_id: existingDraftId,
+    })
+
+    const draftRecord = {
+      created_by: ctx.userId,
+      status: 'DRAFT',
+      from_email: sender.from_email,
+      to_emails: to,
+      cc_emails: cc,
+      bcc_emails: bcc,
+      subject,
+      body_html: bodyHtml,
+      signature_html: signatureHtml,
+      attachment_invoice_ids: attachments.map((attachment) => attachment.invoice_id),
+      attachment_names: attachments.map((attachment) => `${attachment.invoice_number}.pdf`),
+      gmail_draft_id: gmailResult.gmail_draft_id ?? null,
+      gmail_message_id: gmailResult.gmail_message_id ?? null,
+      draft_saved_at: new Date().toISOString(),
+      gmail_synced_at: new Date().toISOString(),
+      sent_at: null,
+      last_error: null,
+      metadata: {
+        raw_bytes: gmailResult.raw_bytes ?? null,
+        attachment_count: gmailResult.attachment_count ?? attachments.length,
+      },
+    }
+
+    const draftQuery = input.draft_id
+      ? supabase.from('pi_email_drafts').update(draftRecord).eq('draft_id', input.draft_id).eq('created_by', ctx.userId).select('*').single()
+      : supabase.from('pi_email_drafts').insert(draftRecord).select('*').single()
+
+    const { data: savedDraft, error: draftError } = await draftQuery
+    if (draftError) throw draftError
+
+    await updateInvoicesForDraft(supabase, attachments.map((attachment) => attachment.invoice_id), {
+      gmail_draft_id: savedDraft.gmail_draft_id ?? null,
+      to,
+      cc,
+      bcc,
+    })
+
+    revalidatePath('/pi')
+    return {
+      ...savedDraft,
+      attachments: attachments.map((attachment) => ({
+        invoice_id: attachment.invoice_id,
+        invoice_number: attachment.invoice_number,
+        sp_id: attachment.sp_id,
+        sp_name: attachment.sp_name,
+        filename: `${attachment.invoice_number}.pdf`,
+      })),
+    }
+  },
+)
+
+export const sendPiEmailDraft = createAction(
+  { requiredRoles: PI_ROLES },
+  async (input: PiEmailDraftPayload, ctx) => {
+    if (!ctx.userId) throw new Error('UNAUTHORIZED')
+    const supabase = getSupabase()
+
+    let draftData: {
+      draft_id?: string
+      invoice_ids: string[]
+      to?: string[]
+      cc?: string[]
+      bcc?: string[]
+      subject?: string
+      body_html?: string
+      signature_html?: string
+    } = input
+
+    if (input.draft_id) {
+      const { data: existingDraft, error: existingDraftError } = await supabase
+        .from('pi_email_drafts')
+        .select('*')
+        .eq('draft_id', input.draft_id)
+        .eq('created_by', ctx.userId)
+        .maybeSingle()
+      if (existingDraftError) throw existingDraftError
+      if (!existingDraft) throw new Error('PI_EMAIL_DRAFT_NOT_FOUND')
+      draftData = {
+        draft_id: existingDraft.draft_id,
+        invoice_ids: input.invoice_ids?.length ? input.invoice_ids : existingDraft.attachment_invoice_ids,
+        to: input.to?.length ? input.to : existingDraft.to_emails,
+        cc: input.cc?.length ? input.cc : existingDraft.cc_emails,
+        bcc: input.bcc?.length ? input.bcc : existingDraft.bcc_emails,
+        subject: input.subject ?? existingDraft.subject,
+        body_html: input.body_html ?? existingDraft.body_html,
+        signature_html: input.signature_html ?? existingDraft.signature_html ?? undefined,
+      }
+    }
+
+    const attachments = await ensurePiAttachmentRows(supabase, draftData.invoice_ids)
+    const sender = await getPiEmailSenderContext(supabase, ctx.userId)
+    const invoiceNumbers = attachments.map((attachment) => attachment.invoice_number)
+    const to = normalizeEmailList(draftData.to)
+    const cc = normalizeEmailList(draftData.cc)
+    const bcc = normalizeEmailList(draftData.bcc)
+    const subject = draftData.subject?.trim() || buildDefaultPiEmailSubject(invoiceNumbers)
+    const bodyHtml = draftData.body_html ?? buildDefaultPiEmailBody(invoiceNumbers)
+    const signatureHtml = draftData.signature_html ?? sender.signature_html
+
+    const gmailResult = await callPiEmailSender({
+      action: 'send',
+      invoice_ids: attachments.map((attachment) => attachment.invoice_id),
+      to,
+      cc,
+      bcc,
+      subject,
+      body_html: buildPiEmailBodyHtml(bodyHtml, signatureHtml),
+      sender_user_id: ctx.userId,
+    })
+
+    await updateInvoicesForSend(supabase, attachments.map((attachment) => attachment.invoice_id), {
+      gmail_message_id: gmailResult.gmail_message_id ?? null,
+      to,
+      cc,
+      bcc,
+    })
+
+    if (draftData.draft_id) {
+      const { error: draftError } = await supabase
+        .from('pi_email_drafts')
+        .update({
+          status: 'SENT',
+          to_emails: to,
+          cc_emails: cc,
+          bcc_emails: bcc,
+          subject,
+          body_html: bodyHtml,
+          signature_html: signatureHtml,
+          gmail_message_id: gmailResult.gmail_message_id ?? null,
+          sent_at: new Date().toISOString(),
+          last_error: null,
+          metadata: {
+            raw_bytes: gmailResult.raw_bytes ?? null,
+            attachment_count: gmailResult.attachment_count ?? attachments.length,
+          },
+        })
+        .eq('draft_id', draftData.draft_id)
+        .eq('created_by', ctx.userId)
+      if (draftError) throw draftError
+    }
+
+    await logPiEmailEvents(supabase, attachments, to, ctx.userId)
+
+    revalidatePath('/pi')
+    for (const attachment of attachments) revalidatePath(`/pi/${attachment.invoice_id}`)
+
+    return {
+      sent: true,
+      draft_id: draftData.draft_id ?? null,
+      gmail_message_id: gmailResult.gmail_message_id ?? null,
+      attachment_count: gmailResult.attachment_count ?? attachments.length,
+    }
+  },
+)
 
 export const sendPiEmail = createAction(
   { requiredRoles: PI_ROLES },
@@ -770,71 +1260,21 @@ export const sendPiEmail = createAction(
       invoice_id: string
       to: string[]
       cc?: string[]
+      bcc?: string[]
       subject: string
       body: string
     },
-    ctx,
   ) => {
-    const supabase = getSupabase()
-    // PDF가 없으면 먼저 생성
-    const { data: pi } = await supabase
-      .from('invoices')
-      .select('pdf_storage_path, invoice_number')
-      .eq('invoice_id', input.invoice_id)
-      .single()
-    if (!pi?.pdf_storage_path) {
-      const r = await renderPiPdfAndUpload({ invoice_id: input.invoice_id })
-      if (!r.success) throw new Error(r.error.message)
-    }
-
-    // Edge Function 호출
-    const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/pi-email-sender`
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        invoice_id: input.invoice_id,
-        to: input.to,
-        cc: input.cc ?? [],
-        subject: input.subject,
-        body_html: input.body,
-        sender_user_id: ctx.userId,
-      }),
+    const result = await sendPiEmailDraft({
+      invoice_ids: [input.invoice_id],
+      to: input.to,
+      cc: input.cc ?? [],
+      bcc: input.bcc ?? [],
+      subject: input.subject,
+      body_html: input.body,
     })
-    if (!res.ok) {
-      const text = await res.text()
-      throw new Error(`Email send failed: ${text.slice(0, 300)}`)
-    }
-    const result = (await res.json()) as { gmail_message_id?: string }
-
-    await supabase
-      .from('invoices')
-      .update({
-        email_sent_at: new Date().toISOString(),
-        gmail_message_id: result.gmail_message_id ?? null,
-        email_to: input.to,
-        email_cc: input.cc ?? [],
-      })
-      .eq('invoice_id', input.invoice_id)
-
-    // order_events
-    const orderIds = await supabase
-      .from('sales_orders')
-      .select('order_id')
-      .eq('pi_number', pi?.invoice_number ?? '')
-    for (const o of orderIds.data ?? []) {
-      await logOrderEvent({
-        order_id: o.order_id,
-        event_type: 'PI_EMAIL_SENT',
-        user_id: ctx.userId ?? null,
-        notes: `Email sent to ${input.to.join(', ')}`,
-      })
-    }
-
-    return { sent: true, gmail_message_id: result.gmail_message_id ?? null }
+    if (!result.success) throw new Error(result.error.message)
+    return result.data
   },
 )
 

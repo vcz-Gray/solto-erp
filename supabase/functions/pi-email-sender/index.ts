@@ -1,7 +1,9 @@
-// pi-email-sender — 사용자별 Gmail OAuth로 PI 이메일 발송
+// pi-email-sender — 사용자별 Gmail OAuth로 PI 이메일 초안/발송
 //
-// 입력: { invoice_id, to[], cc[]?, subject, body_html, sender_user_id? }
-// 처리: PDF 다운로드 → 사용자 OAuth 토큰 → MIME(multipart) → Gmail send
+// 입력:
+// - draft: { action: 'draft', invoice_ids[], to[], cc[]?, bcc[]?, subject, body_html, sender_user_id?, gmail_draft_id? }
+// - send:  { action: 'send',  invoice_ids[], to[], cc[]?, bcc[]?, subject, body_html, sender_user_id? }
+// 처리: PDF 다운로드 → 사용자 OAuth 토큰 → MIME(multipart) → Gmail drafts.create/update 또는 messages.send
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
@@ -11,6 +13,28 @@ const corsHeaders = {
 }
 
 const PI_BUCKET = 'pi-pdfs'
+const GMAIL_SAFE_RAW_BYTES = 24 * 1024 * 1024
+
+type EmailAction = 'draft' | 'send'
+
+type EmailRequestBody = {
+  action?: EmailAction
+  invoice_ids?: string[]
+  invoice_id?: string
+  to: string[]
+  cc?: string[]
+  bcc?: string[]
+  subject: string
+  body_html: string
+  sender_user_id?: string
+  gmail_draft_id?: string
+}
+
+type InvoiceAttachment = {
+  invoice_id: string
+  invoice_number: string
+  pdf_storage_path: string
+}
 
 async function refreshAccessToken(refreshToken: string, clientId: string, clientSecret: string) {
   const r = await fetch('https://oauth2.googleapis.com/token', {
@@ -27,14 +51,18 @@ async function refreshAccessToken(refreshToken: string, clientId: string, client
   return r.json() as Promise<{ access_token: string; expires_in: number }>
 }
 
+function encodeHeader(value: string): string {
+  return `=?UTF-8?B?${btoa(unescape(encodeURIComponent(value)))}?=`
+}
+
 function buildMime(
   from: string,
   to: string[],
   cc: string[],
+  bcc: string[],
   subject: string,
   bodyHtml: string,
-  pdfBase64: string,
-  pdfName: string,
+  attachments: Array<{ filename: string; mimeType: string; base64: string }>,
 ): string {
   const boundary = `boundary_${Date.now().toString(36)}`
   const bodyB64 = btoa(unescape(encodeURIComponent(bodyHtml)))
@@ -42,7 +70,8 @@ function buildMime(
     `From: ${from}`,
     `To: ${to.join(', ')}`,
     cc.length > 0 ? `Cc: ${cc.join(', ')}` : '',
-    `Subject: =?UTF-8?B?${btoa(unescape(encodeURIComponent(subject)))}?=`,
+    bcc.length > 0 ? `Bcc: ${bcc.join(', ')}` : '',
+    `Subject: ${encodeHeader(subject)}`,
     'MIME-Version: 1.0',
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
     '',
@@ -51,19 +80,35 @@ function buildMime(
     'Content-Transfer-Encoding: base64',
     '',
     bodyB64,
-    `--${boundary}`,
-    'Content-Type: application/pdf',
-    'Content-Transfer-Encoding: base64',
-    `Content-Disposition: attachment; filename="${pdfName}"`,
-    '',
-    pdfBase64,
-    `--${boundary}--`,
-  ].filter(Boolean)
-  return lines.join('\r\n')
+  ]
+
+  for (const attachment of attachments) {
+    lines.push(
+      `--${boundary}`,
+      `Content-Type: ${attachment.mimeType}; name="${attachment.filename}"`,
+      'Content-Transfer-Encoding: base64',
+      `Content-Disposition: attachment; filename="${attachment.filename}"`,
+      '',
+      attachment.base64,
+    )
+  }
+
+  lines.push(`--${boundary}--`)
+  return lines.filter(Boolean).join('\r\n')
 }
 
 function base64UrlEncode(s: string): string {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function normalizeEmails(values: string[] | undefined): string[] {
+  return Array.from(
+    new Set(
+      (values ?? [])
+        .map((value) => value.trim())
+        .filter(Boolean),
+    ),
+  )
 }
 
 async function getUserAccessToken(
@@ -102,19 +147,119 @@ async function uint8ToBase64(bytes: Uint8Array): Promise<string> {
   return btoa(bin)
 }
 
+async function fetchInvoiceAttachments(
+  supabase: ReturnType<typeof createClient>,
+  invoiceIds: string[],
+): Promise<InvoiceAttachment[]> {
+  const uniqueInvoiceIds = Array.from(new Set(invoiceIds.filter(Boolean)))
+  if (uniqueInvoiceIds.length === 0) throw new Error('NO_INVOICES')
+
+  const { data, error } = await supabase
+    .from('invoices')
+    .select('invoice_id, invoice_number, pdf_storage_path')
+    .in('invoice_id', uniqueInvoiceIds)
+
+  if (error) throw new Error(`PI lookup failed: ${error.message}`)
+
+  const rows = (data ?? []) as Array<{
+    invoice_id: string
+    invoice_number: string
+    pdf_storage_path: string | null
+  }>
+
+  const byId = new Map(rows.map((row) => [row.invoice_id, row]))
+  return uniqueInvoiceIds.map((invoiceId) => {
+    const row = byId.get(invoiceId)
+    if (!row) throw new Error(`PI_NOT_FOUND:${invoiceId}`)
+    if (!row.pdf_storage_path) throw new Error(`PDF_NOT_GENERATED:${invoiceId}`)
+    return {
+      invoice_id: row.invoice_id,
+      invoice_number: row.invoice_number,
+      pdf_storage_path: row.pdf_storage_path,
+    }
+  })
+}
+
+async function buildAttachments(
+  supabase: ReturnType<typeof createClient>,
+  invoices: InvoiceAttachment[],
+): Promise<Array<{ filename: string; mimeType: string; base64: string }>> {
+  const attachments: Array<{ filename: string; mimeType: string; base64: string }> = []
+  for (const invoice of invoices) {
+    const { data: blob, error: downloadError } = await supabase.storage
+      .from(PI_BUCKET)
+      .download(invoice.pdf_storage_path)
+    if (downloadError || !blob) {
+      throw new Error(`PDF download failed (${invoice.invoice_id}): ${downloadError?.message}`)
+    }
+    const bytes = new Uint8Array(await blob.arrayBuffer())
+    attachments.push({
+      filename: `${invoice.invoice_number}.pdf`,
+      mimeType: 'application/pdf',
+      base64: await uint8ToBase64(bytes),
+    })
+  }
+  return attachments
+}
+
+async function createOrUpdateDraft(
+  accessToken: string,
+  gmailDraftId: string | undefined,
+  raw: string,
+): Promise<{ id: string; message?: { id?: string } }> {
+  const endpoint = gmailDraftId
+    ? `https://gmail.googleapis.com/gmail/v1/users/me/drafts/${gmailDraftId}`
+    : 'https://gmail.googleapis.com/gmail/v1/users/me/drafts'
+  const method = gmailDraftId ? 'PUT' : 'POST'
+  const payload = gmailDraftId
+    ? { id: gmailDraftId, message: { raw } }
+    : { message: { raw } }
+
+  const response = await fetch(endpoint, {
+    method,
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+
+  if (!response.ok) {
+    const text = await response.text()
+    throw new Error(`Gmail draft ${gmailDraftId ? 'update' : 'create'} failed (${response.status}): ${text.slice(0, 300)}`)
+  }
+
+  return response.json() as Promise<{ id: string; message?: { id?: string } }>
+}
+
+async function sendMessage(accessToken: string, raw: string): Promise<{ id: string }> {
+  const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ raw }),
+  })
+
+  if (!response.ok) {
+    const text = await response.text()
+    throw new Error(`Gmail send failed (${response.status}): ${text.slice(0, 300)}`)
+  }
+
+  return response.json() as Promise<{ id: string }>
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+
   try {
-    const body = (await req.json()) as {
-      invoice_id: string
-      to: string[]
-      cc?: string[]
-      subject: string
-      body_html: string
-      sender_user_id?: string
-    }
-    if (!body.invoice_id || !body.to || !body.subject) {
+    const body = (await req.json()) as EmailRequestBody
+    const action = body.action ?? 'send'
+    const invoiceIds = Array.from(new Set((body.invoice_ids ?? (body.invoice_id ? [body.invoice_id] : [])).filter(Boolean)))
+    const to = normalizeEmails(body.to)
+    const cc = normalizeEmails(body.cc)
+    const bcc = normalizeEmails(body.bcc)
+
+    if (invoiceIds.length === 0 || to.length === 0 || !body.subject || !body.sender_user_id) {
       return new Response(JSON.stringify({ error: 'missing fields' }), { status: 400, headers: corsHeaders })
+    }
+    if (action !== 'draft' && action !== 'send') {
+      return new Response(JSON.stringify({ error: 'invalid action' }), { status: 400, headers: corsHeaders })
     }
 
     const supabase = createClient(
@@ -122,42 +267,42 @@ Deno.serve(async (req: Request) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     )
 
-    const { data: pi, error: piErr } = await supabase
-      .from('invoices')
-      .select('invoice_number, pdf_storage_path, created_by')
-      .eq('invoice_id', body.invoice_id)
-      .single()
-    if (piErr || !pi) throw new Error(`PI not found: ${body.invoice_id}`)
-    if (!pi.pdf_storage_path) throw new Error('PDF_NOT_GENERATED')
+    const invoices = await fetchInvoiceAttachments(supabase, invoiceIds)
+    const attachments = await buildAttachments(supabase, invoices)
 
-    const { data: blob, error: dlErr } = await supabase.storage
-      .from(PI_BUCKET)
-      .download(pi.pdf_storage_path as string)
-    if (dlErr || !blob) throw new Error(`PDF download failed: ${dlErr?.message}`)
-    const pdfBytes = new Uint8Array(await blob.arrayBuffer())
-    const pdfBase64 = await uint8ToBase64(pdfBytes)
+    const { access_token, gmail_email } = await getUserAccessToken(supabase, body.sender_user_id)
+    const mime = buildMime(gmail_email, to, cc, bcc, body.subject, body.body_html, attachments)
+    const rawBytes = new TextEncoder().encode(mime).byteLength
+    if (rawBytes > GMAIL_SAFE_RAW_BYTES) {
+      throw new Error(`GMAIL_SIZE_LIMIT_EXCEEDED:${rawBytes}`)
+    }
 
-    const senderId = body.sender_user_id ?? (pi.created_by as string | null)
-    if (!senderId) throw new Error('NO_SENDER')
-    const { access_token, gmail_email } = await getUserAccessToken(supabase, senderId)
-
-    const pdfName = `${pi.invoice_number}.pdf`
-    const mime = buildMime(gmail_email, body.to, body.cc ?? [], body.subject, body.body_html, pdfBase64, pdfName)
     const raw = base64UrlEncode(mime)
 
-    const sendResp = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ raw }),
-    })
-    if (!sendResp.ok) {
-      const text = await sendResp.text()
-      throw new Error(`Gmail send failed (${sendResp.status}): ${text.slice(0, 300)}`)
+    if (action === 'draft') {
+      const draft = await createOrUpdateDraft(access_token, body.gmail_draft_id, raw)
+      return new Response(
+        JSON.stringify({
+          drafted: true,
+          gmail_draft_id: draft.id,
+          gmail_message_id: draft.message?.id ?? null,
+          gmail_email,
+          attachment_count: attachments.length,
+          raw_bytes: rawBytes,
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      )
     }
-    const result = (await sendResp.json()) as { id: string }
 
+    const result = await sendMessage(access_token, raw)
     return new Response(
-      JSON.stringify({ sent: true, gmail_message_id: result.id, gmail_email }),
+      JSON.stringify({
+        sent: true,
+        gmail_message_id: result.id,
+        gmail_email,
+        attachment_count: attachments.length,
+        raw_bytes: rawBytes,
+      }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )
   } catch (err) {
