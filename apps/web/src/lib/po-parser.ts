@@ -2,6 +2,12 @@ import 'server-only'
 
 import * as XLSX from 'xlsx'
 import { detectPoTemplate, matchMkItem, normalizeColor, PO_TEMPLATES } from '@/lib/po-templates'
+import {
+  loadTemplates as loadDbTemplates,
+  detectTemplate as detectDbTemplate,
+  parseWithTemplate as parseWithDbTemplate,
+  diffHeaders as diffDbHeaders,
+} from '@/lib/po-template-engine'
 import { createServiceRoleClient } from '@solto/supabase/admin'
 import { normalizeDescription, enqueueUnmatched } from '@/actions/product-codes'
 
@@ -13,6 +19,11 @@ type SupabaseAdmin = ReturnType<typeof createServiceRoleClient>
 
 interface RawParseLine {
   line_number?: number
+  /** 한 파일에 여러 PO 가 있는 경우(예: 코치 RMS export 53컬럼), 라인이 속한 PO 번호.
+   *  단일 PO 파일이면 빈 값 가능 — normalize 가 raw.po_number 로 채움. */
+  po_number?: string | null
+  /** 라인별 SP — RMS Details 처럼 한 파일에 여러 SP 가 섞인 경우. 단일 SP 파일이면 비어있음. */
+  sp_name?: string | null
   raw_description?: string
   description?: string
   raw_color?: string | null
@@ -33,6 +44,7 @@ interface RawParseLine {
 }
 
 interface RawParseResult {
+  /** 단일 PO 파일에서는 헤더 PO# (= 모든 라인의 po_number). 멀티 PO 파일이면 첫 PO 또는 null. */
   po_number?: string | null
   sp_name?: string | null
   brand?: string | null
@@ -42,8 +54,22 @@ interface RawParseResult {
   lines?: RawParseLine[]
 }
 
+/** parse_result.pos — UI 가 PO 별 탭/그룹을 그릴 수 있도록 라인 인덱스 보존 */
+interface PoGroup {
+  po_number: string
+  sp_id: string | null
+  sp_name: string | null
+  sp_confidence: number
+  brand: string | null
+  line_count: number
+  /** lines[] 배열 안에서 이 PO 에 속하는 라인의 0-base 인덱스 */
+  line_indices: number[]
+}
+
 interface ParseLine {
   line_number: number
+  /** 멀티 PO 파일에서 이 라인이 속한 PO 번호. 단일 PO 파일이면 header.po_number 와 동일. */
+  po_number: string | null
   raw_description: string
   raw_color: string | null
   raw_qty: number | null
@@ -121,24 +147,49 @@ function cleanCellValue(value: unknown): string {
     .trim()
 }
 
-function spreadsheetText(bytes: Uint8Array, filename: string): string {
-  const workbook = XLSX.read(bytes, { type: 'array', cellDates: true, cellText: false })
-  const sheetName = workbook.SheetNames[0]
-  const sheet = sheetName ? workbook.Sheets[sheetName] : null
-  if (!sheet) return `[FILE: ${filename}]\n`
+/** XLSX bytes → workbook (한 번 파싱해서 텍스트 직렬화와 템플릿 매칭 양쪽에 재사용) */
+function readWorkbook(bytes: Uint8Array): XLSX.WorkBook | null {
+  try {
+    return XLSX.read(bytes, { type: 'array', cellDates: true, cellText: false })
+  } catch {
+    return null
+  }
+}
 
-  const rows = XLSX.utils.sheet_to_json(sheet, {
-    header: 1,
-    raw: false,
-    defval: '',
-  }) as unknown[][]
+function spreadsheetTextFromWorkbook(workbook: XLSX.WorkBook, filename: string): string {
+  if (workbook.SheetNames.length === 0) return `[FILE: ${filename}]\n`
 
-  const lines = rows
-    .slice(0, 220)
-    .map((row) => row.slice(0, 32).map(cleanCellValue).join('\t'))
-    .filter((row) => row.trim().length > 0)
+  // 모든 시트를 직렬화 — LLM 한테 어느 시트가 PO 데이터인지 직접 판단하게 함.
+  // (이전엔 SheetNames[0] 만 읽어서 RMS export 처럼 첫 시트가 메타였던 경우 PO 데이터 누락)
+  const FILE_ROW_BUDGET = 1500 // 전체 파일 합계 한도 — RMS 145행 × 60컬럼 정도까지 여유 (Claude/GPT 1M ctx)
+  const COL_LIMIT = 64
+  const parts: string[] = [`[FILE: ${filename}]`]
+  let remaining = FILE_ROW_BUDGET
 
-  return `[FILE: ${filename}]\n${lines.join('\n')}`
+  for (const sheetName of workbook.SheetNames) {
+    if (remaining <= 0) {
+      parts.push(`[...TRUNCATED at row budget ${FILE_ROW_BUDGET}]`)
+      break
+    }
+    const sheet = workbook.Sheets[sheetName]
+    if (!sheet) continue
+    const rows = XLSX.utils.sheet_to_json(sheet, {
+      header: 1,
+      raw: false,
+      defval: '',
+    }) as unknown[][]
+    const take = rows.slice(0, remaining)
+    remaining -= take.length
+    const body = take
+      .map((row) => row.slice(0, COL_LIMIT).map(cleanCellValue).join('\t'))
+      .filter((row) => row.trim().length > 0)
+    if (body.length > 0) {
+      parts.push(`=== Sheet: ${sheetName} (${rows.length} rows total, ${take.length} shown) ===`)
+      parts.push(body.join('\n'))
+    }
+  }
+
+  return parts.join('\n')
 }
 
 function textFromBytes(bytes: Uint8Array, filename: string): string {
@@ -165,9 +216,9 @@ Important:
 
 Extract a single JSON object with this exact schema. Return JSON only, no markdown:
 {
-  "po_number": string | null,
-  "po_issue_date": string | null,  // YYYY-MM-DD — PO 발행/작성 일자 (DATE / PO Date / 발행일 등 라벨)
-  "sp_name": string | null,
+  "po_number": string | null,       // primary PO# (단일 PO 파일이면 그 PO#, 멀티 PO 파일이면 첫 번째 PO#)
+  "po_issue_date": string | null,   // YYYY-MM-DD — PO 발행/작성 일자 (DATE / PO Date / 발행일 등 라벨)
+  "sp_name": string | null,         // primary SP (멀티 PO 면 첫 번째 라인의 SP)
   "brand": "MK" | "COACH" | "KS" | "DOMESTIC" | null,
   "detected_language": "en" | "zh_cn" | "zh_tw" | "ko" | "vi",
   "currency": "USD" | "KRW" | "VND" | null,
@@ -175,6 +226,8 @@ Extract a single JSON object with this exact schema. Return JSON only, no markdo
   "lines": [
     {
       "line_number": number,
+      "po_number": string | null,    // ★ 라인이 속한 PO#. 멀티 PO 파일이면 라인마다 다를 수 있음.
+                                     //   단일 PO 파일이면 null 가능 (top-level po_number 와 동일하다고 간주)
       "raw_description": string,
       "raw_color": string | null,
       "raw_qty": number,
@@ -189,8 +242,16 @@ Extract a single JSON object with this exact schema. Return JSON only, no markdo
   ]
 }
 
-Brand inference: PO# starting with MK/MKTE means MK, RMPO/T- prefix means COACH, KS- means KS, otherwise DOMESTIC.
+Multi-PO files (★ 중요):
+- 한 파일에 여러 PO 번호가 섞여 있는 경우(예: 코치 RMS export Details 시트의 "SP RMPO #" 컬럼,
+  또는 시몬느/리스트형 양식)에는 라인의 "po_number" 를 라인 단위로 정확히 채워주세요.
+- 같은 PO# 의 라인들이 인접해 있지 않을 수도 있으니, 각 행을 그 행의 PO# 컬럼 값으로 정확히 태깅하세요.
+- top-level "po_number" 는 파일 안의 첫 번째 라인의 PO# 로 두세요 (참고용).
+- 단일 PO 파일이면 라인마다 동일한 po_number 를 적어도 되고, null 로 두어도 됩니다 (서버가 top-level 값으로 폴백).
+
+Brand inference: PO# starting with MK/MKTE means MK, RMPO/MPO/T- prefix or "FS-YYYYMM-" pattern means COACH, KS- means KS, otherwise DOMESTIC.
 Be conservative. Do not invent missing quantities, prices, colors, or delivery dates.
+Skip rows that are obviously metadata/headers (e.g. "Export time", "Filter Condition", "FG Production Month").
 File name: ${filename}`
 }
 
@@ -238,7 +299,8 @@ async function callOpenRouter(input: {
   const result = await chat({
     model: modelName(),
     temperature: 0,
-    max_tokens: 4096,
+    // 멀티 PO 파일(코치 RMS 145행 등) 대응 — 라인당 ~80토큰 × 200라인 + 헤더 여유
+    max_tokens: 32_000,
     response_format: { type: 'json_object' },
     messages: [{ role: 'user', content: userContent }],
   })
@@ -384,17 +446,23 @@ async function normalize(supabase: SupabaseAdmin, raw: RawParseResult, poFileId:
     let matchedColorName: string | null = null
     let colorConfidence = 0
     if (rawColor && matchedItemId) {
-      const { data: color } = await supabase
-        .from('color_variants')
-        .select('color_id, color_name_en, color_name_zh_cn')
-        .eq('item_id', matchedItemId)
-        .or(`color_name_en.ilike.%${rawColor}%,color_name_zh_cn.ilike.%${rawColor}%`)
-        .limit(1)
-        .maybeSingle()
-      if (color) {
-        matchedColorId = color.color_id
-        matchedColorName = color.color_name_en ?? color.color_name_zh_cn
-        colorConfidence = 0.95
+      // PostgREST .or() 의 콤마/공백/dash escape 이슈 회피 — 두 번 분리 query
+      const safe = rawColor.replace(/[%,()]/g, ' ').trim()
+      const tryFields: Array<'color_name_en' | 'color_name_zh_cn'> = ['color_name_en', 'color_name_zh_cn']
+      for (const fld of tryFields) {
+        const { data: color } = await supabase
+          .from('color_variants')
+          .select('color_id, color_name_en, color_name_zh_cn')
+          .eq('item_id', matchedItemId)
+          .ilike(fld, `%${safe}%`)
+          .limit(1)
+          .maybeSingle()
+        if (color) {
+          matchedColorId = color.color_id
+          matchedColorName = color.color_name_en ?? color.color_name_zh_cn
+          colorConfidence = 0.95
+          break
+        }
       }
     }
 
@@ -444,8 +512,12 @@ async function normalize(supabase: SupabaseAdmin, raw: RawParseResult, poFileId:
       }).catch((e) => console.warn('[po-parser] enqueueUnmatched skipped:', e))
     }
 
+    // 라인 PO# — LLM 이 라인별로 채웠으면 그 값, 아니면 top-level po_number 로 폴백
+    const linePoNumber = (line.po_number?.trim() || null) ?? (raw.po_number?.trim() || null) ?? null
+
     lines.push({
       line_number: Number(line.line_number) || lines.length + 1,
+      po_number: linePoNumber,
       raw_description: rawDescription,
       raw_color: rawColor,
       raw_qty: parseNumber(line.raw_qty ?? line.qty ?? line.quantity),
@@ -466,17 +538,87 @@ async function normalize(supabase: SupabaseAdmin, raw: RawParseResult, poFileId:
     })
   }
 
+  // ─── Multi-PO 그룹핑 + 그룹별 SP 매칭 ──────────────────────────────
+  // raw.lines 의 sp_name (라인별) 을 그대로 보존하기 위해 별도 맵 필요
+  // (위 lines[] 는 ParseLine 으로 변환되었고 sp_name 필드 없음)
+  const lineSpNames: (string | null)[] = (raw.lines ?? []).map((l) => l.sp_name?.trim() || null)
+
+  const groupMap = new Map<string, number[]>()
+  for (let i = 0; i < lines.length; i++) {
+    const key = lines[i]!.po_number || raw.po_number || ''
+    if (!key) continue
+    if (!groupMap.has(key)) groupMap.set(key, [])
+    groupMap.get(key)!.push(i)
+  }
+
+  // SP 매칭 — 그룹별 첫 라인의 sp_name 기준. 같은 SP 이름이면 캐시.
+  const spCache = new Map<string, { sp_id: string | null; sp_name: string | null; sp_confidence: number }>()
+  spCache.set('__primary__', { sp_id: spId, sp_name: spName, sp_confidence: spConfidence })
+  if (spName) spCache.set(spName.toLowerCase(), { sp_id: spId, sp_name: spName, sp_confidence: spConfidence })
+
+  async function resolveSp(name: string | null): Promise<{ sp_id: string | null; sp_name: string | null; sp_confidence: number }> {
+    if (!name) return spCache.get('__primary__')!
+    const k = name.toLowerCase()
+    const hit = spCache.get(k)
+    if (hit) return hit
+    try {
+      const { data } = await supabase
+        .from('business_partners')
+        .select('bp_id, kr_display_name, legal_name')
+        .or(`legal_name.ilike.%${name}%,kr_display_name.ilike.%${name}%`)
+        .limit(1)
+        .maybeSingle()
+      const resolved = { sp_id: data?.bp_id ?? null, sp_name: name, sp_confidence: data ? 0.85 : 0 }
+      spCache.set(k, resolved)
+      return resolved
+    } catch {
+      const resolved = { sp_id: null, sp_name: name, sp_confidence: 0 }
+      spCache.set(k, resolved)
+      return resolved
+    }
+  }
+
+  const pos: PoGroup[] = []
+  if (groupMap.size === 0 && lines.length > 0) {
+    pos.push({
+      po_number: raw.po_number ?? '',
+      sp_id: spId,
+      sp_name: spName,
+      sp_confidence: spConfidence,
+      brand: raw.brand ?? null,
+      line_count: lines.length,
+      line_indices: lines.map((_, i) => i),
+    })
+  } else {
+    for (const [poNum, idx] of groupMap.entries()) {
+      // 그룹의 첫 라인의 sp_name 으로 BP 매칭. 라인에 없으면 primary.
+      const firstLineIdx = idx[0]!
+      const lineSp = lineSpNames[firstLineIdx] ?? null
+      const resolved = await resolveSp(lineSp)
+      pos.push({
+        po_number: poNum,
+        sp_id: resolved.sp_id,
+        sp_name: resolved.sp_name,
+        sp_confidence: resolved.sp_confidence,
+        brand: raw.brand ?? null,
+        line_count: idx.length,
+        line_indices: idx,
+      })
+    }
+  }
+
   return {
     header: {
       sp_id: spId,
       sp_name: spName,
       sp_confidence: spConfidence,
-      po_number: raw.po_number ?? null,
+      po_number: pos[0]?.po_number ?? raw.po_number ?? null,
       po_issue_date: (raw as { po_issue_date?: string | null }).po_issue_date ?? null,
       brand: raw.brand ?? null,
       detected_language: raw.detected_language ?? 'en',
     },
     lines,
+    pos,
   }
 }
 
@@ -521,55 +663,145 @@ export async function processPoFile(poFileId: string, forceMethod?: string) {
       format,
     })
 
-    const text =
-      format === 'XLS' || format === 'XLSX' || format === 'CSV'
-        ? spreadsheetText(bytes, filename)
-        : format === 'EMAIL'
-          ? textFromBytes(bytes, filename)
-          : undefined
+    // XLSX 면 workbook 한 번만 파싱 (DB 템플릿 매칭 + LLM 텍스트 양쪽 재사용)
+    const workbook =
+      format === 'XLS' || format === 'XLSX' ? readWorkbook(bytes) : null
 
-    // P1: 템플릿 자동 감지 — LLM에 hint 주입
-    const previewText = text ?? new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 4096))
-    const detected = detectPoTemplate(previewText, filename, undefined)
-    if (detected.template) {
-      await appendLog(supabase, poFileId, 'TEMPLATE_DETECT', 'info', `SP 템플릿 감지: ${detected.template.sp_name}`, {
-        sp_key: detected.template.sp_key,
-        confidence: detected.confidence,
-        reason: detected.reason,
-      })
-    }
-    const { raw, usage } = await callOpenRouter({
-      filename,
-      mimeType,
-      bytes,
-      text,
-      templateHint: detected.template
-        ? {
-            sp_name: detected.template.sp_name,
-            sp_key: detected.template.sp_key,
-            reason: detected.reason,
+    // === [Phase A] code_master 'po_template' DB 템플릿 매칭 시도 ===
+    let raw: RawParseResult | null = null
+    let usage: { input_tokens: number; output_tokens: number } | undefined
+    let parseSource: 'TEMPLATE_DETERMINISTIC' | 'LLM' = 'LLM'
+    let matchedTemplateCode: string | null = null
+
+    if (workbook) {
+      try {
+        const dbTemplates = await loadDbTemplates()
+        const m = detectDbTemplate(workbook, filename, dbTemplates)
+        if (m) {
+          await appendLog(
+            supabase,
+            poFileId,
+            'TEMPLATE_DETERMINISTIC',
+            'info',
+            `DB 템플릿 매칭: ${m.template.label} (sheet=${m.sheet_name})`,
+            { template_code: m.template.code, sheet: m.sheet_name },
+          )
+          // Drift 검사 — 컬럼 헤더 시그니처 비교. extra/missing 보고.
+          const drift = diffDbHeaders(workbook, m.sheet_name, m.template)
+          if (drift.extra_in_sheet.length > 0 || drift.missing_in_sheet.length > 0) {
+            await appendLog(
+              supabase,
+              poFileId,
+              'TEMPLATE_DRIFT',
+              drift.missing_in_sheet.length > 0 ? 'warn' : 'info',
+              `Header drift detected — extra=${drift.extra_in_sheet.length} missing=${drift.missing_in_sheet.length}`,
+              drift,
+            )
           }
-        : undefined,
-    })
+          const det = parseWithDbTemplate(workbook, m.template, m.sheet_name)
+          // RawParseResult 형태로 변환
+          raw = {
+            po_number: det.po_number,
+            sp_name: det.sp_name,
+            brand: det.brand,
+            detected_language: det.detected_language,
+            currency: det.currency,
+            parse_confidence: det.parse_confidence,
+            lines: det.lines.map((l) => ({
+              line_number: l.line_number,
+              po_number: l.po_number ?? null,
+              sp_name: l.sp_name ?? null,
+              raw_description: l.raw_description,
+              raw_color: l.raw_color,
+              raw_qty: l.raw_qty,
+              raw_unit_price: l.raw_unit_price,
+              raw_currency: l.raw_currency ?? null,
+              delivery_date: l.delivery_date ?? null,
+              destination: l.destination ?? null,
+            })),
+          }
+          parseSource = 'TEMPLATE_DETERMINISTIC'
+          matchedTemplateCode = m.template.code
+        }
+      } catch (e) {
+        await appendLog(supabase, poFileId, 'TEMPLATE_DETERMINISTIC', 'warn',
+          `Template engine failed, falling back to LLM: ${(e as Error).message}`)
+      }
+    }
+
+    // === [Phase B] 템플릿 매칭 안 됐으면 기존 LLM 흐름 ===
+    if (!raw) {
+      const text =
+        workbook
+          ? spreadsheetTextFromWorkbook(workbook, filename)
+          : format === 'CSV'
+            ? new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 160_000))
+            : format === 'EMAIL'
+              ? textFromBytes(bytes, filename)
+              : undefined
+
+      // P1: SP 템플릿 hint (LLM 에 힌트 주입 — Phase A 폴백 케이스)
+      const previewText = text ?? new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 4096))
+      const detected = detectPoTemplate(previewText, filename, undefined)
+      if (detected.template) {
+        await appendLog(supabase, poFileId, 'TEMPLATE_DETECT', 'info',
+          `SP 템플릿 감지: ${detected.template.sp_name}`, {
+            sp_key: detected.template.sp_key,
+            confidence: detected.confidence,
+            reason: detected.reason,
+          })
+      }
+      const llm = await callOpenRouter({
+        filename,
+        mimeType,
+        bytes,
+        text,
+        templateHint: detected.template
+          ? {
+              sp_name: detected.template.sp_name,
+              sp_key: detected.template.sp_key,
+              reason: detected.reason,
+            }
+          : undefined,
+      })
+      raw = llm.raw
+      usage = llm.usage
+    }
 
     await appendLog(supabase, poFileId, 'NORMALIZE', 'info', 'Normalizing parsed lines...')
-    const { header, lines } = await normalize(supabase, raw, poFileId)
+    const { header, lines, pos } = await normalize(supabase, raw, poFileId)
     const confidence =
       raw.parse_confidence ??
       (lines.length > 0 ? lines.reduce((sum, line) => sum + line.match_confidence, 0) / lines.length : 0)
 
+    if (pos.length > 1) {
+      await appendLog(supabase, poFileId, 'MULTI_PO', 'info',
+        `Multi-PO detected: ${pos.length} POs in one file (${lines.length} lines total)`,
+        { pos: pos.map((p) => ({ po_number: p.po_number, line_count: p.line_count })) })
+    }
+
+    // parse_method 는 VARCHAR(15) 제약 — 값을 짧게 유지. 템플릿 코드는 parse_result.matched_template_code 로 별도 보존.
+    const methodShort =
+      forceMethod ??
+      (parseSource === 'TEMPLATE_DETERMINISTIC' ? 'TEMPLATE' : 'LLM')
     const result = {
       status: 'PARSED',
-      parse_method: forceMethod ?? modelName(),
+      parse_method: methodShort,
+      parse_source: parseSource,
+      matched_template_code: matchedTemplateCode,
       parse_confidence: confidence,
       header,
       lines,
+      pos,
       errors: [],
-      llm_usage: {
-        input_tokens: usage?.input_tokens ?? 0,
-        output_tokens: usage?.output_tokens ?? 0,
-        model: modelName(),
-      },
+      llm_usage:
+        parseSource === 'LLM'
+          ? {
+              input_tokens: usage?.input_tokens ?? 0,
+              output_tokens: usage?.output_tokens ?? 0,
+              model: modelName(),
+            }
+          : { input_tokens: 0, output_tokens: 0, model: 'deterministic' },
     }
 
     await supabase
