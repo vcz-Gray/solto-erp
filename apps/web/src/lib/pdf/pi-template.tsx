@@ -76,6 +76,10 @@ export interface PiPdfLine {
     unit_price: number;
     amount: number;
     x_mill_date?: string;
+    /** INT-011 §7.7 — Coach 일부 거래선 PI surcharge 분리 표기. true 시 base/surcharge/final 3 행 출력 */
+    show_surcharge_breakdown?: boolean;
+    base_price?: number;
+    surcharge?: number;
 }
 
 const styles = StyleSheet.create({
@@ -256,7 +260,16 @@ function fmtDateEn(iso: string): string {
 interface ItemGroup {
     location: string;
     description: string;
-    rows: { color: string; qty: number; unit_price: number; amount: number; x_mill_date?: string }[];
+    rows: {
+        color: string;
+        qty: number;
+        unit_price: number;
+        amount: number;
+        x_mill_date?: string;
+        show_surcharge_breakdown?: boolean;
+        base_price?: number;
+        surcharge?: number;
+    }[];
 }
 function groupByItem(lines: PiPdfLine[]): ItemGroup[] {
     const map = new Map<string, ItemGroup>();
@@ -273,6 +286,9 @@ function groupByItem(lines: PiPdfLine[]): ItemGroup[] {
             unit_price: l.unit_price,
             amount: l.amount,
             x_mill_date: l.x_mill_date,
+            show_surcharge_breakdown: l.show_surcharge_breakdown,
+            base_price: l.base_price,
+            surcharge: l.surcharge,
         });
     }
     return Array.from(map.values());
@@ -433,13 +449,37 @@ export function PiPdfDocument({ data }: { data: PiPdfData }): ReactElement {
 
                                     {/* 컬러별 sub-row */}
                                     {g.rows.map((r, ri) => (
-                                        <View key={`r-${si}-${gi}-${ri}`} style={styles.colorRow}>
-                                            <Text style={styles.cLoc}> </Text>
-                                            <Text style={[styles.cDesc, styles.colorText]}>{r.color}</Text>
-                                            <Text style={[styles.cQty, styles.qtyText]}>{fmtInt(r.qty)}MTS</Text>
-                                            <Text style={[styles.cUprice, styles.qtyText]}>US${fmt(r.unit_price)}</Text>
-                                            <Text style={[styles.cAmt, styles.qtyText]}>US${fmt(r.amount)}</Text>
-                                            <Text style={[styles.cXmill, styles.qtyText]}>{r.x_mill_date ?? ''}</Text>
+                                        <View key={`r-${si}-${gi}-${ri}`}>
+                                            {/* 메인 라인 — show_surcharge_breakdown 면 base 표시, 아니면 final */}
+                                            <View style={styles.colorRow}>
+                                                <Text style={styles.cLoc}> </Text>
+                                                <Text style={[styles.cDesc, styles.colorText]}>{r.color}</Text>
+                                                <Text style={[styles.cQty, styles.qtyText]}>{fmtInt(r.qty)}MTS</Text>
+                                                <Text style={[styles.cUprice, styles.qtyText]}>US${fmt(r.show_surcharge_breakdown ? (r.base_price ?? r.unit_price) : r.unit_price)}</Text>
+                                                <Text style={[styles.cAmt, styles.qtyText]}>US${fmt(r.show_surcharge_breakdown ? (r.base_price ?? r.unit_price) * r.qty : r.amount)}</Text>
+                                                <Text style={[styles.cXmill, styles.qtyText]}>{r.x_mill_date ?? ''}</Text>
+                                            </View>
+                                            {/* Surcharge 분리 표기 (INT-011 §7.7 — Coach 일부) */}
+                                            {r.show_surcharge_breakdown && r.surcharge != null && r.surcharge !== 0 && (
+                                                <>
+                                                    <View style={styles.colorRow}>
+                                                        <Text style={styles.cLoc}> </Text>
+                                                        <Text style={[styles.cDesc, styles.colorText]}>  - Surcharge</Text>
+                                                        <Text style={[styles.cQty, styles.qtyText]}> </Text>
+                                                        <Text style={[styles.cUprice, styles.qtyText]}>{r.surcharge >= 0 ? '+' : ''}US${fmt(r.surcharge)}</Text>
+                                                        <Text style={[styles.cAmt, styles.qtyText]}>{r.surcharge >= 0 ? '+' : ''}US${fmt(r.surcharge * r.qty)}</Text>
+                                                        <Text style={styles.cXmill}> </Text>
+                                                    </View>
+                                                    <View style={styles.colorRow}>
+                                                        <Text style={styles.cLoc}> </Text>
+                                                        <Text style={[styles.cDesc, styles.colorText]}>  Final</Text>
+                                                        <Text style={[styles.cQty, styles.qtyText]}> </Text>
+                                                        <Text style={[styles.cUprice, styles.qtyText]}>US${fmt(r.unit_price)}</Text>
+                                                        <Text style={[styles.cAmt, styles.qtyText]}>US${fmt(r.amount)}</Text>
+                                                        <Text style={styles.cXmill}> </Text>
+                                                    </View>
+                                                </>
+                                            )}
                                         </View>
                                     ))}
                                 </View>

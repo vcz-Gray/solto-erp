@@ -47,6 +47,7 @@ import { lookupPoFileIdByNumber } from '@/actions/po';
 import { splitOrder } from '@/actions/orders';
 import { Split, Loader2 } from 'lucide-react';
 import { RowLabelButton, ROW_LABEL_CSS_BG, ROW_LABEL_CSS_BG_HOVER } from '@/components/weekly/row-label-popover';
+import { PriceEditModal } from '@/components/weekly/price-edit-modal';
 import type { LabelColor } from '@/actions/row-labels';
 
 // 라벨은 common_status.* i18n 키에서 조회. 색상만 클라이언트 유지.
@@ -127,6 +128,7 @@ export default function WeeklyPage() {
 
     const [historyOrder, setHistoryOrder] = useState<WeeklyOrderRow | null>(null);
     const [historyEvents, setHistoryEvents] = useState<HistoryEvent[] | null>(null);
+    const [priceEditTarget, setPriceEditTarget] = useState<WeeklyOrderRow | null>(null);
 
     // 멀티 정렬 상태 (사용자 마지막 뷰/프리셋에서 복원)
     const [sorting, setSorting] = useState<Array<{ id: string; desc: boolean }>>([]);
@@ -1210,6 +1212,12 @@ export default function WeeklyPage() {
             onClick: (rows) => rows[0] && router.push(`/weekly?order=${rows[0].order_id}&edit=1`),
         },
         {
+            label: t('edit_price', '단가 편집 (base + surcharge)'),
+            icon: Edit,
+            enabled: (rows) => rows.length === 1,
+            onClick: (rows) => rows[0] && setPriceEditTarget(rows[0]),
+        },
+        {
             label: t('create_pi', 'Create PI'),
             icon: Receipt,
             enabled: (rows) => rows.length > 0 && rows.every((r) => !r.pi_issued),
@@ -1718,6 +1726,19 @@ export default function WeeklyPage() {
                 subtitle={`${historyOrder?.brand ?? ''} · ${historyOrder?.sp_name ?? ''} · ${historyOrder?.po_number ?? ''}`}
                 events={historyEvents}
                 emptyMessage={t('history_empty', 'No history.')}
+            />
+
+            <PriceEditModal
+                target={priceEditTarget ? {
+                    order_id: priceEditTarget.order_id,
+                    po_number: priceEditTarget.po_number,
+                    base_price: priceEditTarget.base_price,
+                    surcharge: priceEditTarget.surcharge,
+                    selling_price: priceEditTarget.selling_price,
+                    selling_currency: priceEditTarget.selling_currency,
+                    price_note: (priceEditTarget as { price_note?: string | null }).price_note ?? null,
+                } : null}
+                onClose={() => setPriceEditTarget(null)}
             />
 
         </div>

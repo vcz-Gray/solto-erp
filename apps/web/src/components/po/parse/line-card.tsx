@@ -15,10 +15,13 @@ import { useT } from '@/i18n/use-t'
 import { ConfidenceBadge, confidenceCardClasses, Button } from '@solto/ui'
 import { ItemSearchModal, type ItemHit } from '@/components/po/parse/item-search-modal'
 import { ColorSearchModal, type ColorHit } from '@/components/po/parse/color-search-modal'
-import { PriceMasterSelect } from '@/components/master/price-master-select'
+import { PriceTrio } from './price-trio'
 
 export interface ParseLineState {
   line_number: number
+  /** 멀티 PO 파일(예: 코치 RMS 53컬럼)에서 이 라인이 속한 PO 번호.
+   *  단일 PO 파일이면 헤더 po_number 와 동일. */
+  po_number: string | null
   raw_description: string
   raw_color: string | null
   raw_qty: number | null
@@ -34,16 +37,36 @@ export interface ParseLineState {
   suggestions: { item_id: string; item_name: string; similarity: number; match_reason: string }[]
   warnings: { type: string; message: string }[]
 
-  // INT-010 §4.2: master 단가 선택 결과 (필수)
+  // INT-011 §4 단가 모델 — 마스터 자동 매칭 + 사용자 base override + surcharge
+  /** 마스터 매칭 결과 (자동 로드) */
   selected_price_list_item_id: number | null
-  selected_price: number | null
+  /** 마스터의 원본 가격 (override 비교용) */
+  master_price: number | null
   selected_currency: string | null
   selected_price_source: 'NEW' | 'ML' | 'CARRY_OVER' | 'SURCHARGE' | null
+  /** 사용자가 PO 단계에서 수정한 base 가격. NULL 이면 master_price 사용. */
+  base_override: number | null
+  /** 변동 가산 (음수=할인). ML/MOQ/CIF/운임/환율 등 모든 변동성. */
+  surcharge: number
+  /** 라인별 단가 메모 (선택) — PO 헤더 surcharge_remark 와 별개 */
+  surcharge_note: string | null
 
   extracted_division: string | null
   // 사용자가 수정한 후 추적
   user_confirmed: boolean
   register_alias: boolean
+}
+
+// 헬퍼: 라인의 effective base = override 우선, 없으면 master
+export function effectiveBase(line: ParseLineState): number | null {
+  if (line.base_override != null) return line.base_override
+  return line.master_price
+}
+
+export function effectiveFinal(line: ParseLineState): number | null {
+  const b = effectiveBase(line)
+  if (b == null) return null
+  return b + (line.surcharge ?? 0)
 }
 
 interface Props {
@@ -70,7 +93,10 @@ export function LineCard({ line, spId, onChange }: Props) {
       matched_color_name: null,
       color_confidence: 0,
       selected_price_list_item_id: null,
-      selected_price: null,
+      master_price: null,
+      base_override: null,
+      surcharge: 0,
+      surcharge_note: null,
       selected_currency: null,
       selected_price_source: null,
       register_alias: line.raw_description.toLowerCase() !== (it.common_name ?? '').toLowerCase(),
@@ -180,29 +206,13 @@ export function LineCard({ line, spId, onChange }: Props) {
               className="erp-select w-full mt-1 font-mono"
             />
           </div>
-          <div>
-            <label className="text-xs text-muted-foreground">
-              {t('unit_price', 'Unit Price (master)')}
-            </label>
-            <div className="mt-1">
-              <PriceMasterSelect
-                itemId={line.matched_item_id}
-                bpId={spId}
-                qtyM={line.raw_qty}
-                value={line.selected_price_list_item_id}
-                onChange={(v) =>
-                  onChange({
-                    ...line,
-                    selected_price_list_item_id: v?.pli_id ?? null,
-                    selected_price: v?.price ?? null,
-                    selected_currency: v?.currency ?? null,
-                    selected_price_source: v?.price_source ?? null,
-                  })
-                }
-                poRawPrice={line.raw_unit_price}
-                poRawCurrency={line.raw_currency}
-              />
-            </div>
+          <div className="col-span-2">
+            {/* 단가 — INT-011 §4: PO원본 / 기준(base, override) / 서차지(+-) / 최종 */}
+            <PriceTrio
+              line={line}
+              spId={spId ?? null}
+              onChange={onChange}
+            />
           </div>
         </div>
 

@@ -575,8 +575,16 @@ export interface ConfirmLine {
     /** PO 원본 단가 (참고용, sales_orders.po_raw_unit_price 에 저장) */
     raw_unit_price?: number | null;
     raw_currency?: string | null;
-    /** master price_list_items 선택 (필수, INT-010 §4.2). 없으면 확정 차단 */
-    price_list_item_id: number;
+    /** master price_list_items 선택 (INT-010 §4.2). 마스터에 없으면 null + base_price 직접 입력 허용 (INT-011 §4 정정) */
+    price_list_item_id?: number | null;
+    /** INT-011 §4 — 기준 단가 (마스터 스냅샷 또는 PO override). 필수 */
+    base_price: number;
+    /** 사용자가 마스터와 다른 base 를 입력했는지 */
+    base_price_override?: boolean;
+    /** 서차지 (음수 가능). ML/MOQ/CIF/운임/환율 모든 변동성 흡수 */
+    surcharge?: number;
+    /** 라인별 단가 메모 (옵션, PO 헤더 surcharge_remark 와 별개) */
+    surcharge_note?: string | null;
     division?: string | null;
     thickness?: string | null;
     delivery_date?: string | null;
@@ -687,6 +695,8 @@ export const confirmPoToWeekly = createAction(
             po_number: string;
             lines: ConfirmLine[];
             overwrite_duplicate?: boolean;
+            /** INT-011 §4.9 — PO 레벨 서차지 사유 메모 (모든 라인의 surcharge_note 로 복사) */
+            surcharge_remark?: string;
         },
         ctx,
     ) => {
@@ -727,31 +737,39 @@ export const confirmPoToWeekly = createAction(
         }[] = [];
 
         for (const line of input.lines) {
-            // INT-010 §4.2: 단가는 master 등록분에서만. price_list_item_id 필수.
-            if (!line.price_list_item_id) {
+            // INT-011 §4 — base 가격 필수 (마스터 또는 override). master pli 가 있으면 검증.
+            if (line.base_price == null || !Number.isFinite(line.base_price)) {
                 throw new Error(
-                    `MISSING_PRICE_LIST_ITEM: line ${line.line_number} — master 단가를 선택하세요`,
+                    `MISSING_BASE_PRICE: line ${line.line_number} — 기준 단가가 비어있음`,
                 );
             }
-            const { data: pli, error: pliErr } = await supabase
-                .from('price_list_items')
-                .select('pli_id, item_id, price, price_source, price_lists!inner(currency)')
-                .eq('pli_id', line.price_list_item_id)
-                .single();
-            if (pliErr || !pli) {
-                throw new Error(
-                    `INVALID_PRICE_LIST_ITEM: line ${line.line_number} pli_id=${line.price_list_item_id}`,
-                );
+            let priceSource: string = 'OVERRIDE';
+            let sellingCurrency = line.raw_currency ?? 'USD';
+            const pliId: number | null = line.price_list_item_id ?? null;
+            if (pliId) {
+                const { data: pli, error: pliErr } = await supabase
+                    .from('price_list_items')
+                    .select('pli_id, item_id, price, price_source, price_lists!inner(currency)')
+                    .eq('pli_id', pliId)
+                    .single();
+                if (pliErr || !pli) {
+                    throw new Error(
+                        `INVALID_PRICE_LIST_ITEM: line ${line.line_number} pli_id=${pliId}`,
+                    );
+                }
+                if (pli.item_id !== line.item_id) {
+                    throw new Error(
+                        `PRICE_ITEM_MISMATCH: line ${line.line_number} — 선택한 단가가 다른 아이템(${pli.item_id}) 용`,
+                    );
+                }
+                priceSource = (pli.price_source ?? 'NEW') as string;
+                sellingCurrency =
+                    (pli.price_lists as unknown as { currency?: string } | null)?.currency ?? 'USD';
+                // PO override 인 경우 source 표시
+                if (line.base_price_override) priceSource = 'OVERRIDE';
             }
-            if (pli.item_id !== line.item_id) {
-                throw new Error(
-                    `PRICE_ITEM_MISMATCH: line ${line.line_number} — 선택한 단가가 다른 아이템(${pli.item_id}) 용`,
-                );
-            }
-            const sellingPrice = Number(pli.price);
-            const sellingCurrency =
-                (pli.price_lists as unknown as { currency?: string } | null)?.currency ?? 'USD';
-            const priceSource = (pli.price_source ?? 'NEW') as string;
+            const surcharge = line.surcharge ?? 0;
+            const finalPrice = line.base_price + surcharge;
 
             if (!line.color_id) {
                 throw new Error(`MISSING_COLOR: line ${line.line_number} has no color selected`);
@@ -769,10 +787,13 @@ export const confirmPoToWeekly = createAction(
                 order_qty_m: line.qty,
                 shipped_qty_m: 0,
                 unit: 'm',
-                selling_price: sellingPrice,
+                base_price: line.base_price,
+                surcharge,
+                selling_price: finalPrice,
                 selling_currency: sellingCurrency,
-                price_list_item_id: line.price_list_item_id,
+                price_list_item_id: pliId,
                 price_source: priceSource,
+                price_note: line.surcharge_note ?? input.surcharge_remark ?? null,
                 price_snapshot_at: new Date().toISOString(),
                 po_raw_unit_price: line.raw_unit_price ?? null,
                 po_raw_currency: line.raw_currency ?? null,

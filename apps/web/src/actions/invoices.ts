@@ -184,18 +184,31 @@ export const getPi = createAction(
       .single()
     if (error) throw error
 
+    // INT-011 §7.7 — Coach 일부 거래선 PI 에 surcharge 분리 표기. pi_surcharge_display 플래그 별도 조회 (스키마 컬럼 없을 수 있음, fail-soft)
+    let piSurchargeDisplay = false
+    if ((pi as { sp_id?: string }).sp_id) {
+      const { data: bpFlag } = await supabase
+        .from('business_partners')
+        .select('pi_surcharge_display')
+        .eq('bp_id', (pi as { sp_id: string }).sp_id)
+        .maybeSingle()
+      if (bpFlag && (bpFlag as { pi_surcharge_display?: boolean }).pi_surcharge_display) {
+        piSurchargeDisplay = true
+      }
+    }
+
     const { data: lines, error: lErr } = await supabase
       .from('invoice_lines')
       .select(
         `*, items:item_id ( common_name ),
             color_variants:color_id ( color_name_en ),
-            sales_orders:order_id ( po_number, confirmed_xmill, brand )`,
+            sales_orders:order_id ( po_number, confirmed_xmill, brand, base_price, surcharge )`,
       )
       .eq('invoice_id', input.invoice_id)
       .order('line_id')
     if (lErr) throw lErr
 
-    return { pi, lines: lines ?? [] }
+    return { pi, lines: lines ?? [], pi_surcharge_display: piSurchargeDisplay }
   },
 )
 
@@ -490,7 +503,7 @@ export const renderPiPdfAndUpload = createAction(
     const supabase = getSupabase()
     const r = await getPi({ invoice_id: input.invoice_id })
     if (!r.success) throw new Error(r.error.message)
-    const { pi, lines } = r.data
+    const { pi, lines, pi_surcharge_display } = r.data
     const ent = pi.solto_entities as {
       legal_name?: string
       address?: string
@@ -587,6 +600,10 @@ export const renderPiPdfAndUpload = createAction(
       lines: linesExt.map((l, i) => {
         const item = l.items as { common_name?: string } | null
         const cv = l.color_variants as { color_name_en?: string } | null
+        const so = l.sales_orders as { confirmed_xmill?: string | null; brand?: string | null; base_price?: number | null; surcharge?: number | null } | null
+        const finalPrice = Number(l.unit_price ?? 0)
+        const basePrice = so?.base_price != null ? Number(so.base_price) : undefined
+        const surcharge = so?.surcharge != null ? Number(so.surcharge) : undefined
         return {
           no: i + 1,
           location: l.location ?? fallbackLocation,
@@ -594,9 +611,13 @@ export const renderPiPdfAndUpload = createAction(
           color: cv?.color_name_en ?? (l.color_id as string) ?? undefined,
           qty: Number(l.qty_m ?? 0),
           unit: 'm',
-          unit_price: Number(l.unit_price ?? 0),
+          unit_price: finalPrice,
           amount: Number(l.total_amount ?? 0),
-          x_mill_date: l.sales_orders?.confirmed_xmill ?? undefined,
+          x_mill_date: so?.confirmed_xmill ?? undefined,
+          // INT-011 §7.7 — Coach 일부 거래선 surcharge 분리 표기
+          show_surcharge_breakdown: pi_surcharge_display && basePrice != null && surcharge != null && surcharge !== 0,
+          base_price: basePrice,
+          surcharge,
         }
       }),
       total: {

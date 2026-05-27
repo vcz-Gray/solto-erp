@@ -171,6 +171,9 @@ const EDITABLE_FIELDS = new Set([
   'status',
   'order_qty_m',
   'selling_price',
+  'base_price',     // INT-011 §4 — 기준 단가
+  'surcharge',      // INT-011 §4 — 서차지
+  'price_note',     // 단가 메모
   'buying_price',
   'factory_id',
   'confirmed_xmill',
@@ -281,6 +284,74 @@ export const updateOrder = createAction(
       user_id: ctx.userId ?? null,
       before: { [input.field]: beforeVal },
       after: { [input.field]: input.value },
+    })
+
+    revalidatePath('/weekly')
+    return after
+  },
+)
+
+// ============================================================
+// INT-011 §4 — 위클리 행 단가 일괄 갱신 (base + surcharge → final 재계산)
+// ============================================================
+
+export const updateOrderPrice = createAction(
+  { requiredRoles: WRITE_ROLES },
+  async (
+    input: {
+      order_id: string
+      base_price?: number | null
+      surcharge?: number | null
+      price_note?: string | null
+      reason?: string
+    },
+    ctx,
+  ) => {
+    const supabase = getSupabase()
+    const { data: before, error: bErr } = await supabase
+      .from('sales_orders')
+      .select('order_id, base_price, surcharge, selling_price, price_note')
+      .eq('order_id', input.order_id)
+      .single()
+    if (bErr || !before) throw new Error(`order not found: ${input.order_id}`)
+
+    const nextBase = input.base_price ?? before.base_price ?? before.selling_price ?? 0
+    const nextSurcharge = input.surcharge ?? before.surcharge ?? 0
+    const nextFinal = Number(nextBase) + Number(nextSurcharge)
+
+    const { data: after, error } = await supabase
+      .from('sales_orders')
+      .update({
+        base_price: nextBase,
+        surcharge: nextSurcharge,
+        selling_price: nextFinal,
+        price_note: input.price_note ?? before.price_note ?? null,
+        updated_at: new Date().toISOString(),
+        updated_by: ctx.userId ?? null,
+      })
+      .eq('order_id', input.order_id)
+      .select()
+      .single()
+    if (error) throw error
+
+    await logAudit({
+      table_name: 'sales_orders',
+      record_id: input.order_id,
+      action: 'UPDATE',
+      user_id: ctx.userId ?? null,
+      before: {
+        base_price: before.base_price,
+        surcharge: before.surcharge,
+        selling_price: before.selling_price,
+        price_note: before.price_note,
+      },
+      after: {
+        base_price: nextBase,
+        surcharge: nextSurcharge,
+        selling_price: nextFinal,
+        price_note: input.price_note ?? before.price_note ?? null,
+      },
+      comment: input.reason ?? undefined,
     })
 
     revalidatePath('/weekly')
